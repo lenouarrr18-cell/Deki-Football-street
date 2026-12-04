@@ -7,17 +7,19 @@
 #include <stdio.h>
 #include <string.h>
 #include "../src/ui_internal.h"
+#include "../src/font.h"
 
 static int overflow_count = 0;
 static int failures = 0;
 #define CHECK(cond, ...) do { if (!(cond)) { failures++; printf("ECHEC: " __VA_ARGS__); printf("\n"); } } while (0)
 
 /* ---------- bouchons du rendu ---------- */
-static int glyphs(const char *s) { int n = 0; for (; *s; s++) if (((unsigned char)*s & 0xC0) != 0x80) n++; return n; }
 void render_begin(void) {}
 void render_scene(const Match *m, float dt) { (void)m; (void)dt; }
 void render_rect(int x, int y, int w, int h, unsigned int c) { (void)x; (void)y; (void)w; (void)h; (void)c; }
-int render_text_width(const char *s, int scale) { return glyphs(s) * 8 * scale; }
+void render_quad(const float xy[8], const unsigned int col[4]) { (void)xy; (void)col; }
+int render_project(float x, float y, float z, float *sx, float *sy) { (void)y; *sx = 240 + x * 9; *sy = 170 + z * 5; return 1; }
+int render_text_width(const char *s, int scale) { return font_text_width(s, scale); }
 void render_text(int x, int y, int scale, unsigned int c, const char *s)
 {
     (void)c;
@@ -37,11 +39,13 @@ void render_text_centered(int y, int scale, unsigned int c, const char *s)
 void render_end(void) {}
 unsigned int render_rgb(uint32_t rgb) { return rgb; }
 void render_set_camera(int a, int b, int c) { (void)a; (void)b; (void)c; }
+void render_set_replay_camera(int on) { (void)on; }
 void render_player_preview(const PlayerData *d, uint32_t a, uint32_t b, float r) { (void)d; (void)a; (void)b; (void)r; }
 void render_logo(int x, int y, int s, int sh, uint32_t a, uint32_t b) { (void)x; (void)y; (void)s; (void)sh; (void)a; (void)b; }
 void render_player_preview_pose(const PlayerData *d, uint32_t a, uint32_t b, float r, int p, float s)
 { (void)d; (void)a; (void)b; (void)r; (void)p; (void)s; }
 void render_clear(unsigned int c) { (void)c; }
+void render_set_preview_kit(int p, uint32_t s) { (void)p; (void)s; }
 void input_set_preset(int p) { (void)p; }
 
 /* ---------- carte memoire en RAM (passe par les vrais formats) ---------- */
@@ -119,8 +123,9 @@ int main(void)
 
     /* options : tous les reglages, puis commandes et credits */
     select_main(5);
-    for (int r = 0; r < 10; r++) { presses(K_RIGHT, 3); presses(K_LEFT, 1); press(K_DOWN); }
+    for (int r = 0; r < 11; r++) { presses(K_RIGHT, 3); presses(K_LEFT, 1); press(K_DOWN); }
     CHECK(options.switch_mode == 0, "mode de changement de joueur regle (%d)", options.switch_mode);
+    CHECK(options.show_radar == 1 && options.replays == 1, "radar et ralenti (bascules paires)");
     press(K_O);
     select_main(6); press(K_RIGHT); press(K_X);
     select_main(7); press(K_X);
@@ -137,7 +142,7 @@ int main(void)
     press(K_TRI); presses(K_DOWN, 4); presses(K_X, 40);   /* depasse la longueur maximale */
     press(K_START);
     CHECK(screen == SCREEN_EDIT_CLUB, "retour du clavier");
-    for (int r = 1; r < 10; r++) { presses(K_DOWN, 1); presses(K_RIGHT, 5); }
+    for (int r = 1; r < 11; r++) { presses(K_DOWN, 1); presses(K_RIGHT, 5); }
     press(K_DOWN);                    /* effectif */
     press(K_X); CHECK(screen == SCREEN_EDIT_SQUAD, "effectif du club");
     press(K_DOWN); press(K_X); CHECK(screen == SCREEN_EDIT_PLAYER, "editeur de joueur");

@@ -1,13 +1,10 @@
 /*
  * Apercu sur PC des ecrans du jeu (menu principal, exhibition, options, match, pause) :
  * le vrai code de l'interface dessine dans une image grace a un rendu logiciel
- * (rectangles avec transparence, police 8x8 de la PSP, joueur 3D de la fenetre du menu).
+ * (rectangles avec transparence, police lissee du jeu, joueur 3D de la fenetre du menu).
  * La scene 3D du match est remplacee par un terrain uni.
  *
- * Police : extraire le tableau msx de libpspdebug (2048 octets) :
- *   psp-ar x $PSPDEV/psp/sdk/lib/libpspdebug.a font.o
- *   psp-objcopy -O binary --only-section=.data font.o msx.bin
- * Usage : build-tests/ui_preview msx.bin dossier_de_sortie
+ * Usage : build-tests/ui_preview dossier_de_sortie   (images PPM)
  */
 #include <math.h>
 #include <stdio.h>
@@ -16,8 +13,9 @@
 #include "../src/ui_internal.h"
 #include "../src/anim.h"
 #include "../src/mesh.h"
+#include "../src/font.h"
+#include "../src/kit.h"
 
-static unsigned char font[2048];
 static unsigned char fb[SCR_HEIGHT][SCR_WIDTH][3];
 static float zb[SCR_HEIGHT][SCR_WIDTH];
 
@@ -33,12 +31,49 @@ void render_begin(void) {}
 void render_end(void) {}
 void render_clear(unsigned int c) { for (int y = 0; y < SCR_HEIGHT; y++) for (int x = 0; x < SCR_WIDTH; x++) blend_px(x, y, c | 0xFF000000u); }
 void render_set_camera(int a, int b, int c) { (void)a; (void)b; (void)c; }
+void render_set_replay_camera(int on) { (void)on; }
 void input_set_preset(int p) { (void)p; }
 unsigned int render_rgb(uint32_t rgb) { return RGBA((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255); }
 
 void render_rect(int x, int y, int w, int h, unsigned int c)
 {
     for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) blend_px(i, j, c);
+}
+
+static void soft_tri(const float *a, const float *b, const float *c, unsigned ca, unsigned cb, unsigned cc)
+{
+    float area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (fabsf(area) < 1e-6f) return;
+    int x0 = (int)floorf(fminf(a[0], fminf(b[0], c[0]))), x1 = (int)ceilf(fmaxf(a[0], fmaxf(b[0], c[0])));
+    int y0 = (int)floorf(fminf(a[1], fminf(b[1], c[1]))), y1 = (int)ceilf(fmaxf(a[1], fmaxf(b[1], c[1])));
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) {
+            float px = x + 0.5f, py = y + 0.5f;
+            float w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area;
+            float w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area;
+            float w2 = 1.0f - w0 - w1;
+            if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+            unsigned out = 0;
+            for (int k = 0; k < 4; k++) {
+                float v = w0 * ((ca >> (k * 8)) & 255) + w1 * ((cb >> (k * 8)) & 255) + w2 * ((cc >> (k * 8)) & 255);
+                out |= (unsigned)(v + 0.5f) << (k * 8);
+            }
+            blend_px(x, y, out);
+        }
+}
+
+void render_quad(const float xy[8], const unsigned int col[4])
+{
+    soft_tri(&xy[0], &xy[2], &xy[4], col[0], col[1], col[2]);
+    soft_tri(&xy[0], &xy[4], &xy[6], col[0], col[2], col[3]);
+}
+
+int render_project(float x, float y, float z, float *sx, float *sy)
+{
+    /* camera fixe approximative du terrain de remplacement */
+    *sx = SCR_WIDTH * 0.5f + x * 9.0f;
+    *sy = 175.0f + z * 5.0f - y * 9.0f;
+    return 1;
 }
 
 /* terrain de remplacement : degrade de laterite et lignes */
@@ -55,42 +90,45 @@ void render_scene(const Match *m, float dt)
     render_rect(0, 160, SCR_WIDTH, 2, RGBA(250, 245, 230, 255));
 }
 
-static unsigned char glyph_of(const char **s)
+int render_text_width(const char *s, int scale) { return font_text_width(s, scale); }
+
+static int tex_alpha(const FontFace *f, int x, int y)
 {
-    const unsigned char *p = (const unsigned char *)*s;
-    unsigned int cp = p[0];
-    int len = 1;
-    if (cp >= 0xC0 && cp < 0xE0 && p[1]) { cp = ((cp & 0x1F) << 6) | (p[1] & 0x3F); len = 2; }
-    else if (cp >= 0xE0 && p[1] && p[2]) { cp = ((cp & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F); len = 3; }
-    *s += len;
-    if (cp < 0x80) return (unsigned char)cp;
-    switch (cp) {
-    case 0xE9: return 0x82; case 0xE8: return 0x8A; case 0xEA: return 0x88; case 0xEB: return 0x89;
-    case 0xE0: return 0x85; case 0xE2: return 0x83; case 0xE7: return 0x87; case 0xEE: return 0x8C;
-    case 0xEF: return 0x8B; case 0xF4: return 0x93; case 0xF9: return 0x97; case 0xFB: return 0x96;
-    case 0xFC: return 0x81; case 0xC9: return 0x90; case 0xC7: return 0x80; case 0xC0: return 'A';
-    case 0xC8: return 'E'; case 0xCA: return 'E';
-    default: return '?';
-    }
+    if (x < 0 || y < 0 || x >= f->tex_w || y >= f->tex_h) return 0;
+    unsigned char b = f->tex[(y * f->tex_w + x) / 2];
+    return ((x & 1) ? (b >> 4) : (b & 15)) * 17;
 }
 
-int render_text_width(const char *s, int scale)
+static void text_pass(float x, float y, int scale, unsigned int color, const char *s)
 {
-    int n = 0;
-    while (*s) { glyph_of(&s); n++; }
-    return n * 8 * scale;
+    float fct;
+    const FontFace *face = font_face(scale, &fct);
+    float base = y + face->cap * fct, cx = x;
+    while (*s) {
+        const FontGlyph *g = &face->glyphs[font_index(font_next_cp(&s))];
+        int x0 = (int)(cx + g->ox * fct + 0.5f), y0 = (int)(base + g->oy * fct + 0.5f);
+        int w = (int)(g->w * fct + 0.5f), h = (int)(g->h * fct + 0.5f);
+        for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++) {
+                /* echantillonnage bilineaire */
+                float u = g->x + (i + 0.5f) / fct - 0.5f, v = g->y + (j + 0.5f) / fct - 0.5f;
+                int iu = (int)floorf(u), iv = (int)floorf(v);
+                float fu = u - iu, fv = v - iv;
+                float a = tex_alpha(face, iu, iv) * (1 - fu) * (1 - fv) + tex_alpha(face, iu + 1, iv) * fu * (1 - fv) +
+                          tex_alpha(face, iu, iv + 1) * (1 - fu) * fv + tex_alpha(face, iu + 1, iv + 1) * fu * fv;
+                if (a <= 0.0f) continue;
+                unsigned int ca = (unsigned int)(((color >> 24) & 255) * a / 255.0f);
+                blend_px(x0 + i, y0 + j, (color & 0x00FFFFFFu) | (ca << 24));
+            }
+        cx += g->adv4 * fct * 0.25f;
+    }
 }
 
 void render_text(int x, int y, int scale, unsigned int color, const char *s)
 {
-    while (*s) {
-        unsigned char c = glyph_of(&s);
-        for (int r = 0; r < 8; r++)
-            for (int k = 0; k < 8; k++)
-                if (font[c * 8 + r] & (0x80 >> k))
-                    render_rect(x + k * scale, y + r * scale, scale, scale, color);
-        x += 8 * scale;
-    }
+    unsigned int shadow = RGBA(0, 0, 0, (int)(((color >> 24) & 255) * 0.7f));
+    text_pass(x + 1.0f, y + 1.0f, scale, shadow, s);
+    text_pass((float)x, (float)y, scale, color, s);
 }
 
 void render_text_centered(int y, int scale, unsigned int c, const char *s)
@@ -129,6 +167,14 @@ static int proj(V3 p, float *sx, float *sy, float *sz)
     return 1;
 }
 
+static const unsigned int *cur_tex;
+static float tuv[3][2];
+static int pv_pattern;
+static uint32_t pv_second = 0xF5F5F5;
+static unsigned int pv_kit[KIT_TEX * KIT_TEX];
+
+void render_set_preview_kit(int pattern, uint32_t second) { pv_pattern = pattern; pv_second = second; }
+
 static void tri3(V3 a, V3 b, V3 c, float la, float lb, float lc, unsigned int col)
 {
     float ax, ay, az, bx, by, bz, cx, cy, cz;
@@ -149,6 +195,14 @@ static void tri3(V3 a, V3 b, V3 c, float la, float lb, float lc, unsigned int co
             zb[y][x] = z;
             float l = w0 * la + w1 * lb + w2 * lc;
             unsigned rgb[3] = { col & 255, (col >> 8) & 255, (col >> 16) & 255 };
+            if (cur_tex) {
+                float u = w0 * tuv[0][0] + w1 * tuv[1][0] + w2 * tuv[2][0];
+                float v = w0 * tuv[0][1] + w1 * tuv[1][1] + w2 * tuv[2][1];
+                int tx = ((int)floorf(u * KIT_TEX) % KIT_TEX + KIT_TEX) % KIT_TEX;
+                int ty = (int)fminf(KIT_TEX - 1, fmaxf(0.0f, v * KIT_TEX));
+                unsigned int t = cur_tex[ty * KIT_TEX + tx];
+                rgb[0] = t & 255; rgb[1] = (t >> 8) & 255; rgb[2] = (t >> 16) & 255;
+            }
             for (int k = 0; k < 3; k++) fb[y][x][k] = (unsigned char)fminf(255.0f, rgb[k] * l);
         }
 }
@@ -172,8 +226,8 @@ void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t sh
     if (pose == PREVIEW_AIRPLANE) { a.celebrate = 1; a.celebrate_t = 1.2f; }
     Skeleton sk;
     anim_skeleton(&a, &sk);
-    BodyPart parts[40];
-    int n = mesh_body_parts(d->hair, d->accessory, 0, parts, 40);
+    BodyPart parts[48];
+    int n = mesh_body_parts(d->hair, d->accessory, 0, parts, 48);
     Mat4 root;
     mat_rot_y(&root, angle);
     V3 light = norm3((V3){ -0.4f, 1.0f, 0.6f });
@@ -181,6 +235,29 @@ void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t sh
         Mat4 m;
         mat_mul(&m, &root, &sk.bone[parts[i].bone]);
         const Mesh *me = mesh_get(parts[i].mesh);
+        if (parts[i].mesh == M_TORSO) {
+            int cnt;
+            const TNVtx *tv = mesh_torso_tex(&cnt);
+            kit_texture(pv_kit, shirt, pv_second, pv_pattern, d->number);
+            cur_tex = pv_kit;
+            for (int k = 2; k < cnt; k++) {
+                V3 p[3]; float l[3];
+                for (int q = 0; q < 3; q++) {
+                    const TNVtx *v = &tv[k - 2 + q];
+                    float in[3] = { v->x, v->y, v->z }, out[3], nin[3] = { v->nx, v->ny, v->nz }, nout[3];
+                    mat_apply(&m, in, out, 0);
+                    mat_apply(&m, nin, nout, 1);
+                    p[q] = (V3){ out[0], out[1], out[2] };
+                    l[q] = 0.42f + 0.68f * fmaxf(0.0f, dot3((V3){ nout[0], nout[1], nout[2] }, light));
+                    tuv[q][0] = v->u; tuv[q][1] = v->v;
+                }
+                if (fabsf(tuv[0][0] - tuv[1][0]) > 0.5f || fabsf(tuv[1][0] - tuv[2][0]) > 0.5f) continue;
+                tri3(p[0], p[1], p[2], l[0], l[1], l[2], 0xFFFFFFFFu);
+            }
+            cur_tex = NULL;
+            pv_pattern = 0; pv_second = 0xF5F5F5;
+            continue;
+        }
         unsigned int col;
         switch (parts[i].color) {
         case C_SHIRT: case C_SOCK: col = render_rgb(shirt); break;
@@ -189,6 +266,7 @@ void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t sh
         case C_HAIR: col = render_rgb(hair_rgb(d->hair)); break;
         case C_BAND: col = RGBA(250, 200, 30, 255); break;
         case C_WHITE: col = RGBA(240, 240, 240, 255); break;
+        case C_BOOT2: col = render_rgb(kit_boot_accent(d->number, d->skin, d->hair)); break;
         default: col = RGBA(30, 30, 34, 255); break;
         }
         for (int k = 2; k < me->count; k++) {
@@ -243,28 +321,25 @@ static void snap(const char *dir, const char *name)
 
 int main(int argc, char **argv)
 {
-    if (argc < 3) { fprintf(stderr, "usage : %s msx.bin dossier\n", argv[0]); return 1; }
-    FILE *f = fopen(argv[1], "rb");
-    if (!f || fread(font, 1, sizeof font, f) != sizeof font) { fprintf(stderr, "police illisible\n"); return 1; }
-    fclose(f);
+    if (argc < 2) { fprintf(stderr, "usage : %s dossier\n", argv[0]); return 1; }
     mesh_build_all();
     InputState in;
     memset(&in, 0, sizeof in);
     ui_init(7);
     options.home_club = 3;
     for (int k = 0; k < 200; k++) step(&in);
-    snap(argv[2], "menu_exhibition");
+    snap(argv[1], "menu_exhibition");
     cursor = MAIN_PLAYER_CAREER;
     for (int k = 0; k < 30; k++) step(&in);
-    snap(argv[2], "menu_carriere_joueur");
+    snap(argv[1], "menu_carriere_joueur");
     cursor = MAIN_EXHIBITION;
     in.confirm = 1; step(&in);
     for (int k = 0; k < 5; k++) step(&in);
-    snap(argv[2], "exhibition");
+    snap(argv[1], "exhibition");
     in.back = 1; step(&in);
     cursor = MAIN_OPTIONS; in.confirm = 1; step(&in);
     for (int k = 0; k < 5; k++) step(&in);
-    snap(argv[2], "options");
+    snap(argv[1], "options");
     in.back = 1; step(&in);
     cursor = MAIN_EXHIBITION; in.confirm = 1; step(&in);
     in.start = 1; step(&in);                 /* lancer le match */
@@ -273,13 +348,26 @@ int main(int argc, char **argv)
         in.move_x = 1.0f;
         if (!shot && game.ball.controller == game.human) { in.shoot = 1; in.shoot_held = 1; shot = 1; }
         else if (shot && shot < 20) { in.shoot_held = 1; shot++; }
-        else if (shot >= 20) { if (shot == 20) snap(argv[2], "match_jauge"); shot = shot == 20 ? 21 : 21; }
+        else if (shot >= 20) { if (shot == 20) snap(argv[1], "match_jauge"); shot = shot == 20 ? 21 : 21; }
         step(&in);
         if (game.events & EV_SAVE) saved = fr;
-        if (saved && fr == saved + 14) { snap(argv[2], "match_parade"); break; }
+        if (saved && fr == saved + 14) { snap(argv[1], "match_parade"); break; }
+    }
+    /* jusqu'au prochain but : bandeau puis ralenti */
+    int goal_fr = -1;
+    for (int fr = 0; fr < 60 * 60 * 10 && screen == SCREEN_MATCH; fr++) {
+        in.move_x = (fr / 120) % 2 ? 1.0f : -1.0f;
+        in.move_z = (fr / 75) % 3 - 1.0f;
+        if (fr % 40 == 0) in.shoot = 1;
+        step(&in);
+        if (goal_fr < 0 && game.state == STATE_GOAL && game.state_timer < GOAL_PAUSE - 0.5f) {
+            goal_fr = fr;
+            snap(argv[1], "match_but");
+        }
+        if (goal_fr >= 0 && fr == goal_fr + 160) { snap(argv[1], "match_ralenti"); break; }
     }
     in.start = 1; step(&in);
     step(&in);
-    snap(argv[2], "pause");
+    snap(argv[1], "pause");
     return 0;
 }

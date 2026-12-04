@@ -87,6 +87,8 @@ typedef struct {
 
 typedef enum { STATE_PLAYING, STATE_GOAL, STATE_RESTART, STATE_ENDED } MatchState;
 
+#define GOAL_PAUSE 2.8f     /* duree de la celebration apres un but (hors ralenti) */
+
 /* Changement du joueur controle (comme dans les jeux de football du commerce). */
 typedef enum {
     SWITCH_MANUAL = 0,      /* L seulement (et le receveur d'une passe) */
@@ -120,6 +122,8 @@ typedef struct {
     char name[CLUB_NAME_LEN];
     char abbr[4];
     uint32_t shirt, shorts;         /* couleurs RGB */
+    uint32_t second;                /* couleur secondaire du maillot (motif, numeros) */
+    int kit_pattern;                /* motif du maillot (KIT_PATTERNS) */
     int style;
     int bench[SQUAD_SIZE];
     int bench_count;

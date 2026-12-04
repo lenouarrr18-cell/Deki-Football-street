@@ -12,10 +12,10 @@ if ! echo 'int main(void){return 0;}' | $CC $SAN -x c - -o build-tests/san_check
 $CC $CFLAGS $SAN -o build-tests/sim_test -Isrc tests/sim_test.c src/match.c src/data.c -lm
 $CC $CFLAGS $SAN -o build-tests/career_test tests/career_test.c src/career.c src/data.c -lm
 $CC $CFLAGS $SAN -o build-tests/unit_test -Isrc tests/unit_test.c src/savefmt.c src/career.c src/match.c src/data.c src/synth.c -lm
-$CC $CFLAGS $SAN -Isrc -o build-tests/ui_smoke_test tests/ui_smoke_test.c src/ui.c src/ui_home.c src/ui_career.c src/ui_editor.c \
+$CC $CFLAGS $SAN -Isrc -o build-tests/ui_smoke_test tests/ui_smoke_test.c src/ui.c src/ui_home.c src/ui_career.c src/ui_editor.c src/font.c src/font_data.c src/kit.c \
     src/lang_fr.c src/match.c src/career.c src/data.c src/savefmt.c src/synth.c -lm
 $CC $CFLAGS $SAN -Isrc -o build-tests/anim_test tests/anim_test.c src/anim.c src/mesh.c -lm
-$CC $CFLAGS -Isrc -o build-tests/preview tools/preview.c src/anim.c src/mesh.c -lm
+$CC $CFLAGS -Isrc -o build-tests/preview tools/preview.c src/anim.c src/mesh.c src/kit.c src/font.c src/font_data.c -lm
 
 echo "== Logique de match"; ./build-tests/sim_test
 echo "== Carrieres"; ./build-tests/career_test

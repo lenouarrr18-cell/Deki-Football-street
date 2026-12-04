@@ -21,3 +21,5 @@
 
 Indiquer : version du jeu (écran Crédits), version de PPSSPP, appareil, fps affiché, écran concerné,
 étapes pour reproduire, capture d'écran si possible.
+| 15 | 1.3 | Le défilement du bandeau d'astuces espaçait les lettres de 8 px | ancien pas fixe de la police 8×8 | avance réelle de chaque glyphe | corrigé (1.3, vu sur les captures) |
+| 16 | 1.3 | Les captures PC étaient mises en pause au lieu de quitter le match | menu de pause parcouru trop loin | 4 appuis vers le bas | corrigé (outil de capture) |

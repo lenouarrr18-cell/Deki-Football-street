@@ -4,6 +4,7 @@
 #define OPTIONS_V1_BYTES 9
 #define OPTIONS_V2_BYTES 18
 #define OPTIONS_V3_BYTES 19
+#define OPTIONS_V4_BYTES 21
 
 unsigned int crc32_bytes(const unsigned char *data, int len)
 {
@@ -66,11 +67,13 @@ void options_default(Options *o)
     o->home_club = -1;
     o->away_club = -1;
     o->switch_mode = 1;
+    o->show_radar = 1;
+    o->replays = 1;
 }
 
 int options_serialize(const Options *o, unsigned char *buf, int cap)
 {
-    unsigned char pl[OPTIONS_V3_BYTES];
+    unsigned char pl[OPTIONS_V4_BYTES];
     pl[0] = (unsigned char)o->exhibition.team_size;
     pl[1] = (unsigned char)o->exhibition.goal_type;
     pl[2] = (unsigned char)o->exhibition.duration_min;
@@ -92,7 +95,10 @@ int options_serialize(const Options *o, unsigned char *buf, int cap)
     pl[17] = (unsigned char)(o->away_club + 1);
     /* ajout de la version 3 */
     pl[18] = (unsigned char)o->switch_mode;
-    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V3_BYTES);
+    /* ajouts de la version 4 */
+    pl[19] = (unsigned char)(o->show_radar ? 1 : 0);
+    pl[20] = (unsigned char)(o->replays ? 1 : 0);
+    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V4_BYTES);
 }
 
 int options_deserialize(Options *o, const unsigned char *buf, int len)
@@ -103,6 +109,7 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
     if (size < OPTIONS_V1_BYTES) return 0;
     if (version >= 2 && size < OPTIONS_V2_BYTES) return 0;
     if (version >= 3 && size < OPTIONS_V3_BYTES) return 0;
+    if (version >= 4 && size < OPTIONS_V4_BYTES) return 0;
 
     Options d;
     options_default(&d);
@@ -128,6 +135,10 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
         o->away_club = in_range(pl[17], 0, DB_CLUBS + CUSTOM_CLUBS, 0) - 1;
     }
     if (version >= 3) o->switch_mode = in_range(pl[18], 0, 2, d.switch_mode);
+    if (version >= 4) {
+        o->show_radar = pl[19] ? 1 : 0;
+        o->replays = pl[20] ? 1 : 0;
+    }
     return 1;
 }
 
@@ -148,6 +159,7 @@ void club_sanitize(ClubData *c)
     c->shirt_away %= KIT_COLORS; c->shorts_away %= KIT_COLORS;
     c->logo_shape %= LOGO_SHAPES; c->logo_c1 %= KIT_COLORS; c->logo_c2 %= KIT_COLORS;
     c->style %= STYLE_COUNT;
+    c->kit_pattern %= KIT_PATTERNS;
     c->tier %= TIER_COUNT;
     for (int i = 0; i < SQUAD_SIZE; i++) {
         PlayerData *p = &c->squad[i];

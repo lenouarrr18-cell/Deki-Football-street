@@ -139,15 +139,105 @@ static void run_demo(float dt)
 void draw_backdrop(float dt)
 {
     render_scene(&demo, dt);
-    render_rect(0, 0, SCR_WIDTH, SCR_HEIGHT, RGBA(0, 0, 0, 70));
+    /* voile bleu nuit, plus dense en haut et en bas (look retransmission) */
+    ui_grad(0, 0, SCR_WIDTH, SCR_HEIGHT / 2, RGBA(4, 10, 30, 190), RGBA(4, 10, 30, 90));
+    ui_grad(0, SCR_HEIGHT / 2, SCR_WIDTH, SCR_HEIGHT / 2, RGBA(4, 10, 30, 90), RGBA(4, 10, 30, 200));
+}
+
+/* ---------- style ---------- */
+
+unsigned int ui_alpha(unsigned int c, int a)
+{
+    if (a < 0) a = 0;
+    if (a > 255) a = 255;
+    return (c & 0x00FFFFFFu) | ((unsigned)a << 24);
+}
+
+unsigned int ui_shade(unsigned int c, int add)
+{
+    int r = (int)(c & 255) + add, g = (int)((c >> 8) & 255) + add, b = (int)((c >> 16) & 255) + add;
+    r = r < 0 ? 0 : r > 255 ? 255 : r;
+    g = g < 0 ? 0 : g > 255 ? 255 : g;
+    b = b < 0 ? 0 : b > 255 ? 255 : b;
+    return (c & 0xFF000000u) | ((unsigned)b << 16) | ((unsigned)g << 8) | (unsigned)r;
+}
+
+void ui_grad(int x, int y, int w, int h, unsigned int top, unsigned int bottom)
+{
+    float xy[8] = { (float)x, (float)y, (float)(x + w), (float)y, (float)(x + w), (float)(y + h), (float)x, (float)(y + h) };
+    unsigned int c[4] = { top, top, bottom, bottom };
+    render_quad(xy, c);
+}
+
+void ui_hgrad(int x, int y, int w, int h, unsigned int left, unsigned int right)
+{
+    float xy[8] = { (float)x, (float)y, (float)(x + w), (float)y, (float)(x + w), (float)(y + h), (float)x, (float)(y + h) };
+    unsigned int c[4] = { left, right, right, left };
+    render_quad(xy, c);
+}
+
+/* parallelogramme penche vers la droite : le haut est decale de skew pixels */
+void ui_slant(int x, int y, int w, int h, int skew, unsigned int top, unsigned int bottom)
+{
+    float xy[8] = { (float)(x + skew), (float)y, (float)(x + w + skew), (float)y, (float)(x + w), (float)(y + h),
+                    (float)x, (float)(y + h) };
+    unsigned int c[4] = { top, top, bottom, bottom };
+    render_quad(xy, c);
 }
 
 /* ---------- dessin commun ---------- */
 
 void draw_panel(int x, int y, int w, int h)
 {
-    render_rect(x, y, w, h, PANEL);
+    render_rect(x + 3, y + 3, w, h, RGBA(0, 0, 0, 80));             /* ombre portee */
+    ui_grad(x, y, w, h, NAVY_T, NAVY_B);
+    ui_grad(x, y, w, h / 3, RGBA(255, 255, 255, 18), RGBA(255, 255, 255, 0));   /* reflet */
     render_rect(x, y, w, 2, ACCENT);
+    ui_slant(x + w - 46, y + 2, 40, 3, 3, TEAL, TEAL);              /* liseré */
+    render_rect(x, y + h - 1, w, 1, RGBA(255, 255, 255, 30));
+}
+
+/* fenetre avec un bandeau de titre incline */
+void draw_window(int x, int y, int w, int h, const char *title)
+{
+    draw_panel(x, y, w, h);
+    if (!title) return;
+    int tw = render_text_width(title, 1) + 26;
+    ui_slant(x, y + 2, tw, 16, 8, ui_shade(ACCENT, 20), ui_shade(ACCENT, -40));
+    render_text(x + 8, y + 6, 1, RGBA(18, 18, 24, 255), title);
+}
+
+/* titre d'ecran : grand bandeau incline en haut a gauche */
+void draw_screen_title(const char *title, const char *sub)
+{
+    int tw = render_text_width(title, 2) + 36;
+    ui_slant(-10, 6, tw + 10, 26, 10, RGBA(10, 18, 40, 235), RGBA(4, 8, 20, 245));
+    ui_slant(tw - 4, 6, 6, 26, 10, ACCENT, ui_shade(ACCENT, -50));
+    ui_slant(tw + 6, 6, 3, 26, 10, TEAL, TEAL);
+    render_text(12, 11, 2, WHITE, title);
+    if (sub) render_text(tw + 22, 16, 1, GREY, sub);
+}
+
+/* barre de selection : degrade dore qui s'efface vers la droite, avec un repere a gauche */
+void draw_select(int x, int y, int w, int h)
+{
+    ui_hgrad(x, y, w, h, RGBA(255, 200, 40, 150), RGBA(255, 200, 40, 10));
+    render_rect(x, y, 3, h, ACCENT);
+    render_rect(x, y, w, 1, RGBA(255, 230, 140, 90));
+}
+
+/* titre centre en blanc, encadre de deux bandeaux inclines (dore a gauche, turquoise a droite) */
+void draw_heading(int y, const char *text)
+{
+    int tw = render_text_width(text, 2);
+    int x0 = (SCR_WIDTH - tw) / 2;
+    float l[8] = { x0 - 60.0f, y + 4.0f, x0 - 10.0f, y + 4.0f, x0 - 14.0f, y + 12.0f, x0 - 64.0f, y + 12.0f };
+    unsigned int lc[4] = { ui_alpha(ACCENT, 0), ACCENT, ACCENT, ui_alpha(ACCENT, 0) };
+    render_quad(l, lc);
+    float r[8] = { x0 + tw + 14.0f, y + 4.0f, x0 + tw + 64.0f, y + 4.0f, x0 + tw + 60.0f, y + 12.0f, x0 + tw + 10.0f, y + 12.0f };
+    unsigned int rc[4] = { TEAL, ui_alpha(TEAL, 0), ui_alpha(TEAL, 0), TEAL };
+    render_quad(r, rc);
+    render_text_centered(y, 2, WHITE, text);
 }
 
 void draw_menu_list(const char *const *items, int count, int y, int width, int spacing)
@@ -155,8 +245,8 @@ void draw_menu_list(const char *const *items, int count, int y, int width, int s
     int x = (SCR_WIDTH - width) / 2;
     for (int i = 0; i < count; i++) {
         int iy = y + i * spacing;
-        if (i == cursor) render_rect(x, iy - 4, width, 16, HILITE);
-        render_text_centered(iy, 1, i == cursor ? ACCENT : WHITE, items[i]);
+        if (i == cursor) draw_select(x, iy - 4, width, 16);
+        render_text_centered(iy, 1, i == cursor ? WHITE : GREY, items[i]);
     }
 }
 
@@ -165,14 +255,16 @@ void draw_bar(int x, int y, int w, int h, float frac, unsigned int color)
     if (frac < 0.0f) frac = 0.0f;
     if (frac > 1.0f) frac = 1.0f;
     render_rect(x, y, w, h, RGBA(0, 0, 0, 180));
-    render_rect(x + 1, y + 1, (int)((w - 2) * frac), h - 2, color);
+    int fw = (int)((w - 2) * frac);
+    ui_grad(x + 1, y + 1, fw, h - 2, ui_shade(color, 50), ui_shade(color, -40));
+    if (h > 4) render_rect(x + 1, y + 1, fw, 1, RGBA(255, 255, 255, 70));
 }
 
 void draw_row(int y, int sel, const char *label, const char *value, int x0, int x1)
 {
     char line[64];
-    if (sel) render_rect(x0 - 8, y - 4, x1 - x0 + 16, 15, HILITE);
-    render_text(x0, y, 1, sel ? ACCENT : GREY, label);
+    if (sel) draw_select(x0 - 8, y - 4, x1 - x0 + 16, 15);
+    render_text(x0, y, 1, sel ? WHITE : GREY, label);
     if (value) {
         snprintf(line, sizeof line, sel ? "< %s >" : "%s", value);
         render_text(x1 - render_text_width(line, 1), y, 1, WHITE, line);
@@ -186,8 +278,11 @@ void draw_help(const char *text)
 
 /* ---------- lancement d'un match ---------- */
 
+static void replay_reset(void);
+
 void start_game(const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, MatchContext ctx)
 {
+    replay_reset();
     last_settings = *s;
     if (home) last_home = *home; else memset(&last_home, 0, sizeof last_home);
     if (away) last_away = *away; else memset(&last_away, 0, sizeof last_away);
@@ -326,7 +421,7 @@ static const char *setting_label(int row, char *buf, int n)
 /* ---------- options ---------- */
 
 enum { OPT_MASTER, OPT_MUSIC, OPT_SFX, OPT_FPS, OPT_CAM_DIST, OPT_CAM_HEIGHT, OPT_CAM_SPEED, OPT_PRESET,
-       OPT_SWITCH, OPT_BACK, OPT_COUNT };
+       OPT_SWITCH, OPT_RADAR, OPT_REPLAY, OPT_BACK, OPT_COUNT };
 
 static const char *const switch_names[3] = { "Manuel", "Semi-assisté", "Assisté" };
 
@@ -342,6 +437,8 @@ static void change_option(int row, int delta)
     case OPT_CAM_SPEED:  options.cam_speed = clampi(options.cam_speed + delta, 0, 4); break;
     case OPT_PRESET:     options.control_preset = !options.control_preset; break;
     case OPT_SWITCH:     options.switch_mode = wrap(options.switch_mode + delta, 3); break;
+    case OPT_RADAR:      options.show_radar = !options.show_radar; break;
+    case OPT_REPLAY:     options.replays = !options.replays; break;
     default: return;
     }
     apply_settings();
@@ -353,17 +450,21 @@ static void draw_options(void)
     static const StrId names[OPT_SWITCH] = { S_VOL_MASTER, S_VOL_MUSIC, S_VOL_SFX, S_SHOW_FPS, S_CAM_DISTANCE,
                                              S_CAM_HEIGHT, S_CAM_SPEED, S_PRESET };
     const int vals[OPT_COUNT] = { options.vol_master, options.vol_music, options.vol_sfx, 0,
-                                  options.cam_distance, options.cam_height, options.cam_speed, 0, 0, 0 };
+                                  options.cam_distance, options.cam_height, options.cam_speed, 0, 0, 0, 0, 0 };
     char buf[16];
     draw_panel(40, 22, 400, 228);
-    render_text_centered(30, 2, ACCENT, TR(S_OPTIONS));
+    draw_heading(30, TR(S_OPTIONS));
     for (int i = 0; i < OPT_COUNT; i++) {
-        int y = 60 + i * 19;
+        int y = 56 + i * 16;
         int sel = i == cursor;
-        if (sel) render_rect(50, y - 4, 380, 15, HILITE);
+        if (sel) draw_select(50, y - 4, 380, 15);
         if (i == OPT_BACK) { render_text_centered(y, 1, sel ? ACCENT : WHITE, TR(S_BACK)); continue; }
-        render_text(62, y, 1, sel ? ACCENT : GREY, i == OPT_SWITCH ? "Changement de joueur" : TR(names[i]));
-        if (i == OPT_SWITCH) {
+        const char *label = i == OPT_SWITCH ? "Changement de joueur" : i == OPT_RADAR ? "Radar du terrain"
+                          : i == OPT_REPLAY ? "Ralenti après un but" : TR(names[i]);
+        render_text(62, y, 1, sel ? WHITE : GREY, label);
+        if (i == OPT_RADAR || i == OPT_REPLAY) {
+            render_text(330, y, 1, WHITE, TR((i == OPT_RADAR ? options.show_radar : options.replays) ? S_YES : S_NO));
+        } else if (i == OPT_SWITCH) {
             render_text(330, y, 1, WHITE, switch_names[clampi(options.switch_mode, 0, 2)]);
         } else if (i == OPT_FPS) {
             render_text(330, y, 1, WHITE, TR(options.show_fps ? S_YES : S_NO));
@@ -403,7 +504,7 @@ static void draw_controls(void)
     };
     const char *(*lines)[2] = options.control_preset ? b : a;
     draw_panel(14, 18, 452, 236);
-    render_text_centered(26, 2, ACCENT, TR(S_CONTROLS));
+    draw_heading(26, TR(S_CONTROLS));
     render_text_centered(46, 1, GREY, options.control_preset ? "Préréglage B" : "Préréglage A");
     for (int i = 0; i < 8; i++) {
         render_text(26, 66 + i * 18, 1, ACCENT, lines[i][0]);
@@ -416,7 +517,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 1.2",
+        "DEKI FOOTBALL STREET - version 1.3",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
@@ -429,7 +530,7 @@ static void draw_credits(void)
         "Détails : docs/credits-licences.md",
     };
     draw_panel(30, 30, 420, 212);
-    render_text_centered(40, 2, ACCENT, TR(S_CREDITS));
+    draw_heading(40, TR(S_CREDITS));
     for (int i = 0; i < 11; i++) render_text_centered(70 + i * 14, 1, i == 0 ? ACCENT : WHITE, lines[i]);
     draw_help("X : retour");
 }
@@ -535,7 +636,7 @@ static void draw_tutorial(void)
     char buf[48];
     draw_panel(40, 6, 400, 50);
     if (tuto_step >= TUTO_COUNT) {
-        render_text_centered(14, 2, ACCENT, "TUTORIEL TERMINÉ !");
+        draw_heading(14, "TUTORIEL TERMINÉ !");
         render_text_centered(36, 1, WHITE, "Vous êtes prêt pour la rue.");
         return;
     }
@@ -548,42 +649,220 @@ static void draw_tutorial(void)
 
 /* ---------- HUD ---------- */
 
+/* ---------- ralenti apres un but ----------
+ * Chaque image du match est copiee dans un tampon circulaire (le Match ne fait que quelques Ko).
+ * Apres le bandeau du but, les dernieres secondes sont rejouees au ralenti avec une camera TV. */
+#define REPLAY_FRAMES 240           /* 4 s a 60 images/s */
+#define GOAL_BANNER_TIME GOAL_PAUSE
+static Match replay_buf[REPLAY_FRAMES];
+static int replay_head, replay_count;
+static int replay_on, replay_done, replay_prev_state;
+static float replay_pos, replay_len, replay_blink;
+
+static int replay_active(void) { return replay_on; }
+
+static void replay_reset(void)
+{
+    replay_count = replay_on = replay_done = 0;
+    replay_prev_state = STATE_RESTART;
+    render_set_replay_camera(0);
+}
+
+static void replay_record(const Match *m)
+{
+    if (m->state == STATE_PLAYING && replay_prev_state != STATE_PLAYING) replay_count = 0;   /* nouvelle action */
+    replay_prev_state = m->state;
+    if (m->state != STATE_PLAYING && !(m->state == STATE_GOAL && m->state_timer > GOAL_PAUSE - 0.7f)) return;
+    replay_buf[replay_head] = *m;
+    replay_head = (replay_head + 1) % REPLAY_FRAMES;
+    if (replay_count < REPLAY_FRAMES) replay_count++;
+}
+
+static const Match *replay_frame(void)
+{
+    int k = (int)replay_pos;
+    if (k >= replay_count) k = replay_count - 1;
+    return &replay_buf[(replay_head - replay_count + k + REPLAY_FRAMES) % REPLAY_FRAMES];
+}
+
+static void replay_stop(void)
+{
+    replay_on = 0;
+    replay_done = 1;
+    render_set_replay_camera(0);
+}
+
+/* renvoie 1 tant que le ralenti occupe l'ecran (le match est alors fige) */
+static int replay_update(const InputState *in, float dt)
+{
+    if (game.state != STATE_GOAL) replay_done = 0;
+    if (!replay_on) {
+        if (game.state == STATE_GOAL && !replay_done && options.replays && match_ctx != CTX_TUTORIAL &&
+            game.state_timer < GOAL_PAUSE - 1.6f && replay_count > 60) {
+            replay_on = 1;
+            replay_pos = 0.0f;
+            replay_len = (float)replay_count;
+            replay_blink = 0.0f;
+            render_set_replay_camera(1);
+        }
+        return replay_on;
+    }
+    replay_blink += dt;
+    replay_pos += dt * 60.0f * 0.45f;          /* ralenti a 45 % */
+    if (in->confirm || in->back || in->start || replay_pos >= replay_len - 1.0f) {
+        if (in->confirm || in->start) sfx(SFX_MENU_OK);
+        replay_stop();
+        return 0;
+    }
+    return 1;
+}
+
+static void draw_replay_overlay(void)
+{
+    /* bandes cinema, logo REPLAY qui tourne et rappel du bouton */
+    ui_grad(0, 0, SCR_WIDTH, 22, RGBA(0, 0, 0, 240), RGBA(0, 0, 0, 200));
+    ui_grad(0, SCR_HEIGHT - 22, SCR_WIDTH, 22, RGBA(0, 0, 0, 200), RGBA(0, 0, 0, 240));
+    int x = SCR_WIDTH - 120;
+    ui_slant(x, 30, 108, 22, 8, ui_shade(ACCENT, 20), ui_shade(ACCENT, -50));
+    ui_slant(x - 10, 30, 6, 22, 8, TEAL, TEAL);
+    if ((int)(replay_blink * 2.5f) % 2 == 0) render_rect(x + 10, 37, 7, 7, RGBA(220, 30, 30, 255));
+    render_text(x + 24, 35, 1, RGBA(18, 18, 24, 255), "RALENTI");
+    render_text(12, SCR_HEIGHT - 16, 1, GREY, "X : passer");
+    float f = replay_len > 1.0f ? replay_pos / (replay_len - 1.0f) : 1.0f;
+    render_rect(SCR_WIDTH - 132, SCR_HEIGHT - 12, 120, 3, RGBA(255, 255, 255, 60));
+    render_rect(SCR_WIDTH - 132, SCR_HEIGHT - 12, (int)(120 * fminf(1.0f, f)), 3, ACCENT);
+}
+
+/* Tableau de score facon retransmission, en haut a gauche :
+ * [couleur][ABR][ 1 - 0 ][ABR][couleur][chrono] */
+static void draw_scoreboard(const Match *m)
+{
+    char buf[32];
+    int secs = (int)(m->time_left + 0.999f);
+    unsigned int c0 = render_rgb(m->teams[0].shirt), c1 = render_rgb(m->teams[1].shirt);
+    const int x = 8, y = 8, h = 18, ty = y + 5;
+    unsigned int light_t = RGBA(248, 248, 252, 245), light_b = RGBA(196, 202, 214, 245);
+    unsigned int ink = RGBA(16, 20, 34, 255);
+    render_rect(x + 2, y + 2, 180, h, RGBA(0, 0, 0, 90));
+    render_rect(x, y, 4, h, c0);
+    ui_grad(x + 4, y, 38, h, light_t, light_b);
+    render_text(x + 4 + (38 - render_text_width(m->teams[0].abbr, 1)) / 2, ty, 1, ink, m->teams[0].abbr);
+    ui_grad(x + 42, y, 44, h, RGBA(26, 40, 78, 248), RGBA(8, 12, 30, 248));
+    snprintf(buf, sizeof buf, "%d - %d", m->score[0], m->score[1]);
+    render_text(x + 42 + (44 - render_text_width(buf, 1)) / 2, ty, 1, WHITE, buf);
+    ui_grad(x + 86, y, 38, h, light_t, light_b);
+    render_text(x + 86 + (38 - render_text_width(m->teams[1].abbr, 1)) / 2, ty, 1, ink, m->teams[1].abbr);
+    render_rect(x + 124, y, 4, h, c1);
+    /* chrono : bloc dore au bord droit incline */
+    float q[8] = { x + 128.0f, (float)y, x + 182.0f, (float)y, x + 176.0f, (float)(y + h), x + 128.0f, (float)(y + h) };
+    int urgent = secs <= 10 || m->golden_goal;
+    unsigned int ct = urgent ? RGBA(250, 90, 60, 250) : ACCENT;
+    unsigned int qc[4] = { ui_shade(ct, 20), ui_shade(ct, 20), ui_shade(ct, -50), ui_shade(ct, -50) };
+    render_quad(q, qc);
+    snprintf(buf, sizeof buf, "%d:%02d", secs / 60, secs % 60);
+    render_text(x + 132 + (42 - render_text_width(buf, 1)) / 2, ty, 1, ink, buf);
+    render_rect(x, y, 182, 1, RGBA(255, 255, 255, 90));
+    if (m->golden_goal) {
+        ui_slant(x + 86, y + h, 96, 12, 0, RGBA(200, 40, 40, 235), RGBA(120, 20, 20, 235));
+        render_text(x + 92, y + h + 2, 1, WHITE, TR(S_GOLDEN_GOAL));
+    }
+}
+
+/* Radar du terrain (en bas au centre) : joueurs, ballon et joueur controle. */
+static int radar_top = SCR_HEIGHT;
+
+static void draw_radar(const Match *m)
+{
+    int rw = 100;
+    int rh = (int)(rw * m->hw / m->hl);
+    if (rh < 40) rh = 40;
+    if (rh > 60) rh = 60;
+    int x = (SCR_WIDTH - rw) / 2, y = SCR_HEIGHT - rh - 6;
+    radar_top = y;
+    float cx = x + rw * 0.5f, cy = y + rh * 0.5f;
+    render_rect(x - 1, y - 1, rw + 2, rh + 2, RGBA(0, 0, 0, 120));
+    ui_grad(x, y, rw, rh, RGBA(30, 110, 60, 120), RGBA(16, 70, 38, 160));
+    unsigned int ln = RGBA(255, 255, 255, 110);
+    render_rect(x, y, rw, 1, ln);
+    render_rect(x, y + rh - 1, rw, 1, ln);
+    render_rect(x, y, 1, rh, ln);
+    render_rect(x + rw - 1, y, 1, rh, ln);
+    render_rect((int)cx, y, 1, rh, ln);
+    render_rect((int)cx - 4, (int)cy - 4, 9, 1, ln);
+    render_rect((int)cx - 4, (int)cy + 4, 9, 1, ln);
+    render_rect((int)cx - 4, (int)cy - 4, 1, 9, ln);
+    render_rect((int)cx + 4, (int)cy - 4, 1, 9, ln);
+    int gh = (int)(rh * 0.5f * m->goal_hw / m->hw) + 1;
+    render_rect(x - 3, (int)cy - gh, 3, gh * 2, WHITE);
+    render_rect(x + rw, (int)cy - gh, 3, gh * 2, WHITE);
+    for (int i = 0; i < m->num_players; i++) {
+        const Player *p = &m->players[i];
+        int px = (int)(cx + p->x / m->hl * (rw * 0.5f)), py = (int)(cy + p->z / m->hw * (rh * 0.5f));
+        unsigned int c = render_rgb(m->teams[p->team].shirt);
+        if (i == m->human) {
+            int a = 180 + (int)(75 * sinf(m->time_left * 8.0f));
+            render_rect(px - 4, py - 4, 8, 8, RGBA(255, 255, 255, a));
+        }
+        render_rect(px - 3, py - 3, 6, 6, RGBA(0, 0, 0, 200));
+        render_rect(px - 2, py - 2, 4, 4, c);
+    }
+    int bx = (int)(cx + m->ball.x / m->hl * (rw * 0.5f)), by = (int)(cy + m->ball.z / m->hw * (rh * 0.5f));
+    render_rect(bx - 2, by - 2, 4, 4, RGBA(0, 0, 0, 220));
+    render_rect(bx - 1, by - 1, 2 + (m->ball.y > 1.0f), 2 + (m->ball.y > 1.0f), WHITE);
+}
+
+/* Etiquette au-dessus du joueur controle : numero, nom et endurance. */
+static void draw_name_tag(const Match *m)
+{
+    if (m->human < 0 || m->state == STATE_GOAL) return;
+    const Player *h = &m->players[m->human];
+    float sx, sy;
+    if (!render_project(h->x, 2.05f, h->z, &sx, &sy)) return;
+    char buf[40];
+    snprintf(buf, sizeof buf, "%d  %s", h->data.number, h->data.name);
+    int tw = render_text_width(buf, 1);
+    int w = tw + 14, bh = 13;
+    int x = (int)sx - w / 2, y = (int)sy - bh - 8;
+    if (x < 2) x = 2;
+    if (x + w > SCR_WIDTH - 2) x = SCR_WIDTH - 2 - w;
+    if (y < 30) y = 30;
+    float flash = m->switch_flash < 0.3f ? (0.3f - m->switch_flash) / 0.3f : 0.0f;
+    unsigned int team = render_rgb(m->teams[h->team].shirt);
+    ui_grad(x, y, w, bh, RGBA(20, 30, 60, 220), RGBA(6, 10, 24, 230));
+    if (flash > 0.0f) render_rect(x, y, w, bh, RGBA(255, 255, 255, (int)(160 * flash)));
+    render_rect(x, y, 3, bh, team);
+    render_text(x + 8, y + 3, 1, WHITE, buf);
+    /* endurance sous le nom */
+    float st = h->stamina;
+    unsigned int c = st > 0.5f ? GOOD : st > 0.25f ? ACCENT : BAD;
+    render_rect(x, y + bh, w, 3, RGBA(0, 0, 0, 200));
+    render_rect(x, y + bh, (int)(w * fmaxf(0.0f, fminf(1.0f, st))), 3, c);
+    /* pointe vers le joueur */
+    float tip[8] = { sx - 4.0f, (float)(y + bh + 3), sx + 4.0f, (float)(y + bh + 3), sx, (float)(y + bh + 8), sx, (float)(y + bh + 8) };
+    unsigned int tc[4] = { ACCENT, ACCENT, ACCENT, ACCENT };
+    if (sx > x + 4 && sx < x + w - 4) render_quad(tip, tc);
+}
+
 static void draw_hud(const Match *m, float fps)
 {
     char buf[64];
-    if (match_ctx == CTX_TUTORIAL) {
-        draw_tutorial();
-    } else {
-        int secs = (int)(m->time_left + 0.999f);
-        unsigned int c0 = render_rgb(m->teams[0].shirt), c1 = render_rgb(m->teams[1].shirt);
-        render_rect(110, 4, 260, 32, PANEL);
-        render_rect(110, 4, 6, 32, c0);
-        render_rect(364, 4, 6, 32, c1);
-        render_text(122, 8, 1, WHITE, m->teams[0].abbr);
-        render_text(358 - render_text_width(m->teams[1].abbr, 1), 8, 1, WHITE, m->teams[1].abbr);
-        snprintf(buf, sizeof buf, "%d - %d", m->score[0], m->score[1]);
-        render_text_centered(7, 2, WHITE, buf);
-        if (m->golden_goal) snprintf(buf, sizeof buf, "%s %d:%02d", TR(S_GOLDEN_GOAL), secs / 60, secs % 60);
-        else snprintf(buf, sizeof buf, "%d:%02d", secs / 60, secs % 60);
-        render_text_centered(25, 1, secs <= 10 || m->golden_goal ? ACCENT : GREY, buf);
-    }
+    if (match_ctx == CTX_TUTORIAL) draw_tutorial();
+    else draw_scoreboard(m);
 
-    if (m->human >= 0) {
-        const Player *h = &m->players[m->human];
-        float st = h->stamina;
-        unsigned int c = st > 0.5f ? GOOD : st > 0.25f ? ACCENT : BAD;
-        snprintf(buf, sizeof buf, "%d %s", h->data.number, h->data.name);
-        render_text(8, SCR_HEIGHT - 24, 1, GREY, buf);
-        draw_bar(8, SCR_HEIGHT - 13, 90, 7, st, c);
-        if (m->lock_human) render_text(104, SCR_HEIGHT - 13, 1, DIM, "L : demander la passe");
-    }
+    radar_top = SCR_HEIGHT;
+    if (options.show_radar && match_ctx != CTX_TUTORIAL) draw_radar(m);
+    draw_name_tag(m);
+    if (m->human >= 0 && m->lock_human) render_text(8, SCR_HEIGHT - 13, 1, DIM, "L : demander la passe");
 
-    /* jauge de puissance du tir */
+    /* jauge de puissance du tir, au-dessus du radar */
     if (m->shot_charge >= 0.0f && m->human >= 0) {
         float c = m->shot_charge;
         unsigned int col = c < 0.5f ? GOOD : c < 0.85f ? ACCENT : BAD;
-        render_text_centered(SCR_HEIGHT - 34, 1, WHITE, "PUISSANCE");
-        draw_bar(SCR_WIDTH / 2 - 60, SCR_HEIGHT - 23, 120, 10, c, col);
+        int by = radar_top - 16;
+        int bx = SCR_WIDTH / 2 - 70;
+        ui_slant(bx - 6, by - 3, 152, 14, 4, RGBA(10, 16, 36, 220), RGBA(4, 6, 16, 230));
+        render_text(bx, by, 1, WHITE, "TIR");
+        draw_bar(bx + 28, by, 112, 8, c, col);
     }
 
     /* bandeau de parade : glisse depuis la gauche */
@@ -608,17 +887,35 @@ static void draw_hud(const Match *m, float fps)
     if (m->state == STATE_RESTART) {
         static const StrId labels[] = { S_GOAL, S_THROWIN, S_CORNER, S_GOALKICK, S_FREEKICK, S_PENALTY };
         const char *t = TR(labels[m->restart_type]);
-        int w = render_text_width(t, 2) + 20;
-        render_rect((SCR_WIDTH - w) / 2, 44, w, 22, PANEL);
-        render_text_centered(47, 2, m->restart_type >= RESTART_FREEKICK ? ACCENT : WHITE, t);
+        int w = render_text_width(t, 2) + 40;
+        int x = (SCR_WIDTH - w) / 2;
+        ui_slant(x, 44, w, 24, 8, RGBA(18, 28, 60, 230), RGBA(4, 8, 22, 240));
+        ui_slant(x - 2, 68, w, 3, 1, m->restart_type >= RESTART_FREEKICK ? ACCENT : TEAL,
+                 m->restart_type >= RESTART_FREEKICK ? ACCENT : TEAL);
+        render_text_centered(49, 2, m->restart_type >= RESTART_FREEKICK ? ACCENT : WHITE, t);
     }
 
-    if (m->state == STATE_GOAL) {
-        render_rect(0, 100, SCR_WIDTH, 60, PANEL);
-        render_text_centered(108, 4, render_rgb(m->teams[m->last_scorer_team].shirt), TR(S_GOAL));
-        if (m->scorer >= 0) snprintf(buf, sizeof buf, "%s - %s", m->players[m->scorer].data.name, m->teams[m->last_scorer_team].name);
+    if (m->state == STATE_GOAL && !replay_active()) {
+        /* bandeau de but : entre par la gauche, couleur de l'equipe qui marque */
+        float e = (GOAL_BANNER_TIME - m->state_timer) * 4.0f;
+        if (e > 1.0f) e = 1.0f;
+        if (e < 0.0f) e = 0.0f;
+        int off = (int)((1.0f - e) * (1.0f - e) * -SCR_WIDTH);
+        unsigned int team = render_rgb(m->teams[m->last_scorer_team].shirt);
+        ui_grad(off, 98, SCR_WIDTH, 66, RGBA(6, 10, 26, 215), RGBA(2, 4, 12, 235));
+        ui_slant(off - 20, 98, 170, 66, 22, ui_shade(team, 30), ui_shade(team, -60));
+        ui_slant(off + 150, 98, 8, 66, 22, ACCENT, ACCENT);
+        ui_slant(off + 164, 98, 3, 66, 22, TEAL, TEAL);
+        render_rect(off, 98, SCR_WIDTH, 2, ACCENT);
+        render_rect(off, 162, SCR_WIDTH, 2, ACCENT);
+        render_logo(off + 50, 110, 40, m->teams[m->last_scorer_team].club ? m->teams[m->last_scorer_team].club->logo_shape : 0,
+                    0xFFFFFF, m->teams[m->last_scorer_team].shirt);
+        render_text(off + 190, 106, 4, WHITE, TR(S_GOAL));
+        if (m->scorer >= 0) snprintf(buf, sizeof buf, "%d  %s", m->players[m->scorer].data.number, m->players[m->scorer].data.name);
         else snprintf(buf, sizeof buf, "%s", m->teams[m->last_scorer_team].name);
-        render_text_centered(144, 1, WHITE, buf);
+        render_text(off + 192, 146, 1, ACCENT, buf);
+        snprintf(buf, sizeof buf, "%s %d - %d %s", m->teams[0].abbr, m->score[0], m->score[1], m->teams[1].abbr);
+        render_text(off + SCR_WIDTH - 12 - render_text_width(buf, 1), 146, 1, WHITE, buf);
     }
 }
 
@@ -777,7 +1074,7 @@ static void draw_subs(void)
     char buf[64];
     const MatchTeam *t = &game.teams[0];
     draw_panel(40, 18, 400, 236);
-    render_text_centered(26, 2, ACCENT, TR(S_SUBSTITUTIONS));
+    draw_heading(26, TR(S_SUBSTITUTIONS));
     snprintf(buf, sizeof buf, "Remplacements restants : %d", t->subs_left);
     render_text_centered(46, 1, GREY, buf);
     if (sub_phase == 0) {
@@ -785,7 +1082,7 @@ static void draw_subs(void)
         for (int k = 0; k < game.team_size; k++) {
             const Player *p = &game.players[k];
             int y = 76 + k * 16, sel = k == cursor;
-            if (sel) render_rect(50, y - 4, 380, 15, HILITE);
+            if (sel) draw_select(50, y - 4, 380, 15);
             snprintf(buf, sizeof buf, "%2d %-15s %s", p->data.number, p->data.name, position_names[p->data.position]);
             render_text(56, y, 1, sel ? ACCENT : WHITE, buf);
             draw_bar(340, y, 80, 8, p->stamina, p->stamina > 0.5f ? GOOD : p->stamina > 0.25f ? ACCENT : BAD);
@@ -796,7 +1093,7 @@ static void draw_subs(void)
         for (int b = 0; b < t->bench_count; b++) {
             const PlayerData *p = &t->club->squad[t->bench[b]];
             int y = 76 + b * 16, sel = b == cursor;
-            if (sel) render_rect(50, y - 4, 380, 15, HILITE);
+            if (sel) draw_select(50, y - 4, 380, 15);
             snprintf(buf, sizeof buf, "%2d %-15s %-10s %d", p->number, p->name, position_names[p->position], player_overall(p));
             render_text(56, y, 1, sel ? ACCENT : WHITE, buf);
         }
@@ -890,7 +1187,8 @@ void ui_update(const InputState *in, float dt)
         menu_move(in, OPT_COUNT);
         if (in->left) change_option(cursor, -1);
         if (in->right) change_option(cursor, +1);
-        if (in->confirm && (cursor == OPT_FPS || cursor == OPT_PRESET || cursor == OPT_SWITCH)) change_option(cursor, 1);
+        if (in->confirm && (cursor == OPT_FPS || cursor == OPT_PRESET || cursor == OPT_SWITCH ||
+                             cursor == OPT_RADAR || cursor == OPT_REPLAY)) change_option(cursor, 1);
         if (in->back || in->start || (in->confirm && cursor == OPT_BACK)) {
             sfx(SFX_MENU_OK);
             persist_options();
@@ -922,8 +1220,10 @@ void ui_update(const InputState *in, float dt)
 
     case SCREEN_MATCH:
         if (in->start) { sfx(SFX_MENU_OK); go(SCREEN_PAUSE); build_pause(); break; }
+        if (replay_update(in, dt)) break;     /* ralenti en cours : le match attend */
         match_scale = slowmo_timer > 0.0f ? 0.3f : 1.0f;
         match_update(&game, in, dt * match_scale);
+        replay_record(&game);
         if (slowmo_timer > 0.0f) slowmo_timer -= dt;
         if (popup_timer > 0.0f) popup_timer -= dt;
         if ((game.events & EV_SAVE) && game.last_save_keeper >= 0) {
@@ -1006,7 +1306,7 @@ void ui_draw(float dt, float fps)
             int y = 44 + i * 19;
             int sel = i == cursor;
             if (i == ROW_START) {
-                if (sel) render_rect(16, y - 2, 300, 20, HILITE);
+                if (sel) draw_select(16, y - 2, 300, 20);
                 render_text(166 - render_text_width(TR(names[i]), 2) / 2, y, 2, sel ? ACCENT : WHITE, TR(names[i]));
             } else {
                 draw_row(y, sel, TR(names[i]), setting_label(i, buf, sizeof buf), 24, 308);
@@ -1034,6 +1334,11 @@ void ui_draw(float dt, float fps)
         break;
 
     case SCREEN_MATCH:
+        if (replay_on) {
+            render_scene(replay_frame(), dt * 0.45f);
+            draw_replay_overlay();
+            break;
+        }
         render_scene(&game, dt * match_scale);
         draw_hud(&game, fps);
         break;
@@ -1048,7 +1353,7 @@ void ui_draw(float dt, float fps)
         render_text(32, 60, 2, ACCENT, TR(S_PAUSE));
         for (int i = 0; i < pause_count; i++) {
             int y = 86 + i * 20;
-            if (i == cursor) render_rect(26, y - 4, 178, 16, HILITE);
+            if (i == cursor) draw_select(26, y - 4, 178, 16);
             render_text(36, y, 1, i == cursor ? ACCENT : WHITE, items[i]);
         }
         draw_live_stats(&game, 222, 52, 238, 168);

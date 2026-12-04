@@ -12,7 +12,7 @@
 | `anim_test` | 252 poses (course, frappe des deux pieds, tacle, geste, protection, gardien, plongeon des deux côtés, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
 | `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (12 matchs, abandon, marché, échanges), carrière joueur ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 1.2)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 1.3)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -21,6 +21,17 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Menu principal : 8 entrées, musique, match de démonstration derrière
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
+
+### Nouveautés 1.3 (graphismes)
+- [ ] Sol : bandes de tonte (synthétique), grain de la latérite, béton, terrain peint ; plus sombre au pied des murets
+- [ ] Ciel en dégradé ; synthétique de nuit avec pylônes d'éclairage et double ombre des joueurs
+- [ ] Panneaux publicitaires sur les murets (ou sur pieds sans murets), tribune de supporters qui saute après un but
+- [ ] Immeubles à fenêtres, palmiers, poteaux ronds et filets à mailles ; rien ne disparaît ni ne clignote quand la caméra bouge
+- [ ] Maillots texturés : motif du club (rayures, cerceaux, écharpe, moitiés…), numéro dans le dos, écusson ; motif réglable dans l'éditeur de clubs
+- [ ] Textes lisses dans tous les écrans ; interface en dégradés, titres sur bandeaux inclinés
+- [ ] Match : tableau de score en haut à gauche, radar en bas (désactivable dans Options), étiquette nom + endurance au-dessus du joueur contrôlé, anneau et flèche au sol
+- [ ] But : bandeau aux couleurs de l'équipe, puis ralenti avec caméra TV (X pour passer, désactivable dans Options)
+- [ ] Fluidité : 60 fps (sinon noter le fps affiché sur chaque terrain)
 
 ### Nouveautés 1.2
 - [ ] Menu principal en tuiles : navigation dans les 4 directions, joueur 3D animé dans la fenêtre de droite, bandeau d'astuces

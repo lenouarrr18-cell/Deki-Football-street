@@ -23,7 +23,6 @@
 #define KEEPER_REACH     1.10f
 #define SKILL_SPEED      9.0f
 #define RESTART_TIME     1.4f
-#define GOAL_PAUSE       2.8f
 
 /* ---------- utilitaires ---------- */
 
@@ -158,6 +157,7 @@ static void setup_team(Match *m, int t, const TeamSetup *setup)
         mt->shirt = kit_rgb(away ? c->shirt_away : c->shirt_home);
         mt->shorts = kit_rgb(away ? c->shorts_away : c->shorts_home);
         mt->style = c->style;
+        mt->kit_pattern = c->kit_pattern % KIT_PATTERNS;
         for (int i = 0; i < setup->bench_count; i++) mt->bench[i] = setup->bench[i];
         mt->bench_count = setup->bench_count;
         mt->subs_left = 3;
@@ -256,6 +256,12 @@ void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const T
             m->teams[1].shirt = kit_rgb(away->club->shirt_away);
         if (color_distance(m->teams[0].shirt, m->teams[1].shirt) < 120.0f)
             m->teams[1].shirt = color_distance(m->teams[0].shirt, 0xF2F2F2) > 200.0f ? 0xF2F2F2 : 0x202020;
+    }
+    /* couleur secondaire du maillot : celle du short si elle contraste, sinon blanc ou noir */
+    for (int t = 0; t < 2; t++) {
+        MatchTeam *mt = &m->teams[t];
+        if (color_distance(mt->shirt, mt->shorts) > 110.0f) mt->second = mt->shorts;
+        else mt->second = color_distance(mt->shirt, 0xF2F2F2) > 220.0f ? 0xF2F2F2 : 0x1A1A1A;
     }
 
     m->time_left = (float)s->duration_min * 60.0f;

@@ -261,7 +261,7 @@ static void draw_table(void)
 {
     char buf[80];
     draw_panel(16, 10, 448, 248);
-    render_text_centered(18, 2, ACCENT, tier_names[career.tier]);
+    draw_heading(18, tier_names[career.tier]);
     if (career.format == FORMAT_LEAGUE) {
         int order[CAREER_TEAMS];
         career_sorted_table(&career, order);
@@ -324,7 +324,7 @@ static void draw_squad_list(const ClubData *c, int x, int y, int sel, int marked
         const PlayerData *p = &c->squad[i];
         int yy = y + i * 16 + (i >= STARTERS ? 10 : 0);
         if (i == STARTERS) render_text(x, yy - 12, 1, DIM, "Remplaçants");
-        if (i == sel) render_rect(x - 4, yy - 3, 222, 14, HILITE);
+        if (i == sel) draw_select(x - 4, yy - 3, 222, 14);
         if (i == marked) render_rect(x - 4, yy - 3, 4, 14, GOOD);
         snprintf(buf, sizeof buf, "%2d %-14.14s %.3s %2d", p->number, p->name, position_names[p->position], player_overall(p));
         int avatar = career.mode == CAREER_PLAYER && i == career.avatar;
@@ -376,7 +376,7 @@ static void draw_market(void)
         for (int i = 0; i < MARKET_SIZE; i++) {
             const PlayerData *p = &career.market[i];
             int y = 54 + i * 18;
-            if (i == cursor) render_rect(16, y - 3, 226, 15, HILITE);
+            if (i == cursor) draw_select(16, y - 3, 226, 15);
             if (career.market_taken[i]) snprintf(buf, sizeof buf, "%-14.14s  recruté", p->name);
             else snprintf(buf, sizeof buf, "%-12.12s %.3s %2d %5dF", p->name, position_names[p->position],
                           player_overall(p), career_player_price(p));
@@ -435,10 +435,10 @@ static void draw_training(void)
         "Technique, contrôle, passe, précision.",
     };
     draw_panel(60, 30, 360, 212);
-    render_text_centered(40, 2, ACCENT, TR(S_TRAINING));
+    draw_heading(40, TR(S_TRAINING));
     for (int i = 0; i < TRAIN_COUNT; i++) {
         int y = 72 + i * 30, sel = i == cursor;
-        if (sel) render_rect(70, y - 4, 340, 28, HILITE);
+        if (sel) draw_select(70, y - 4, 340, 28);
         render_text(82, y, 1, i == career.training ? GOOD : sel ? ACCENT : WHITE, training_names[i]);
         render_text(82, y + 12, 1, GREY, desc[i]);
     }
@@ -460,7 +460,7 @@ static void draw_progress(void)
     render_text(20, 64, 1, DIM, "Les plafonds montent avec le niveau.");
     for (int i = 0; i < ATTR_COUNT; i++) {
         int y = 82 + i * 15;
-        if (i == cursor) render_rect(16, y - 3, 220, 14, HILITE);
+        if (i == cursor) draw_select(16, y - 3, 220, 14);
         int cap = career_attr_cap(&career, i);
         snprintf(buf, sizeof buf, "%-13s %2d / %d", attr_names[i], a->attr[i], cap);
         render_text(20, y, 1, a->attr[i] >= cap ? DIM : i == cursor ? ACCENT : WHITE, buf);
@@ -476,7 +476,7 @@ static void draw_pick(void)
     char buf[64];
     const ClubData *c = pick_club(pick);
     draw_panel(8, 8, 464, 252);
-    render_text_centered(14, 2, ACCENT, TR(S_PICK_CLUB));
+    draw_heading(14, TR(S_PICK_CLUB));
     render_logo(20, 36, 32, c->logo_shape, kit_rgb(c->logo_c1), kit_rgb(c->logo_c2));
     snprintf(buf, sizeof buf, "< %s >", c->name);
     render_text(60, 40, 1, WHITE, buf);
@@ -574,7 +574,7 @@ void career_draw(float dt)
         items[n++] = TR(S_NEW_CAREER);
         items[n++] = TR(S_BACK);
         draw_panel(80, 70, 320, 130);
-        render_text_centered(80, 2, ACCENT, TR(open_mode == CAREER_TEAM ? S_TEAM_CAREER : S_PLAYER_CAREER));
+        draw_heading(80, TR(open_mode == CAREER_TEAM ? S_TEAM_CAREER : S_PLAYER_CAREER));
         if (has_save) {
             char info[64];
             snprintf(info, sizeof info, "%s - %s", career.clubs[0].name, tier_names[career.tier]);

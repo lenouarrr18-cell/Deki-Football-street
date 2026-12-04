@@ -80,6 +80,14 @@ static void test_options_v1(void)
     a.switch_mode = 9;
     n = options_serialize(&a, buf, sizeof buf);
     CHECK(options_deserialize(&o, buf, n) == 1 && o.switch_mode == 1, "mode hors limites non corrige");
+    /* v4 : radar et ralenti ; un fichier v3 garde les valeurs par defaut */
+    a.show_radar = 0; a.replays = 0;
+    n = options_serialize(&a, buf, sizeof buf);
+    CHECK(options_deserialize(&o, buf, n) == 1 && o.show_radar == 0 && o.replays == 0, "options v4 mal relues");
+    unsigned char pl3[19] = { 4, 0, 3, 1, 0, 8, 6, 8, 1, 1, 1, 2, 2, 2, 0, 1, 0, 0, 2 };
+    n = blob_pack(buf, sizeof buf, 3, pl3, 19);
+    CHECK(options_deserialize(&o, buf, n) == 1 && o.switch_mode == 2 && o.show_radar == 1 && o.replays == 1,
+          "options v3 mal relues en v4");
 }
 
 static void test_career_save(void)

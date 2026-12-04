@@ -17,6 +17,10 @@ static int pool_used = 0;
 static Mesh meshes[M_COUNT];
 static CNVtx __attribute__((aligned(16))) ball[BALL_RINGS * (2 * (BALL_SEGS + 1) + 2)];
 static int ball_count = 0;
+#define TORSO_SEGS 16
+#define TORSO_RINGS 9
+static TNVtx __attribute__((aligned(16))) torso_tex[TORSO_RINGS * (2 * (TORSO_SEGS + 1) + 2)];
+static int torso_tex_count = 0;
 
 typedef enum { SH_ELLIPSOID, SH_CAPSULE } ShapeType;
 
@@ -114,6 +118,26 @@ static void build(MeshId id, const Shape *s, int segs, int rings)
     pool_used += k;
 }
 
+/* Meme forme que build(), avec des coordonnees de texture (u inverse : texte a l'endroit). */
+static void build_tex(const Shape *s, int segs, int rings, TNVtx *out, int *count)
+{
+    int k = 0;
+    for (int r = 0; r < rings; r++) {
+        for (int i = 0; i <= segs; i++) {
+            for (int h = 0; h < 2; h++) {
+                float p[3], n[3], u = (float)i / segs;
+                eval_shape(s, u, r + h, rings, p, n);
+                TNVtx v = { 1.0f - u, (float)(r + h) / rings, n[0], n[1], n[2], p[0], p[1], p[2] };
+                if (i == 0 && h == 0 && r > 0) out[k++] = v;
+                out[k++] = v;
+            }
+        }
+        out[k] = out[k - 1];
+        k++;
+    }
+    *count = k;
+}
+
 static Shape ellipsoid(float cx, float cy, float cz, float rx, float ry, float rz, float v0, float v1)
 {
     Shape s;
@@ -180,7 +204,9 @@ void mesh_build_all(void)
     Shape s;
     /* corps */
     s = ellipsoid(0, 0.03f, 0, 0.182f, 0.143f, 0.127f, 0.0f, 1.0f);                  build(M_PELVIS, &s, 10, 6);
-    s = capsule(SK_TORSO - 0.03f, 0.0f, 0.193f, 0.165f, 0.62f, 0.35f);               build(M_TORSO, &s, 12, 8);
+    /* buste en V : epaules larges, taille plus fine */
+    s = capsule(SK_TORSO - 0.03f, 0.0f, 0.212f, 0.162f, 0.6f, 0.35f);               build(M_TORSO, &s, 12, 8);
+    build_tex(&s, TORSO_SEGS, TORSO_RINGS, torso_tex, &torso_tex_count);
     s = ellipsoid(0, SK_TORSO - 0.035f, 0.005f, 0.075f, 0.022f, 0.068f, 0.0f, 1.0f); build(M_COLLAR, &s, 8, 4);
     s = capsule(0.10f, -0.03f, 0.058f, 0.062f, 1.0f, 0.3f);                         build(M_NECK, &s, 7, 5);
     s = ellipsoid(0, 0.19f, 0.01f, 0.102f, 0.122f, 0.112f, 0.0f, 1.0f);              build(M_HEAD, &s, 12, 9);
@@ -197,7 +223,7 @@ void mesh_build_all(void)
     s = ellipsoid(0, -SK_FARM - 0.06f, 0.005f, 0.053f, 0.081f, 0.064f, 0.0f, 1.0f);   build(M_GLOVE, &s, 7, 5);
     /* jambes */
     s = capsule(0.03f, -0.25f, 0.116f, 0.106f, 1.0f, 0.4f);                           build(M_SHORTS_LEG, &s, 8, 6);
-    s = capsule(0.0f, -SK_THIGH, 0.102f, 0.074f, 1.0f, 0.5f);                         build(M_THIGH, &s, 8, 6);
+    s = capsule(0.0f, -SK_THIGH, 0.11f, 0.074f, 1.0f, 0.5f);                          build(M_THIGH, &s, 8, 6);
     s = capsule(0.0f, -SK_SHIN, 0.075f, 0.052f, 1.0f, 0.5f);                          build(M_SHIN, &s, 7, 6);
     s = capsule(-0.13f, -SK_SHIN + 0.01f, 0.082f, 0.06f, 1.0f, 0.4f);               build(M_SOCK, &s, 8, 5);
     s = ellipsoid(0, -0.035f, 0.055f, 0.058f, 0.047f, 0.14f, 0.0f, 1.0f);           build(M_FOOT, &s, 8, 6);
@@ -208,7 +234,19 @@ void mesh_build_all(void)
     s = ellipsoid(0, 0.3f, -0.01f, 0.028f, 0.065f, 0.12f, 0.0f, 1.0f);               build(M_HAIR_CREST, &s, 8, 5);
     s = capsule_at(0, 0.008f, 0.24f, 0.205f, 0.112f, 0.116f, 1.1f, 0.15f);           build(M_HEADBAND, &s, 12, 5);
     s = capsule(-0.06f, -0.11f, 0.071f, 0.069f, 1.0f, 0.2f);                         build(M_ARMBAND, &s, 8, 5);
+    /* details : revers de manche, semelle coloree, sourcils, bande des chaussettes */
+    s = capsule(-0.112f, -0.138f, 0.083f, 0.08f, 1.0f, 0.15f);                     build(M_CUFF, &s, 8, 5);
+    s = ellipsoid(0, -0.072f, 0.055f, 0.062f, 0.02f, 0.146f, 0.0f, 1.0f);            build(M_SOLE, &s, 8, 4);
+    s = ellipsoid(0.04f, 0.236f, 0.103f, 0.026f, 0.008f, 0.012f, 0.0f, 1.0f);        build(M_BROW_L, &s, 6, 3);
+    s = ellipsoid(-0.04f, 0.236f, 0.103f, 0.026f, 0.008f, 0.012f, 0.0f, 1.0f);       build(M_BROW_R, &s, 6, 3);
+    s = capsule(-0.125f, -0.16f, 0.085f, 0.083f, 1.0f, 0.15f);                     build(M_SOCK_BAND, &s, 8, 5);
     build_ball();
+}
+
+const TNVtx *mesh_torso_tex(int *count)
+{
+    *count = torso_tex_count;
+    return torso_tex;
 }
 
 const Mesh *mesh_get(MeshId id) { return &meshes[id]; }
@@ -221,7 +259,7 @@ const CNVtx *mesh_ball(int *count)
 
 int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
 {
-    BodyPart list[40];
+    BodyPart list[48];
     int n = 0;
 #define ADD(b, m, c) do { list[n].bone = (b); list[n].mesh = (m); list[n].color = (c); n++; } while (0)
     ADD(B_PELVIS, M_PELVIS, C_SHORTS);
@@ -234,6 +272,8 @@ int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
     ADD(B_HEAD, M_EYE_R, C_EYE);
     ADD(B_HEAD, M_EAR_L, C_SKIN);
     ADD(B_HEAD, M_EAR_R, C_SKIN);
+    ADD(B_HEAD, M_BROW_L, C_HAIR);
+    ADD(B_HEAD, M_BROW_R, C_HAIR);
     switch (hair) {
     case 0: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); break;
     case 2: ADD(B_HEAD, M_HAIR_AFRO, C_HAIR); break;
@@ -247,6 +287,7 @@ int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
     for (int s = 0; s < 2; s++) {
         ADD(ua[s], M_SLEEVE, C_SHIRT);
         ADD(ua[s], M_UARM, C_SKIN);
+        ADD(ua[s], M_CUFF, C_TRIM);
         ADD(fa[s], M_FARM, C_SKIN);
         if (keeper) ADD(fa[s], M_GLOVE, C_GLOVE);
         else ADD(fa[s], M_HAND, C_SKIN);
@@ -254,7 +295,9 @@ int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
         ADD(th[s], M_THIGH, C_SKIN);
         ADD(sh[s], M_SHIN, C_SKIN);
         ADD(sh[s], M_SOCK, C_SOCK);
+        ADD(sh[s], M_SOCK_BAND, C_TRIM);
         ADD(ft[s], M_FOOT, C_BOOT);
+        ADD(ft[s], M_SOLE, C_BOOT2);
     }
     if (accessory == 2) ADD(B_UARM_L, M_ARMBAND, C_BAND);
 #undef ADD

@@ -84,42 +84,43 @@ void home_navigate(const InputState *in)
     if (cursor != before) sfx(SFX_MENU_MOVE);
 }
 
-static unsigned int brighten(unsigned int c, int add)
-{
-    int r = (int)(c & 255) + add, g = (int)((c >> 8) & 255) + add, b = (int)((c >> 16) & 255) + add;
-    r = r > 255 ? 255 : r; g = g > 255 ? 255 : g; b = b > 255 ? 255 : b;
-    return (c & 0xFF000000u) | ((unsigned)b << 16) | ((unsigned)g << 8) | (unsigned)r;
-}
-
 static void draw_tile(int i, const char *title)
 {
     const Tile *t = &tiles[i];
     int sel = i == cursor;
     int lift = sel ? 2 : 0;
-    int x = t->x, y = t->y - lift;
-    render_rect(x + 3, t->y + 3, t->w, t->h, RGBA(0, 0, 0, 110));            /* ombre portee */
-    render_rect(x, y, t->w, t->h, sel ? brighten(t->color, 45) : t->color);
-    render_rect(x, y + t->h - 3, t->w, 3, RGBA(0, 0, 0, 90));
+    int x = t->x, y = t->y - lift, w = t->w, h = t->h;
+    unsigned int base = t->color | 0xFF000000u;
+    render_rect(x + 3, t->y + 3, w, h, RGBA(0, 0, 0, 120));                 /* ombre portee */
+    ui_grad(x, y, w, h, ui_alpha(ui_shade(base, sel ? 60 : 25), 240), ui_alpha(ui_shade(base, sel ? -15 : -55), 245));
+    ui_grad(x, y, w, h / 2, RGBA(255, 255, 255, sel ? 46 : 30), RGBA(255, 255, 255, 0));   /* reflet */
+    /* bandes obliques decoratives */
+    int sk = h / 2 < 30 ? h / 2 : 30;
+    ui_slant(x + w - 30 - sk, y, 14, h, sk, RGBA(255, 255, 255, 16), RGBA(255, 255, 255, 6));
+    ui_slant(x + w - 12 - sk, y, 6, h, sk, RGBA(255, 255, 255, 12), RGBA(255, 255, 255, 4));
+    render_rect(x, y + h - 2, w, 2, RGBA(0, 0, 0, 110));
+    ui_slant(x, y, 34, 3, 3, sel ? ACCENT : RGBA(255, 255, 255, 120), sel ? ACCENT : RGBA(255, 255, 255, 120));
     if (sel) {
         /* cadre lumineux qui pulse */
-        int a = 170 + (int)(85 * sinf(home_time * 6.0f));
-        unsigned int c = RGBA(255, 200, 40, a);
-        render_rect(x - 2, y - 2, t->w + 4, 2, c);
-        render_rect(x - 2, y + t->h, t->w + 4, 2, c);
-        render_rect(x - 2, y, 2, t->h, c);
-        render_rect(x + t->w, y, 2, t->h, c);
+        int a = 150 + (int)(100 * sinf(home_time * 6.0f));
+        unsigned int c = RGBA(255, 210, 60, a);
+        render_rect(x - 2, y - 2, w + 4, 2, c);
+        render_rect(x - 2, y + h, w + 4, 2, c);
+        render_rect(x - 2, y, 2, h, c);
+        render_rect(x + w, y, 2, h, c);
+        render_rect(x, y, w, 1, RGBA(255, 255, 255, 120));
     }
-    int big = t->h >= 50;
-    int wide = t->w > 200;
-    int tx = x + 8;
+    int big = h >= 50;
+    int wide = w > 200;
+    int tx = x + 10;
     if (t->icon >= 0 && wide) {
-        render_logo(x + t->w - 20, y + t->h - 18, 16, t->icon, 0xFFFFFF, 0x202020);
+        render_logo(x + w - 24, y + h - 22, 16, t->icon, 0xFFFFFF, 0x202020);
     }
     if (big) {
-        render_text(tx, y + (wide ? 10 : 12), wide ? 2 : 1, sel ? ACCENT : WHITE, title);
-        if (t->sub) render_text(tx, y + (wide ? 34 : 28), 1, sel ? WHITE : GREY, t->sub);
+        render_text(tx, y + (wide ? 12 : 14), wide ? 2 : 1, WHITE, title);
+        if (t->sub) render_text(tx, y + (wide ? 36 : 30), 1, sel ? ACCENT : RGBA(225, 225, 230, 255), t->sub);
     } else {
-        render_text(x + (t->w - render_text_width(title, 1)) / 2, y + t->h / 2 - 4, 1, sel ? ACCENT : WHITE, title);
+        render_text(x + (w - render_text_width(title, 1)) / 2, y + h / 2 - 4, 1, sel ? WHITE : RGBA(225, 225, 230, 255), title);
     }
 }
 
@@ -133,8 +134,9 @@ static void draw_clipped(int x, int y, int x0, int x1, unsigned int color, const
         if (c >= 0xF0) n = 4; else if (c >= 0xE0) n = 3; else if (c >= 0xC0) n = 2;
         memcpy(glyph, s, (size_t)n);
         glyph[n] = 0;
-        if (x >= x0 && x + 8 <= x1) render_text(x, y, 1, color, glyph);
-        x += 8;
+        int gw = render_text_width(glyph, 1);
+        if (x >= x0 && x + gw <= x1) render_text(x, y, 1, color, glyph);
+        x += gw;
         s += n;
         if (x > x1) break;
     }
@@ -142,16 +144,16 @@ static void draw_clipped(int x, int y, int x0, int x1, unsigned int color, const
 
 static void draw_ticker(void)
 {
-    render_rect(0, 248, SCR_WIDTH, 24, RGBA(0, 0, 0, 200));
-    render_rect(0, 248, SCR_WIDTH, 2, ACCENT);
-    render_rect(0, 250, 54, 22, ACCENT);
-    render_text(7, 257, 1, RGBA(20, 20, 20, 255), "INFO");
+    ui_grad(0, 248, SCR_WIDTH, 24, RGBA(8, 14, 32, 225), RGBA(2, 4, 12, 240));
+    render_rect(0, 248, SCR_WIDTH, 1, TEAL);
+    ui_slant(-10, 249, 70, 23, 8, ACCENT, ui_shade(ACCENT, -50));
+    render_text(8, 257, 1, RGBA(18, 18, 24, 255), "INFO");
     int line = (int)(home_time / 9.0f) % TICKER_COUNT;
     float t = fmodf(home_time, 9.0f);
     const char *s = ticker_lines[line];
     int w = render_text_width(s, 1);
     int x = SCR_WIDTH - (int)(t * (w + SCR_WIDTH - 60) / 9.0f);
-    draw_clipped(x, 257, 62, SCR_WIDTH - 6, WHITE, s);
+    draw_clipped(x, 257, 70, SCR_WIDTH - 6, WHITE, s);
 }
 
 /* Joueur vedette du club choisi pour l'exhibition (ou du premier club de la base). */
@@ -177,17 +179,19 @@ void home_draw(float dt, const char *const *titles)
     home_time += dt;
     draw_backdrop(dt);
 
-    /* bandeau du haut */
-    render_rect(0, 0, SCR_WIDTH, 32, RGBA(0, 0, 0, 200));
-    render_rect(0, 32, SCR_WIDTH, 2, ACCENT);
-    render_text(12, 5, 3, ACCENT, "DEKI");
-    render_text(118, 6, 1, WHITE, "FOOTBALL STREET");
-    render_text(118, 18, 1, GREY, "football de rue africain");
+    /* bandeau du haut : bloc DEKI incline facon habillage TV */
+    ui_grad(0, 0, SCR_WIDTH, 32, RGBA(10, 18, 42, 230), RGBA(2, 6, 18, 240));
+    render_rect(0, 32, SCR_WIDTH, 1, TEAL);
+    ui_slant(-12, 0, 120, 33, 12, ACCENT, ui_shade(ACCENT, -60));
+    ui_slant(110, 0, 5, 33, 12, TEAL, TEAL);
+    render_text(10, 5, 3, RGBA(14, 20, 40, 255), "DEKI");
+    render_text(130, 6, 1, WHITE, "FOOTBALL STREET");
+    render_text(130, 18, 1, TEAL, "football de rue africain");
     const ClubData *club = featured_club();
-    render_logo(SCR_WIDTH - 22, 16, 22, club->logo_shape, kit_rgb(club->logo_c1), kit_rgb(club->logo_c2));
+    render_logo(SCR_WIDTH - 30, 5, 22, club->logo_shape, kit_rgb(club->logo_c1), kit_rgb(club->logo_c2));
     char abbr[8];
     snprintf(abbr, sizeof abbr, "%s", club->abbr);
-    render_text(SCR_WIDTH - 44 - render_text_width(abbr, 1), 12, 1, WHITE, abbr);
+    render_text(SCR_WIDTH - 38 - render_text_width(abbr, 1), 12, 1, WHITE, abbr);
 
     for (int i = 0; i < MAIN_COUNT; i++) draw_tile(i, titles[i]);
     if (!options.tutorial_done) {
@@ -199,15 +203,18 @@ void home_draw(float dt, const char *const *titles)
     /* fenetre de presentation */
     const Tile *sel = &tiles[cursor];
     int wx = 296, wy = 40, ww = 172, wh = 196;
-    render_rect(wx, wy, ww, wh, RGBA(0, 0, 0, 150));
-    render_rect(wx, wy, ww, 20, sel->color);
-    render_rect(wx, wy + 20, ww, 2, ACCENT);
-    render_text(wx + 6, wy + 6, 1, WHITE, titles[cursor]);
+    draw_panel(wx, wy, ww, wh);
+    /* projecteur derriere le joueur */
+    ui_grad(wx + 1, wy + 2, ww - 2, wh - 40, ui_alpha(sel->color, 0), ui_alpha(sel->color, 120));
+    ui_slant(wx, wy + 2, render_text_width(titles[cursor], 1) + 26, 16, 8, ui_shade(ACCENT, 20), ui_shade(ACCENT, -40));
+    render_text(wx + 8, wy + 6, 1, RGBA(18, 18, 24, 255), titles[cursor]);
     const PlayerData *star = featured_player(club);
     float angle = sel->pose == PREVIEW_IDLE ? home_time * 0.8f : 0.35f + 0.25f * sinf(home_time * 0.5f);
+    render_set_preview_kit(club->kit_pattern, kit_rgb(club->shorts_home));
     render_player_preview_pose(star, kit_rgb(club->shirt_home), kit_rgb(club->shorts_home), angle, sel->pose,
                                1.75f);
-    render_rect(wx, wy + wh - 38, ww, 38, RGBA(0, 0, 0, 170));
+    ui_grad(wx, wy + wh - 40, ww, 40, RGBA(0, 0, 0, 120), RGBA(0, 0, 0, 210));
+    render_rect(wx, wy + wh - 40, ww, 1, ui_alpha(TEAL, 160));
     for (int k = 0; k < 3; k++)
         if (sel->desc[k][0]) render_text(wx + 6, wy + wh - 34 + k * 11, 1, k == 0 ? WHITE : GREY, sel->desc[k]);
 

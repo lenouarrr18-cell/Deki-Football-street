@@ -4,7 +4,7 @@ Jeu de football de rue africain en 3D pour PSP (homebrew `EBOOT.PBP`), jouable d
 PPSSPP sur Android, Windows, etc. Cahier des charges :
 [`docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx`](docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx).
 
-## État : version 1.2, menu en tuiles, plongeons, changement de joueur assisté, à tester dans PPSSPP
+## État : version 1.3, refonte graphique façon retransmission TV, à tester dans PPSSPP
 
 | Phase | Contenu | État |
 |---|---|---|
@@ -14,8 +14,11 @@ PPSSPP sur Android, Windows, etc. Cahier des charges :
 | 4 | Règles : murets ou sorties (touche, corner, renvoi), fautes (coup franc, penalty), but en or, tirs au but, remplacements, statistiques et notes | à tester |
 | 5 | Carrière équipe et carrière joueur, éditeurs de clubs et de joueurs, sauvegardes, tutoriel, son, options | à tester |
 | 6 | Images du menu PSP, paquet de distribution, documentation complète | fait |
+| 1.3 | Refonte graphique : sol texturé (bandes de tonte, béton, latérite, terrain peint), ciel en dégradé, match de nuit sous projecteurs, panneaux publicitaires, tribune de supporters, immeubles à fenêtres, palmiers, poteaux ronds et filets, ombres douces ; maillots texturés (6 motifs, numéros, écusson) ; police lisse ; interface en dégradés et bandeaux inclinés ; tableau de score TV, radar, étiquette du joueur contrôlé, bandeau de but ; ralenti après chaque but ; caméra plus proche | à tester |
 | 1.2 | Menu principal en tuiles et fenêtres, face-à-face, statistiques en pause ; plongeons en 4 temps (ras du sol, lucarne, parade, ralenti) ; changement de joueur manuel / semi-assisté / assisté ; jauge de tir ; traînée du ballon | à tester |
 | 1.1 | Joueurs 3D articulés (squelette, maillages arrondis, éclairage), animations de course, frappe, tacle, plongeon du gardien, célébrations ; ballon à pentagones | à tester |
+
+Captures de la 1.3 (vrai moteur de rendu exécuté sur PC, `scripts/scene-preview.sh`) : [`docs/captures/`](docs/captures/).
 
 Aperçu des nouveaux joueurs 3D (rendu sur PC par `tools/preview.c`) : [`docs/apercu-joueurs-3d.png`](docs/apercu-joueurs-3d.png).
 
@@ -65,7 +68,7 @@ Détails : [`docs/installation.md`](docs/installation.md).
 sudo ./scripts/install-pspdev.sh /opt   # une seule fois
 ./scripts/test.sh                        # tests sur PC (match, carrières, sauvegardes, interface)
 ./scripts/build.sh                       # produit build/EBOOT.PBP
-./scripts/package.sh                     # produit dist/DekiFootballStreet-1.2.zip
+./scripts/package.sh                     # produit dist/DekiFootballStreet-1.3.zip
 ```
 
 Procédure détaillée : [`docs/phase0-compilation.md`](docs/phase0-compilation.md).

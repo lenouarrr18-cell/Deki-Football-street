@@ -37,6 +37,9 @@ enum { MAIN_EXHIBITION, MAIN_TEAM_CAREER, MAIN_PLAYER_CAREER, MAIN_TUTORIAL, MAI
 #define BAD     RGBA(240, 80, 60, 255)
 #define PANEL   RGBA(0, 0, 0, 160)
 #define HILITE  RGBA(255, 200, 40, 70)
+#define NAVY_T  RGBA(22, 36, 70, 232)    /* haut des fenetres */
+#define NAVY_B  RGBA(6, 10, 24, 242)     /* bas des fenetres */
+#define TEAL    RGBA(0, 214, 182, 255)   /* couleur secondaire */
 
 extern Screen screen;
 extern int cursor;
@@ -57,6 +60,16 @@ int clampi(int v, int lo, int hi);
 void persist_options(void);
 void draw_backdrop(float dt);
 void draw_panel(int x, int y, int w, int h);
+/* style : degrades, bandeaux inclines */
+unsigned int ui_alpha(unsigned int c, int a);
+unsigned int ui_shade(unsigned int c, int add);
+void ui_grad(int x, int y, int w, int h, unsigned int top, unsigned int bottom);
+void ui_hgrad(int x, int y, int w, int h, unsigned int left, unsigned int right);
+void ui_slant(int x, int y, int w, int h, int skew, unsigned int top, unsigned int bottom);
+void draw_window(int x, int y, int w, int h, const char *title);
+void draw_screen_title(const char *title, const char *sub);
+void draw_select(int x, int y, int w, int h);
+void draw_heading(int y, const char *text);
 void draw_menu_list(const char *const *items, int count, int y, int width, int spacing);
 void draw_bar(int x, int y, int w, int h, float frac, unsigned int color);
 void draw_row(int y, int sel, const char *label, const char *value, int x0, int x1);

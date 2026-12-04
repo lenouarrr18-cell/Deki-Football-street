@@ -6,6 +6,7 @@ Depuis la version 1.2, les écrans principaux sont en fenêtres. Captures produi
 `tools/ui_preview.c` avec le vrai code de l'interface (le terrain 3D y est remplacé par un fond uni) :
 [menu](captures/menu_exhibition.png), [exhibition](captures/exhibition.png),
 [pause](captures/pause.png), [parade](captures/match_parade.png), [plongeons](captures/plongeons.png).
+Version 1.3 (vrai moteur de rendu sur PC, `scripts/scene-preview.sh`) : [terre](captures/terre-1.3.png), [synthétique de nuit](captures/synthe-1.3.png), [béton](captures/beton-1.3.png), [urbain](captures/urbain-1.3.png), [but](captures/terre_but-1.3.png), [ralenti](captures/terre_ralenti-1.3.png), [menu](captures/menu-1.3.png), [options](captures/options-1.3.png).
 
 ```
 MENU PRINCIPAL (1.2)

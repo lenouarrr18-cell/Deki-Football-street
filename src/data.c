@@ -28,6 +28,8 @@ const char *const kit_color_names[KIT_COLORS] = {
     "Bordeaux", "Ciel", "Vert clair", "Marron", "Gris", "Rose", "Turquoise", "Or"
 };
 const char *const logo_shape_names[LOGO_SHAPES] = { "Rond", "Écusson", "Étoile", "Losange" };
+const char *const kit_pattern_names[KIT_PATTERNS] = { "Uni", "Rayures", "Cerceaux", "Écharpe", "Moitiés",
+                                                      "Fines rayures" };
 
 static const uint32_t kit_colors[KIT_COLORS] = {
     0xF2F2F2, 0x202020, 0xD02828, 0x1E9C2E, 0xF2C81F, 0x1F4FC8, 0xF07818, 0x7A2FB0,
@@ -228,5 +230,8 @@ void database_generate(ClubData clubs[DB_CLUBS])
         int tier = i / 8;
         int idx = tier <= TIER_COMMUNAL ? local_i++ : city_i++;
         club_generate(&clubs[i], &r, tier, idx);
+        /* motif sans tirage aleatoire : la base reste identique aux versions precedentes */
+        static const uint8_t patterns[8] = { 0, 1, 0, 2, 3, 0, 4, 5 };
+        clubs[i].kit_pattern = patterns[(i * 5 + 3) % 8];
     }
 }

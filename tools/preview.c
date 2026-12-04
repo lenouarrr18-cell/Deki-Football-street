@@ -2,7 +2,7 @@
  * Apercu sur PC des modeles et des animations des joueurs (sans PSP ni emulateur).
  * Rasteriseur logiciel minimal : z-buffer, eclairage diffus, meme squelette et memes maillages
  * que le jeu. Produit une planche d'images PPM.
- * Compilation : cc -O2 -Isrc tools/preview.c src/anim.c src/mesh.c -lm -o build-tests/preview
+ * Compilation : cc -O2 -Isrc tools/preview.c src/anim.c src/mesh.c src/kit.c src/font.c src/font_data.c -lm -o build-tests/preview
  * Usage : build-tests/preview sortie.ppm [vue]   (vue 0 = trois-quarts, 1 = camera du jeu)
  */
 #include <math.h>
@@ -12,6 +12,7 @@
 #include "anim.h"
 #include "mesh.h"
 #include "config.h"
+#include "kit.h"
 
 #define PW 240
 #define PH 240
@@ -53,6 +54,9 @@ static int project(V3 p, float *sx, float *sy, float *sz)
     return 1;
 }
 
+static const unsigned int *cur_tex;   /* texture du maillot, NULL = couleur unie */
+static float tuv[3][2];
+
 static void tri(V3 a, V3 b, V3 c, float la, float lb, float lc, const float col[3])
 {
     float ax, ay, az, bx, by, bz, cx, cy, cz;
@@ -74,7 +78,16 @@ static void tri(V3 a, V3 b, V3 c, float la, float lb, float lc, const float col[
             if (z >= zbuf[y][x]) continue;
             zbuf[y][x] = z;
             float l = w0 * la + w1 * lb + w2 * lc;
-            for (int k = 0; k < 3; k++) img[y][x][k] = (unsigned char)fminf(255.0f, col[k] * l);
+            float cc[3] = { col[0], col[1], col[2] };
+            if (cur_tex) {
+                float u = w0 * tuv[0][0] + w1 * tuv[1][0] + w2 * tuv[2][0];
+                float v = w0 * tuv[0][1] + w1 * tuv[1][1] + w2 * tuv[2][1];
+                int tx = ((int)floorf(u * KIT_TEX) % KIT_TEX + KIT_TEX) % KIT_TEX;
+                int ty = (int)fminf(KIT_TEX - 1, fmaxf(0.0f, v * KIT_TEX));
+                unsigned int t = cur_tex[ty * KIT_TEX + tx];
+                cc[0] = t & 255; cc[1] = (t >> 8) & 255; cc[2] = (t >> 16) & 255;
+            }
+            for (int k = 0; k < 3; k++) img[y][x][k] = (unsigned char)fminf(255.0f, cc[k] * l);
         }
 }
 
@@ -112,6 +125,7 @@ static void color_of(ColorSlot s, int keeper, float c[3])
         { 200, 230, 40 },  /* gants */
         { 245, 245, 245 }, /* col */
         { 250, 200, 30 },  /* brassard */
+        { 255, 122, 0 },   /* accent des chaussures */
     };
     memcpy(c, tab[s], sizeof(float) * 3);
     if (keeper && (s == C_SHIRT || s == C_SOCK)) { c[0] = 40; c[1] = 60; c[2] = 160; }
@@ -119,12 +133,39 @@ static void color_of(ColorSlot s, int keeper, float c[3])
 
 static float root_x;
 
+static unsigned int kit_pix[KIT_TEX * KIT_TEX];
+static int kit_pattern = 1, kit_number = 10;
+
+static void draw_torso_tex(const Mat4 *m)
+{
+    int count;
+    const TNVtx *v = mesh_torso_tex(&count);
+    cur_tex = kit_pix;
+    for (int i = 2; i < count; i++) {
+        V3 p[3]; float l[3];
+        for (int k = 0; k < 3; k++) {
+            const TNVtx *q = &v[i - 2 + k];
+            float in[3] = { q->x, q->y, q->z }, out[3], nin[3] = { q->nx, q->ny, q->nz }, nout[3];
+            mat_apply(m, in, out, 0);
+            mat_apply(m, nin, nout, 1);
+            p[k] = (V3){ out[0], out[1], out[2] };
+            l[k] = shade_n((V3){ nout[0], nout[1], nout[2] }) / 255.0f;
+            tuv[k][0] = q->u; tuv[k][1] = q->v;
+        }
+        /* evite l'etirement sur la couture (u qui saute de 1 a 0) */
+        if (fabsf(tuv[0][0] - tuv[1][0]) > 0.5f || fabsf(tuv[1][0] - tuv[2][0]) > 0.5f) continue;
+        static const float white[3] = { 255, 255, 255 };
+        tri(p[0], p[1], p[2], l[0] * 255.0f, l[1] * 255.0f, l[2] * 255.0f, white);
+    }
+    cur_tex = NULL;
+}
+
 static void draw_player(const AnimInput *a, float face, int hair, int acc, int keeper)
 {
     Skeleton sk;
     anim_skeleton(a, &sk);
-    BodyPart parts[40];
-    int n = mesh_body_parts(hair, acc, keeper, parts, 40);
+    BodyPart parts[48];
+    int n = mesh_body_parts(hair, acc, keeper, parts, 48);
     Mat4 root, rt, tr;
     mat_rot_y(&rt, face);
     mat_translate(&tr, root_x, 0.0f, 0.0f);
@@ -135,6 +176,12 @@ static void draw_player(const AnimInput *a, float face, int hair, int acc, int k
         const Mesh *me = mesh_get(parts[i].mesh);
         float c[3];
         color_of(parts[i].color, keeper, c);
+        if (parts[i].mesh == M_TORSO) {
+            kit_texture(kit_pix, keeper ? 0x283CA0 : 0x1EA032, keeper ? 0x141414 : 0xF5F5F5, keeper ? 0 : kit_pattern,
+                        keeper ? 1 : kit_number);
+            draw_torso_tex(&m);
+            continue;
+        }
         draw_strip(me->v, me->count, &m, c);
     }
 }

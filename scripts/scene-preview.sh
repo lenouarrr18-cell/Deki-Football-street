@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Captures du vrai moteur de rendu 3D sur PC (libgu emulee en logiciel, voir tools/gushim).
+# Usage : ./scripts/scene-preview.sh [dossier]   (par defaut build-tests/scenes, PNG si PIL est installe)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+OUT=${1:-build-tests/scenes}
+mkdir -p build-tests "$OUT"
+cc -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -Itools/gushim -o build-tests/scene_preview \
+    tools/scene_preview.c tools/gushim/gushim.c src/render.c src/ui.c src/ui_home.c src/ui_career.c src/ui_editor.c \
+    src/lang_fr.c src/match.c src/career.c src/data.c src/savefmt.c src/synth.c src/anim.c src/mesh.c \
+    src/font.c src/font_data.c src/kit.c src/scenery.c -lm
+./build-tests/scene_preview "$OUT" >/dev/null
+python3 - "$OUT" <<'PY' || true
+import glob, sys
+from PIL import Image
+for f in glob.glob(sys.argv[1] + "/*.ppm"):
+    Image.open(f).resize((960, 544), Image.LANCZOS).save(f[:-4] + ".png")
+PY
+ls "$OUT"/*.png 2>/dev/null || ls "$OUT"

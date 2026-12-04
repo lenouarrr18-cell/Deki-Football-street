@@ -13,7 +13,7 @@
 
 /* ---------- options ---------- */
 
-#define OPTIONS_VERSION 3
+#define OPTIONS_VERSION 4
 #define OPTIONS_MAX_BYTES 64
 
 typedef struct {
@@ -25,6 +25,8 @@ typedef struct {
     int tutorial_done;
     int home_club, away_club;   /* equipes de l'exhibition : -1 generique, 0..39 base, 40+ clubs crees */
     int switch_mode;            /* changement de joueur : 0 manuel, 1 semi-assiste, 2 assiste (v3) */
+    int show_radar;             /* radar du terrain en bas de l'ecran (v4) */
+    int replays;                /* ralenti automatique apres un but (v4) */
 } Options;
 
 void options_default(Options *o);

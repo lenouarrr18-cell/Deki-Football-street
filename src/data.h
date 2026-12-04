@@ -41,6 +41,7 @@ typedef enum {
 #define SKIN_TONES 5
 #define HAIR_STYLES 5
 #define LOGO_SHAPES 4
+#define KIT_PATTERNS 6     /* uni, rayures, cerceaux, echarpe, moities, fines rayures */
 
 typedef struct {
     char name[NAME_LEN];
@@ -61,7 +62,8 @@ typedef struct {
     uint8_t style;          /* TeamStyle */
     uint8_t tier;           /* Tier */
     uint8_t custom;         /* 1 = cree dans l'editeur */
-    uint8_t pad[2];
+    uint8_t kit_pattern;    /* motif du maillot (KIT_PATTERNS), 0 = uni */
+    uint8_t pad;
     PlayerData squad[SQUAD_SIZE];
 } ClubData;                 /* 328 octets */
 
@@ -75,6 +77,7 @@ extern const char *const style_names[STYLE_COUNT];
 extern const char *const tier_names[TIER_COUNT];
 extern const char *const kit_color_names[KIT_COLORS];
 extern const char *const logo_shape_names[LOGO_SHAPES];
+extern const char *const kit_pattern_names[KIT_PATTERNS];
 
 /* Couleur RGB d'un kit (0xRRGGBB). */
 uint32_t kit_rgb(int index);

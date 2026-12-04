@@ -19,6 +19,9 @@ et testée sur PC ; seules quelques couches minces parlent au matériel.
 | `input.c` | lecture des boutons, zone morte du stick, préréglages A/B, fronts montants | oui |
 | `render.c` | terrain, décor, joueurs articulés éclairés, ballon, caméra réglable, texte (police GPU), logos, aperçu 3D | oui |
 | `anim.c` | squelette de 13 os, poses (course, frappe, tacle, geste, protection, gardien, plongeon, célébrations), mélange et cinématique directe | non |
+| `kit.c` | textures de maillot : 6 motifs, numéros dans le dos et sur la poitrine, écusson, grain du tissu | non |
+| `scenery.c` | textures du décor : sol de chaque surface (bruit périodique), panneaux publicitaires imaginaires, public, façades | non |
+| `font.c`, `font_data.c` | police Inter en planches 4 bits (petite et grande taille), largeurs et avances des glyphes | non |
 | `mesh.c` | maillages arrondis générés au démarrage (ellipsoïdes, capsules effilées, normales analytiques), ballon à pentagones | non |
 | `audio.c` | canal audio PSP qui appelle le synthétiseur | oui |
 | `save.c` | écriture sûre sur Memory Stick (TMP → vérification → BAK → BIN) | oui |
@@ -77,8 +80,11 @@ portée : le moteur calcule le point et la hauteur de passage, puis `keeper_dive
 
 ## Performances
 
-Géométrie sans texture (cubes ombrés par face), sol découpé en tuiles de 2 m (évite les défauts de
-découpage du GE), lignes en segments de 1 m, police 8×8 dans une texture 128×128.
+Sol découpé en tuiles de 2 m (évite les défauts de découpage du GE) avec une texture 64×64 répétée tous
+les 4 m et des couleurs de sommets (bandes de tonte, assombrissement près des murets) ; lignes en bandes
+de 10 cm par segments de 1 m ; tribune et panneaux en morceaux de 4 m. Textures générées au démarrage :
+sol 64×64, publicités 128×256, public 64×64, façades 32×32, un maillot 64×64 par joueur (régénéré
+seulement quand il change). Police Inter en planches 4 bits avec palette.
 Un joueur = environ 2 300 sommets en bandes de triangles et 13 matrices ; en 6v6, une frame compte
 de l'ordre de 30 000 sommets éclairés, à surveiller dans PPSSPP (fps affiché). Le décor reste en boîtes
 ombrées par face, sans éclairage.
@@ -91,3 +97,14 @@ ombrées par face, sans éclairage.
 synthétiseur), `anim_test` (toutes les poses : valeurs finies, os sans déformation, pieds au-dessus
 du sol, budget de sommets), `ui_smoke_test` (parcours de tous les écrans avec des bouchons de rendu, détection des
 textes hors écran, sous AddressSanitizer et UBSan).
+
+Captures sur PC : `scripts/ui-preview.sh` (écrans de l'interface, rendu logiciel simplifié) et
+`scripts/scene-preview.sh`, qui compile le **vrai** `render.c` avec une émulation logicielle du
+sous-ensemble de la libgu utilisé (`tools/gushim` : matrices, éclairage, textures 8888 et 4 bits,
+mélange, profondeur, découpage) pour voir le terrain, le décor, les joueurs et le HUD sans PSP.
+
+## Ralenti après un but
+
+`ui.c` copie chaque image du `Match` (environ 2 Ko) dans un tampon circulaire de 4 s pendant le jeu.
+Après le bandeau du but, le match est figé et les images sont rejouées à 45 % avec une caméra basse
+(`render_set_replay_camera`) ; X, Rond ou START passent. Le tampon est vidé à chaque remise en jeu.

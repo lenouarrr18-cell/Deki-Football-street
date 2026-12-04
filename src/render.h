@@ -13,6 +13,10 @@ void render_shutdown(void);
 void render_begin(void);
 void render_scene(const Match *m, float dt);
 void render_rect(int x, int y, int w, int h, unsigned int color);
+/* quadrilatere 2D, couleur par sommet : haut-gauche, haut-droit, bas-droit, bas-gauche */
+void render_quad(const float xy[8], const unsigned int col[4]);
+/* point du terrain -> ecran (camera du match), 0 si invisible */
+int render_project(float x, float y, float z, float *sx, float *sy);
 /* Texte UTF-8 (accents francais pris en charge), police 8x8 agrandie par scale, avec ombre. */
 void render_text(int x, int y, int scale, unsigned int color, const char *s);
 int render_text_width(const char *s, int scale);
@@ -23,7 +27,11 @@ void render_end(void);
 unsigned int render_rgb(uint32_t rgb);
 /* Reglages de camera (§6.5), valeurs 0..4. */
 void render_set_camera(int distance, int height, int speed);
+/* camera de ralenti (basse, proche du ballon) */
+void render_set_replay_camera(int on);
 /* Apercu 3D d'un joueur (editeur), a droite de l'ecran ; a appeler apres render_begin. */
+/* Motif et couleur secondaire du maillot du prochain apercu (remis a uni apres chaque apercu). */
+void render_set_preview_kit(int pattern, uint32_t second);
 void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle);
 /* Apercu anime : pose en boucle ; shift deplace le joueur vers la droite de l'ecran (m). */
 typedef enum { PREVIEW_IDLE, PREVIEW_RUN, PREVIEW_KICK, PREVIEW_CELEBRATE, PREVIEW_AIRPLANE, PREVIEW_SKILL,

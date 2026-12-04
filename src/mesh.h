@@ -12,17 +12,21 @@
 typedef struct { float nx, ny, nz, x, y, z; } NVtx;
 typedef struct { unsigned int color; float nx, ny, nz, x, y, z; } CNVtx;
 
+/* Sommet texture (maillot : motif et numero). */
+typedef struct { float u, v, nx, ny, nz, x, y, z; } TNVtx;
+
 typedef struct { const NVtx *v; int count; } Mesh;
 
 typedef enum {
     M_PELVIS, M_TORSO, M_COLLAR, M_NECK, M_HEAD, M_NOSE, M_EYE_L, M_EYE_R, M_EAR_L, M_EAR_R,
     M_SLEEVE, M_UARM, M_FARM, M_HAND, M_SHORTS_LEG, M_THIGH, M_SHIN, M_SOCK, M_FOOT,
     M_HAIR_SHORT, M_HAIR_AFRO, M_HAIR_TRESSES, M_HAIR_CREST, M_HEADBAND, M_ARMBAND, M_GLOVE,
+    M_CUFF, M_SOLE, M_BROW_L, M_BROW_R, M_SOCK_BAND,
     M_COUNT
 } MeshId;
 
 /* Couleur a utiliser pour une piece du corps. */
-typedef enum { C_SHIRT, C_SHORTS, C_SKIN, C_HAIR, C_SOCK, C_BOOT, C_EYE, C_WHITE, C_GLOVE, C_TRIM, C_BAND } ColorSlot;
+typedef enum { C_SHIRT, C_SHORTS, C_SKIN, C_HAIR, C_SOCK, C_BOOT, C_EYE, C_WHITE, C_GLOVE, C_TRIM, C_BAND, C_BOOT2 } ColorSlot;
 
 typedef struct { Bone bone; MeshId mesh; ColorSlot color; } BodyPart;
 
@@ -32,6 +36,9 @@ const Mesh *mesh_get(MeshId id);
 int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap);
 /* Ballon : sphere avec pentagones (couleurs par sommet), rayon BALL_RADIUS. */
 const CNVtx *mesh_ball(int *count);
+/* Torse avec coordonnees de texture : u fait le tour (dos centre en u = 0.25, poitrine en 0.75,
+ * vu de face ou de dos le texte se lit a l'endroit), v va du col (0) a la taille (1). */
+const TNVtx *mesh_torso_tex(int *count);
 /* Nombre total de sommets d'un joueur (pour le budget de rendu). */
 int mesh_vertex_total(void);
 

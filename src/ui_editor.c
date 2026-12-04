@@ -98,7 +98,7 @@ static void draw_keyboard(void)
 {
     char buf[48];
     draw_panel(40, 14, 400, 244);
-    render_text_centered(22, 2, ACCENT, kb_title);
+    draw_heading(22, kb_title);
     render_rect(80, 44, 320, 20, RGBA(0, 0, 0, 200));
     snprintf(buf, sizeof buf, "%s_", kb_text);
     render_text_centered(50, 1, WHITE, buf);
@@ -263,7 +263,7 @@ static void draw_player_editor(float dt)
         if (!player_row_visible(r)) continue;
         int sel = r == cursor;
         if (r == PR_VALIDATE || r == PR_CANCEL) {
-            if (sel) render_rect(16, y - 4, 274, 15, HILITE);
+            if (sel) draw_select(16, y - 4, 274, 15);
             render_text(150 - render_text_width(TR(r == PR_VALIDATE ? S_VALIDATE : S_CANCEL), 1) / 2, y, 1,
                         sel ? ACCENT : WHITE, TR(r == PR_VALIDATE ? S_VALIDATE : S_CANCEL));
         } else {
@@ -279,7 +279,7 @@ static void draw_player_editor(float dt)
 
 /* ---------- editeur de club ---------- */
 
-enum { CR_NAME, CR_ABBR, CR_LOGO, CR_LOGO1, CR_LOGO2, CR_SHIRT_H, CR_SHORTS_H, CR_SHIRT_A, CR_SHORTS_A, CR_STYLE,
+enum { CR_NAME, CR_ABBR, CR_LOGO, CR_LOGO1, CR_LOGO2, CR_SHIRT_H, CR_SHORTS_H, CR_PATTERN, CR_SHIRT_A, CR_SHORTS_A, CR_STYLE,
        CR_SQUAD, CR_SAVE, CR_DELETE, CR_CANCEL, CR_COUNT };
 
 static void change_club(int row, int d)
@@ -291,6 +291,7 @@ static void change_club(int row, int d)
     case CR_LOGO2:    c->logo_c2 = (uint8_t)wrap(c->logo_c2 + d, KIT_COLORS); break;
     case CR_SHIRT_H:  c->shirt_home = (uint8_t)wrap(c->shirt_home + d, KIT_COLORS); break;
     case CR_SHORTS_H: c->shorts_home = (uint8_t)wrap(c->shorts_home + d, KIT_COLORS); break;
+    case CR_PATTERN:  c->kit_pattern = (uint8_t)wrap(c->kit_pattern + d, KIT_PATTERNS); break;
     case CR_SHIRT_A:  c->shirt_away = (uint8_t)wrap(c->shirt_away + d, KIT_COLORS); break;
     case CR_SHORTS_A: c->shorts_away = (uint8_t)wrap(c->shorts_away + d, KIT_COLORS); break;
     case CR_STYLE:    c->style = (uint8_t)wrap(c->style + d, STYLE_COUNT); break;
@@ -310,6 +311,7 @@ static const char *club_value(int row)
     case CR_LOGO2:    return kit_color_names[c->logo_c2];
     case CR_SHIRT_H:  return kit_color_names[c->shirt_home];
     case CR_SHORTS_H: return kit_color_names[c->shorts_home];
+    case CR_PATTERN:  return kit_pattern_names[c->kit_pattern % KIT_PATTERNS];
     case CR_SHIRT_A:  return kit_color_names[c->shirt_away];
     case CR_SHORTS_A: return kit_color_names[c->shorts_away];
     case CR_STYLE:    return style_names[c->style];
@@ -388,21 +390,22 @@ static void update_club(const InputState *in)
 static void draw_club_editor(void)
 {
     static const char *labels[CR_COUNT] = { "Nom", "Abréviation", "Logo", "Logo couleur 1", "Logo couleur 2",
-                                            "Maillot domicile", "Short domicile", "Maillot extérieur",
+                                            "Maillot domicile", "Short domicile", "Motif du maillot", "Maillot extérieur",
                                             "Short extérieur", "Style de jeu", "Effectif", "", "", "" };
     draw_panel(8, 8, 300, 252);
     const PlayerData *model = &work.squad[1];
     int away = cursor == CR_SHIRT_A || cursor == CR_SHORTS_A;
+    render_set_preview_kit(away ? 0 : work.kit_pattern, kit_rgb(away ? work.shorts_away : work.shorts_home));
     render_player_preview(model, kit_rgb(away ? work.shirt_away : work.shirt_home),
                           kit_rgb(away ? work.shorts_away : work.shorts_home), preview_angle);
     render_text(20, 14, 2, ACCENT, edit_index < 0 ? "NOUVEAU CLUB" : "CLUB");
     render_logo(400, 16, 48, work.logo_shape, kit_rgb(work.logo_c1), kit_rgb(work.logo_c2));
     for (int r = 0; r < CR_COUNT; r++) {
-        int y = 36 + r * 15, sel = r == cursor;
+        int y = 34 + r * 15, sel = r == cursor;
         if (r >= CR_SQUAD) {
             static const StrId act[4] = { S_SQUAD, S_SAVE, S_DELETE, S_CANCEL };
             const char *t = TR(act[r - CR_SQUAD]);
-            if (sel) render_rect(16, y - 4, 284, 14, HILITE);
+            if (sel) draw_select(16, y - 4, 284, 14);
             render_text(158 - render_text_width(t, 1) / 2, y, 1,
                         r == CR_DELETE && edit_index < 0 ? DIM : sel ? ACCENT : WHITE, t);
         } else {
@@ -418,11 +421,11 @@ static void draw_edit_squad(void)
 {
     char buf[48];
     draw_panel(60, 20, 360, 232);
-    render_text_centered(28, 2, ACCENT, TR(S_SQUAD));
+    draw_heading(28, TR(S_SQUAD));
     for (int i = 0; i < SQUAD_SIZE; i++) {
         const PlayerData *p = &work.squad[i];
         int y = 56 + i * 20 + (i >= STARTERS ? 8 : 0), sel = i == cursor;
-        if (sel) render_rect(70, y - 4, 340, 16, HILITE);
+        if (sel) draw_select(70, y - 4, 340, 16);
         snprintf(buf, sizeof buf, "%2d  %-15s %-10s %2d", p->number, p->name, position_names[p->position], player_overall(p));
         render_text(80, y, 1, sel ? ACCENT : WHITE, buf);
     }
@@ -482,7 +485,7 @@ void editor_draw(float dt)
         if (custom.count < CUSTOM_CLUBS) items[n++] = TR(S_CREATE_CLUB);
         items[n++] = TR(S_BACK);
         draw_panel(90, 30, 300, 60 + n * 20);
-        render_text_centered(40, 2, ACCENT, TR(S_EDITOR));
+        draw_heading(40, TR(S_EDITOR));
         render_text_centered(60, 1, GREY, "Clubs utilisables en exhibition et en carrière");
         draw_menu_list(items, n, 84, 280, 20);
         draw_help(TR(S_HELP_MENU));
