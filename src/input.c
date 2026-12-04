@@ -13,6 +13,7 @@
 #define ANALOG_DEADZONE 0.25f
 
 static unsigned int prev_buttons = 0;
+static int prev_stick_dir = 0;   /* 1 haut, 2 bas, 3 gauche, 4 droite */
 
 void input_init(void)
 {
@@ -63,4 +64,20 @@ void input_poll(InputState *out)
     out->switch_player = (pressed & PSP_CTRL_LTRIGGER) != 0;
     out->start = (pressed & PSP_CTRL_START) != 0;
     out->select = (pressed & PSP_CTRL_SELECT) != 0;
+
+    /* navigation : croix directionnelle, ou stick pousse franchement */
+    int stick_dir = 0;
+    float sx = ((float)pad.Lx - 128.0f) / 128.0f, sz = ((float)pad.Ly - 128.0f) / 128.0f;
+    if (fabsf(sx) > 0.6f || fabsf(sz) > 0.6f) {
+        if (fabsf(sz) >= fabsf(sx)) stick_dir = sz < 0 ? 1 : 2;
+        else stick_dir = sx < 0 ? 3 : 4;
+    }
+    int stick_edge = stick_dir != prev_stick_dir ? stick_dir : 0;
+    prev_stick_dir = stick_dir;
+    out->up = (pressed & PSP_CTRL_UP) != 0 || stick_edge == 1;
+    out->down = (pressed & PSP_CTRL_DOWN) != 0 || stick_edge == 2;
+    out->left = (pressed & PSP_CTRL_LEFT) != 0 || stick_edge == 3;
+    out->right = (pressed & PSP_CTRL_RIGHT) != 0 || stick_edge == 4;
+    out->confirm = (pressed & PSP_CTRL_CROSS) != 0;
+    out->back = (pressed & PSP_CTRL_CIRCLE) != 0;
 }

@@ -11,6 +11,10 @@ typedef struct {
     int switch_player;      /* appui */
     int start;              /* appui */
     int select;             /* appui */
+    /* navigation dans les menus (front montant, croix ou stick) */
+    int up, down, left, right;
+    int confirm;            /* X */
+    int back;               /* Rond */
 } InputState;
 
 void input_init(void);

@@ -3,13 +3,13 @@
 Ce document répond au §13 (Phase 0) et au §14.1 du cahier des charges : générer un EBOOT.PBP
 minimal, le lancer dans PPSSPP et documenter une procédure de compilation reproductible.
 
-## État au 4 décembre 2026
+## État au 4 décembre 2026 : Phase 0 validée
 
 | Critère (§14.1) | État |
 |---|---|
 | Chaîne PSPDEV installée | ✅ psp-gcc 15.2.0 (release précompilée pspdev, Linux x86_64) |
 | EBOOT.PBP généré | ✅ `build/EBOOT.PBP` (environ 170 Ko), 0 avertissement de compilation |
-| Lancement dans PPSSPP | ⏳ **pas encore vérifié** : à faire sur un appareil avec PPSSPP (voir plus bas) |
+| Lancement dans PPSSPP | ✅ vérifié sur Android (PPSSPP, 4 décembre 2026) : terrain, joueurs et IA s'affichent et jouent |
 | Procédure documentée et répétable | ✅ ce document, `scripts/` et la CI GitHub Actions |
 
 La logique de match est en plus testée sur PC (`scripts/test.sh`) : 12 matchs IA contre IA
@@ -63,6 +63,8 @@ utiliser l'option 1.
 
 - **Langage** : C99, sans dépendance externe autre que PSPSDK.
 - **Rendu** : `libgu`/`libgum` de PSPSDK (accès direct au GE de la PSP), géométrie sans texture.
-- **Texte** : `pspDebugScreen` provisoire ; une vraie police bitmap viendra avec les menus (Phase 4).
+- **Texte** : police 8x8 de PSPSDK convertie en texture et dessinée par le GPU (accents français
+  via CP437). L'affichage par `pspDebugScreen` a été abandonné : PPSSPP n'affiche pas les écritures
+  directes du CPU dans l'écran quand le rendu matériel est utilisé.
 - **Logique de match** indépendante de la PSP (`src/match.c`) pour pouvoir la tester sur PC.
 - **Build** : CMake via `psp-cmake`, fonction `create_pbp_file` fournie par PSPDEV.

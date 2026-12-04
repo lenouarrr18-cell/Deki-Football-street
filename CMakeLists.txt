@@ -11,6 +11,7 @@ add_executable(${PROJECT_NAME}
     src/input.c
     src/match.c
     src/render.c
+    src/ui.c
 )
 
 target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -O2 -G0)
@@ -29,5 +30,5 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 create_pbp_file(
     TARGET ${PROJECT_NAME}
     TITLE "DEKI FOOTBALL STREET"
-    VERSION 00.01
+    VERSION 00.02
 )

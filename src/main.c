@@ -6,8 +6,8 @@
 #include <psprtc.h>
 #include "config.h"
 #include "input.h"
-#include "match.h"
 #include "render.h"
+#include "ui.h"
 
 PSP_MODULE_INFO("DekiFootballStreet", 0, 0, 1);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
@@ -37,8 +37,6 @@ static void setup_callbacks(void)
     if (thid >= 0) sceKernelStartThread(thid, 0, 0);
 }
 
-static Match match;
-
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -49,7 +47,7 @@ int main(int argc, char *argv[])
     u64 tick_prev, tick_now;
     u32 tick_res = sceRtcGetTickResolution();
     sceRtcGetCurrentTick(&tick_prev);
-    match_init(&match, (unsigned int)tick_prev);
+    ui_init((unsigned int)tick_prev);
 
     float fps = 60.0f, fps_acc = 0.0f;
     int fps_frames = 0;
@@ -71,8 +69,8 @@ int main(int argc, char *argv[])
 
         InputState in;
         input_poll(&in);
-        match_update(&match, &in, dt);
-        render_frame(&match, dt, fps);
+        ui_update(&in, dt);
+        ui_draw(dt, fps);
     }
 
     render_shutdown();
