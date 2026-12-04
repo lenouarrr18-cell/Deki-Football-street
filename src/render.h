@@ -4,7 +4,7 @@
 #include "match.h"
 
 /* Couleurs au format GU 8888 : 0xAABBGGRR */
-#define RGBA(r, g, b, a) ((unsigned int)(((a) << 24) | ((b) << 16) | ((g) << 8) | (r)))
+#define RGBA(r, g, b, a) (((unsigned int)(a) << 24) | ((unsigned int)(b) << 16) | ((unsigned int)(g) << 8) | (unsigned int)(r))
 
 void render_init(void);
 void render_shutdown(void);
@@ -19,7 +19,15 @@ int render_text_width(const char *s, int scale);
 void render_text_centered(int y, int scale, unsigned int color, const char *s);
 void render_end(void);
 
-/* Couleurs de maillot, partagees avec l'interface. */
-unsigned int render_team_color(int team);
+/* Conversion d'une couleur 0xRRGGBB (kits, peau) au format GU. */
+unsigned int render_rgb(uint32_t rgb);
+/* Reglages de camera (§6.5), valeurs 0..4. */
+void render_set_camera(int distance, int height, int speed);
+/* Apercu 3D d'un joueur (editeur), a droite de l'ecran ; a appeler apres render_begin. */
+void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle);
+/* Logo de club en 2D. */
+void render_logo(int x, int y, int size, int shape, uint32_t c1, uint32_t c2);
+/* Fond uni (ecrans sans match en arriere-plan). */
+void render_clear(unsigned int color);
 
 #endif

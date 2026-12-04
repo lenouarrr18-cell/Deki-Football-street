@@ -52,6 +52,57 @@ static void test_save_roundtrip(void)
     CHECK(options_serialize(&a, buf, 4) == 0, "tampon trop petit");
 }
 
+/* Fichier ecrit par la version 0.03 (format 1, 9 octets) : doit rester lisible. */
+static void test_options_v1(void)
+{
+    unsigned char pl[9] = { 3, 1, 5, 2, 1, 7, 4, 6, 0 };
+    unsigned char buf[64];
+    int n = blob_pack(buf, sizeof buf, 1, pl, 9);
+    Options o;
+    CHECK(options_deserialize(&o, buf, n) == 1, "options v1 refusees");
+    CHECK(o.exhibition.team_size == 3 && o.exhibition.duration_min == 5 && o.vol_master == 7 &&
+          o.exhibition.bounds == BOUNDS_WALLS && o.cam_distance == 2 && o.home_club == -1, "options v1 mal relues");
+    Options a;
+    options_default(&a);
+    a.exhibition.bounds = BOUNDS_OUTS; a.cam_height = 4; a.control_preset = 1; a.home_club = 41; a.away_club = 3;
+    n = options_serialize(&a, buf, sizeof buf);
+    CHECK(options_deserialize(&o, buf, n) == 1 && o.exhibition.bounds == BOUNDS_OUTS && o.cam_height == 4 &&
+          o.control_preset == 1 && o.home_club == 41 && o.away_club == 3, "options v2 mal relues");
+}
+
+static void test_career_save(void)
+{
+    static ClubData db[DB_CLUBS];
+    static Career c, d;
+    static unsigned char buf[CAREER_MAX_BYTES];
+    database_generate(db);
+    career_new_team(&c, &db[2], 1, 1234);
+    career_record_result(&c, 2, 1, 0, 0);
+    int n = career_serialize(&c, buf, sizeof buf);
+    CHECK(n == CAREER_MAX_BYTES, "taille de carriere %d", n);
+    CHECK(career_deserialize(&d, buf, n) == 1 && memcmp(&c, &d, sizeof c) == 0, "carriere relue differente");
+    buf[100] ^= 1;
+    CHECK(career_deserialize(&d, buf, n) == 0, "carriere corrompue acceptee");
+    buf[100] ^= 1;
+    CHECK(career_deserialize(&d, buf, n - 10) == 0, "carriere tronquee acceptee");
+    /* valeur incoherente avec un CRC correct : refusee plutot que de planter */
+    Career bad = c;
+    bad.tier = 77;
+    n = career_serialize(&bad, buf, sizeof buf);
+    CHECK(career_deserialize(&d, buf, n) == 0, "carriere incoherente acceptee");
+
+    static CustomClubs cc, ce;
+    static unsigned char cb[CLUBS_MAX_BYTES];
+    memset(&cc, 0, sizeof cc);
+    cc.count = 2;
+    cc.clubs[0] = db[5];
+    cc.clubs[1] = db[9];
+    cc.clubs[1].shirt_home = 200;   /* hors bornes : corrige */
+    n = clubs_serialize(&cc, cb, sizeof cb);
+    CHECK(clubs_deserialize(&ce, cb, n) == 1 && ce.count == 2, "clubs relus");
+    CHECK(strcmp(ce.clubs[0].name, db[5].name) == 0 && ce.clubs[1].shirt_home < KIT_COLORS, "contenu des clubs");
+}
+
 static void test_synth(void)
 {
     const int frames = SYNTH_RATE * 6;
@@ -94,6 +145,8 @@ static void test_synth(void)
 int main(void)
 {
     test_save_roundtrip();
+    test_options_v1();
+    test_career_save();
     test_synth();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");

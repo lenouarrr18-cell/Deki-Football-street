@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Tests de la logique de match (PC)
+      - name: Tests sur PC (match, carrieres, sauvegardes, interface)
         run: ./scripts/test.sh
 
       - name: Installer PSPDEV
@@ -20,12 +20,10 @@ jobs:
       - name: Compiler l'EBOOT.PBP
         run: ./scripts/build.sh
 
-      - name: Preparer le dossier PSP/GAME
-        run: |
-          mkdir -p dist/PSP/GAME/DekiFootballStreet
-          cp build/EBOOT.PBP dist/PSP/GAME/DekiFootballStreet/
+      - name: Paquet de distribution
+        run: ./scripts/package.sh
 
       - uses: actions/upload-artifact@v4
         with:
           name: DekiFootballStreet-EBOOT
-          path: dist/
+          path: dist/pkg/

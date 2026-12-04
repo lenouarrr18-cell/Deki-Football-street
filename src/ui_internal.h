@@ -1,0 +1,80 @@
+/*
+ * Etat partage entre les modules d'interface :
+ *   ui.c        menus, exhibition, options, match, pause, remplacements, resultat, tutoriel
+ *   ui_career.c carrieres equipe et joueur
+ *   ui_editor.c editeurs de clubs et de joueurs, clavier virtuel
+ */
+#ifndef DEKI_UI_INTERNAL_H
+#define DEKI_UI_INTERNAL_H
+
+#include "ui.h"
+#include "match.h"
+#include "career.h"
+#include "render.h"
+#include "save.h"
+#include "synth.h"
+#include "lang.h"
+
+typedef enum {
+    SCREEN_MAIN, SCREEN_EXHIBITION, SCREEN_OPTIONS, SCREEN_CONTROLS, SCREEN_CREDITS,
+    SCREEN_MATCH, SCREEN_PAUSE, SCREEN_SUBS, SCREEN_RESULT,
+    SCREEN_CAREER_MENU, SCREEN_CAREER_PICK, SCREEN_CAREER_HUB, SCREEN_CAREER_TABLE, SCREEN_CAREER_SQUAD,
+    SCREEN_CAREER_MARKET, SCREEN_CAREER_TRAINING, SCREEN_CAREER_PROGRESS,
+    SCREEN_EDITOR_MENU, SCREEN_EDIT_CLUB, SCREEN_EDIT_SQUAD, SCREEN_EDIT_PLAYER, SCREEN_KEYBOARD
+} Screen;
+
+typedef enum { CTX_EXHIBITION, CTX_CAREER, CTX_TUTORIAL } MatchContext;
+
+#define WHITE   RGBA(255, 255, 255, 255)
+#define GREY    RGBA(190, 190, 190, 255)
+#define DIM     RGBA(130, 130, 130, 255)
+#define ACCENT  RGBA(255, 200, 40, 255)
+#define GOOD    RGBA(90, 230, 110, 255)
+#define BAD     RGBA(240, 80, 60, 255)
+#define PANEL   RGBA(0, 0, 0, 160)
+#define HILITE  RGBA(255, 200, 40, 70)
+
+extern Screen screen;
+extern int cursor;
+extern Options options;
+extern Match game;
+extern MatchContext match_ctx;
+extern ClubData db[DB_CLUBS];
+extern CustomClubs custom;
+extern unsigned int seed_counter;
+
+/* outils communs (ui.c) */
+void go(Screen s);
+void sfx(SfxId id);
+void toast(const char *text);
+int menu_move(const InputState *in, int count);
+int wrap(int v, int n);
+int clampi(int v, int lo, int hi);
+void persist_options(void);
+void draw_backdrop(float dt);
+void draw_panel(int x, int y, int w, int h);
+void draw_menu_list(const char *const *items, int count, int y, int width, int spacing);
+void draw_bar(int x, int y, int w, int h, float frac, unsigned int color);
+void draw_row(int y, int sel, const char *label, const char *value, int x0, int x1);
+void draw_help(const char *text);
+/* -1 = equipe generique, 0..39 = base, 40.. = clubs crees */
+const ClubData *club_by_index(int idx);
+int club_index_count(void);
+void start_game(const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, MatchContext ctx);
+
+/* carrieres (ui_career.c) */
+void career_open(int mode);
+void career_update(const InputState *in, float dt);
+void career_draw(float dt);
+void career_match_finished(void);
+void career_forfeit(void);
+int career_is_player_mode(void);
+
+/* editeurs (ui_editor.c) */
+void editor_open(void);
+/* Creation de l'avatar de la carriere joueur ; done est appele a la validation. */
+void editor_open_avatar(void (*done)(const PlayerData *p), void (*cancel)(void));
+void editor_update(const InputState *in, float dt);
+void editor_draw(float dt);
+
+#endif

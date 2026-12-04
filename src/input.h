@@ -1,13 +1,14 @@
 #ifndef DEKI_INPUT_H
 #define DEKI_INPUT_H
 
-/* Etat des commandes, independant du materiel (pour permettre le remappage plus tard, §6.4). */
+/* Etat des commandes, independant du materiel : les boutons physiques sont traduits
+ * en actions selon le prereglage choisi dans les options (§6.4). */
 typedef struct {
     float move_x, move_z;   /* direction souhaitee, longueur 0..1, relative a la camera */
     int sprint;             /* maintenu */
     int pass;               /* appui (front montant) */
     int shoot;              /* appui */
-    int lob;                /* appui */
+    int lob;                /* appui : passe en profondeur (R + : lobee) */
     int skill;              /* appui : geste technique */
     int switch_player;      /* appui */
     int start;              /* appui */
@@ -16,9 +17,12 @@ typedef struct {
     int up, down, left, right;
     int confirm;            /* X */
     int back;               /* Rond */
+    int square, triangle;   /* boutons bruts pour les menus (clavier virtuel) */
 } InputState;
 
 void input_init(void);
+/* 0 = prereglage A, 1 = prereglage B (voir ui : ecran Commandes). */
+void input_set_preset(int preset);
 void input_poll(InputState *out);
 
 #endif

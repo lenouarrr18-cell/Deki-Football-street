@@ -1,71 +1,98 @@
 # DEKI FOOTBALL STREET
 
-Jeu de football de rue en 3D pour PSP (homebrew `EBOOT.PBP`), jouable dans l'émulateur PPSSPP
-sur Android, Windows, etc. Cahier des charges : [`docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx`](docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx).
+Jeu de football de rue africain en 3D pour PSP (homebrew `EBOOT.PBP`), jouable dans l'émulateur
+PPSSPP sur Android, Windows, etc. Cahier des charges :
+[`docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx`](docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx).
 
-## État actuel : version 0.03
+## État : version 1.0, toutes les phases implémentées, à tester dans PPSSPP
 
-Validé dans PPSSPP (Android, 60 fps) : menus, exhibition 2v2 à 6v6, petit poteau, terrains, score.
+| Phase | Contenu | État |
+|---|---|---|
+| 0 | Compilation, EBOOT minimal, procédure reproductible | validée sur PPSSPP Android |
+| 1-2 | Match jouable 2v2 à 6v6, IA, gardiens, petit poteau, 4 terrains | v0.02 validée ; v1.0 à tester |
+| 3 | Gameplay complet : passes (courte, profondeur, lobée), tir, tacle, gestes, protection, célébrations, endurance, attributs, personnalités, styles, difficulté | à tester |
+| 4 | Règles : murets ou sorties (touche, corner, renvoi), fautes (coup franc, penalty), but en or, tirs au but, remplacements, statistiques et notes | à tester |
+| 5 | Carrière équipe et carrière joueur, éditeurs de clubs et de joueurs, sauvegardes, tutoriel, son, options | à tester |
+| 6 | Images du menu PSP, paquet de distribution, documentation complète | fait |
 
-Nouveau en 0.03 :
+Liste de vérification pour le test : [`docs/plan-de-tests.md`](docs/plan-de-tests.md).
 
-- **Son** entièrement synthétisé par le jeu (aucun fichier audio, donc aucun problème de licence, §9.1) :
-  frappes plus ou moins fortes, touches de balle, rebonds sur les murets, sifflet (coup d'envoi, but,
-  triple coup de fin), public qui s'anime près des buts et exulte sur les buts, sons de menu,
-  boucle de percussions originale façon afrobeat dans les menus. Le son suit la position du ballon (stéréo).
-- **Gestes techniques** (§6.3) : Triangle déclenche un crochet balle au pied qui déséquilibre
-  les adversaires proches. Limité par un temps de recharge et l'endurance ; il peut rater si le joueur est fatigué.
-  L'IA en utilise aussi quand elle est pressée.
-- **Endurance** (§6.1) : le sprint et les gestes la consomment, elle remonte au repos ; barre affichée en bas à gauche.
-- **Options** (§9.3) : volume général, musique et effets séparés, affichage des fps.
-- **Sauvegarde** (§11) des options et des derniers réglages d'exhibition : fichier versionné avec
-  somme de contrôle, écriture vérifiée qui ne détruit jamais la dernière sauvegarde valide, copie de secours.
+## Contenu
 
-Déjà en place depuis 0.02 : menu principal avec match de démonstration, match exhibition réglable
-(format 2v2 à 6v6, buts handball ou petit poteau, béton / terre battue / synthétique, durée, difficulté),
-terrain dimensionné selon le format, IA (placement, passes, tirs, tacles, gardiens, couverture du petit but),
-coup d'envoi, pause, écran de résultat.
+- **Match exhibition** : 40 clubs fictifs sur 5 niveaux, équipes de rue ou vos clubs créés ;
+  2v2 à 6v6 ; buts de handball avec gardien ou petit poteau ; béton, terre battue, synthétique,
+  urbain aménagé ; murets ou sorties ; fautes ; durée et difficulté réglables.
+- **Carrière équipe** : du tournoi de quartier à la coupe africaine (coupes et ligues), budget,
+  recrutement, entraînement, effectif, classement.
+- **Carrière joueur** : création de l'avatar, contrôle de ce seul joueur, appel de balle,
+  expérience et attributs plafonnés, transferts.
+- **Éditeur** : clubs (nom, abréviation, logo, maillots, style, effectif) et joueurs
+  (apparence, poste, personnalité, attributs) avec clavier virtuel.
+- **Tutoriel** guidé en 7 étapes.
+- **Son** 100 % synthétisé par le jeu (aucun fichier audio) : frappes, rebonds, sifflet, public,
+  musique d'inspiration afrobeat ; volumes séparés.
+- **Sauvegardes** versionnées avec somme de contrôle, écriture sûre et copie de secours.
+- **Options** : caméra (distance, hauteur, réactivité), deux préréglages de commandes, fps.
 
-Pas encore fait : éditeurs de joueurs et de clubs, carrières, remises en jeu (le ballon rebondit
-sur les murets en attendant le document de règles, §17), tutoriel.
-
-## Commandes (préréglage provisoire)
+## Commandes (préréglage A)
 
 | Bouton | Action |
 |---|---|
-| Stick analogique / croix | Se déplacer |
-| R | Sprint (consomme l'endurance) |
-| X | Passe (vers le coéquipier dans votre direction) |
-| Carré | Tir · sans le ballon : tacle |
-| Rond | Passe lobée |
-| Triangle | Geste technique (crochet), dans la direction du stick |
-| L | Changer de joueur |
-| START | Pause |
+| Stick / croix | Se déplacer |
+| R | Sprint ; immobile avec le ballon : protéger |
+| X | Passe |
+| Carré | Tir ; sans le ballon : tacle |
+| Rond | Passe en profondeur (R + Rond : lobée) |
+| Triangle | Geste technique ; après un but : célébration |
+| L | Changer de joueur (carrière joueur : demander la passe) |
+| START | Pause, remplacements |
+
+Préréglage B et détails : [`docs/commandes.md`](docs/commandes.md).
+
+## Installer et jouer
+
+Chaque push compile l'EBOOT dans GitHub Actions : artefact **DekiFootballStreet-EBOOT**, à
+décompresser puis lancer `PSP/GAME/DekiFootballStreet/EBOOT.PBP` dans PPSSPP.
+Détails : [`docs/installation.md`](docs/installation.md).
 
 ## Compiler
 
 ```bash
 sudo ./scripts/install-pspdev.sh /opt   # une seule fois
-./scripts/test.sh                        # tests de la logique de match sur PC
+./scripts/test.sh                        # tests sur PC (match, carrières, sauvegardes, interface)
 ./scripts/build.sh                       # produit build/EBOOT.PBP
+./scripts/package.sh                     # produit dist/DekiFootballStreet-1.0.zip
 ```
 
-Sans installation : chaque push compile l'EBOOT dans GitHub Actions (artefact `DekiFootballStreet-EBOOT`).
-Détails dans [`docs/phase0-compilation.md`](docs/phase0-compilation.md).
+Procédure détaillée : [`docs/phase0-compilation.md`](docs/phase0-compilation.md).
+
+## Documentation
+
+| Document | Contenu |
+|---|---|
+| [`docs/manuel.md`](docs/manuel.md) | Manuel du joueur |
+| [`docs/regles.md`](docs/regles.md) | Règles du jeu appliquées par le moteur |
+| [`docs/commandes.md`](docs/commandes.md) | Liste des commandes |
+| [`docs/maquettes-menus.md`](docs/maquettes-menus.md) | Maquettes des menus |
+| [`docs/architecture.md`](docs/architecture.md) | Architecture technique |
+| [`docs/plan-de-tests.md`](docs/plan-de-tests.md) | Tests automatiques et liste de tests PPSSPP |
+| [`docs/journal-bugs.md`](docs/journal-bugs.md) | Journal des bugs |
+| [`docs/installation.md`](docs/installation.md) | Installation et versions testées |
+| [`docs/credits-licences.md`](docs/credits-licences.md) | Crédits et licences |
 
 ## Organisation du code
 
-| Fichier | Rôle (§12.4) |
+| Fichier | Rôle |
 |---|---|
-| `src/main.c` | Point d'entrée PSP, callbacks système, boucle de jeu, mesure du temps |
-| `src/input.c` | Lecture des commandes et traduction en actions (prépare le remappage) |
-| `src/match.c` | Règles, physique du ballon, joueurs, IA, score, chronomètre (sans dépendance PSP) |
-| `src/render.c` | Rendu 3D (libgu), caméra, texte et panneaux 2D |
-| `src/ui.c` | Menus, réglages d'exhibition, options, pause, résultat, affichage du score, sons du match |
-| `src/synth.c` | Synthétiseur : effets sonores, public, musique (sans dépendance PSP) |
-| `src/audio.c` | Sortie audio PSP (appelle le synthétiseur) |
-| `src/savefmt.c` | Format de sauvegarde versionné avec CRC32 (sans dépendance PSP) |
-| `src/save.c` | Écriture sûre sur la carte mémoire |
-| `src/config.h` | Dimensions des buts, formats autorisés |
-| `tests/sim_test.c` | Simulation de matchs complets sur PC et vérification d'invariants |
-| `tests/unit_test.c` | Sauvegarde (corruption, troncature, versions) et synthétiseur |
+| `src/main.c` | Point d'entrée PSP, boucle de jeu, mesure du temps |
+| `src/input.c` | Commandes, préréglages A/B |
+| `src/match.c` | Règles, physique, IA, fautes, remises en jeu, remplacements, notes (sans PSP) |
+| `src/career.c` | Compétitions, classements, finances, marché, avatar (sans PSP) |
+| `src/data.c` | Attributs, personnalités, styles, clubs fictifs (sans PSP) |
+| `src/render.c` | Rendu 3D libgu, décor, caméra, texte, logos, aperçu des joueurs |
+| `src/ui.c`, `src/ui_career.c`, `src/ui_editor.c` | Écrans : menus, match, carrières, éditeurs, tutoriel |
+| `src/lang.h`, `src/lang_fr.c` | Textes de l'interface (localisation) |
+| `src/synth.c`, `src/audio.c` | Synthétiseur et sortie audio |
+| `src/savefmt.c`, `src/save.c` | Formats de sauvegarde et écriture sûre |
+| `tests/` | `sim_test`, `career_test`, `unit_test`, `ui_smoke_test` |
+| `scripts/` | Installation de PSPDEV, compilation, tests, paquet, images du menu |

@@ -30,20 +30,48 @@ static const Palette palettes[SURFACE_COUNT] = {
     /* synthetique */
     { RGBA(46, 140, 60, 255), RGBA(40, 126, 54, 255), RGBA(70, 70, 75, 255),
       RGBA(40, 70, 60, 255), RGBA(245, 245, 245, 255), RGBA(20, 24, 48, 255) },
+    /* urbain amenage : terrain peint au pied des immeubles */
+    { RGBA(52, 92, 150, 255), RGBA(46, 84, 140, 255), RGBA(150, 70, 50, 255),
+      RGBA(60, 60, 66, 255), RGBA(255, 220, 60, 255), RGBA(240, 150, 80, 255) },
 };
 
 #define COL_POST    RGBA(255, 255, 255, 255)
 #define COL_NET     RGBA(176, 176, 176, 255)
-#define COL_SKIN    RGBA(110, 75, 46, 255)
-#define COL_SHORTS  RGBA(32, 32, 32, 255)
+#define COL_BOOT    RGBA(32, 32, 32, 255)
 #define COL_BALL    RGBA(250, 250, 250, 255)
 #define COL_SHADOW  RGBA(40, 40, 40, 160)
 #define COL_MARKER  RGBA(0, 230, 255, 255)   /* cyan : joueur controle */
 
-static const unsigned int team_colors[2] = { RGBA(46, 156, 30, 255), RGBA(242, 200, 31, 255) };
-static const unsigned int keeper_colors[2] = { RGBA(16, 45, 90, 255), RGBA(168, 26, 58, 255) };
+unsigned int render_rgb(uint32_t rgb)
+{
+    return RGBA((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
+}
 
-unsigned int render_team_color(int team) { return team_colors[team & 1]; }
+/* Maillots des gardiens : les couleurs de la liste les plus eloignees des deux equipes. */
+static int color_dist2(uint32_t a, uint32_t b)
+{
+    int dr = (int)((a >> 16) & 255) - (int)((b >> 16) & 255);
+    int dg = (int)((a >> 8) & 255) - (int)((b >> 8) & 255);
+    int db = (int)(a & 255) - (int)(b & 255);
+    return dr * dr + dg * dg + db * db;
+}
+
+static void keeper_colors(const Match *m, uint32_t out[2])
+{
+    static const uint32_t cand[5] = { 0x102D5A, 0xA81A3A, 0x30C0C0, 0xE0E040, 0x9040C0 };
+    int used = -1;
+    for (int t = 0; t < 2; t++) {
+        int best = 0, bd = -1;
+        for (int k = 0; k < 5; k++) {
+            if (k == used) continue;
+            int d0 = color_dist2(cand[k], m->teams[0].shirt), d1 = color_dist2(cand[k], m->teams[1].shirt);
+            int d = d0 < d1 ? d0 : d1;
+            if (d > bd) { bd = d; best = k; }
+        }
+        out[t] = cand[best];
+        used = best;
+    }
+}
 
 /* ---------- memoire ---------- */
 
@@ -70,6 +98,7 @@ static void *draw_buffer = (void *)0;
 static ScePspFVector3 cam_eye = { 0.0f, 14.0f, 18.0f };
 static ScePspFVector3 cam_at = { 0.0f, 0.0f, 0.0f };
 static float anim_time = 0.0f;
+static int cam_distance = 2, cam_height = 2, cam_speed = 2;
 
 /* ---------- generation de la geometrie ---------- */
 
@@ -205,7 +234,9 @@ static void draw_box(float x, float y, float z, float sx, float sy, float sz, fl
     sceGumTranslate(&pos);
     if (rot_y != 0.0f) sceGumRotateY(rot_y);
     sceGumScale(&scl);
-    for (int f = 0; f < 6; f++) {
+    /* la face du dessous n'est jamais visible depuis la camera */
+    for (int f = 0; f < 5; f++) {
+        if (f == 2 && rot_y == 0.0f && z < -2.0f) continue;   /* decor fixe : face arriere cachee */
         sceGuColor(shade(color, face_shade[f]));
         sceGumDrawArray(GU_TRIANGLES, GU_VERTEX_32BITF | GU_TRANSFORM_3D, 6, 0, cube_vtx[f]);
     }
@@ -226,30 +257,72 @@ static void draw_disc(float x, float z, float r, unsigned int color)
     sceGumDrawArray(GU_TRIANGLE_FAN, GU_VERTEX_32BITF | GU_TRANSFORM_3D, 10, 0, v);
 }
 
-static void draw_player(const Match *m, int i)
+/* Joueur low-poly : jambes (short), buste (maillot), bras, tete (peau), cheveux, accessoire. */
+static void draw_body(float x, float z, float face, float body_face, float bob, float lean, float arms_up,
+                      const PlayerData *d, unsigned int shirt, unsigned int shorts)
+{
+    unsigned int skin = render_rgb(skin_rgb(d->skin));
+    unsigned int hair = render_rgb(hair_rgb(d->hair));
+    float sx = cosf(body_face), sz = -sinf(body_face);   /* vecteur vers la droite du joueur */
+    float top = 1.72f + bob + lean;
+
+    draw_box(x, 0.45f + lean * 0.3f, z, 0.5f, 0.9f + lean, 0.4f, face, shorts);
+    draw_box(x, 1.2f + bob + lean, z, 0.6f, 0.65f, 0.4f, body_face, shirt);
+    /* bras : le long du corps, ou leves pour une celebration */
+    float ay = arms_up > 0.0f ? 1.55f + 0.35f * arms_up : 1.15f;
+    float ah = arms_up > 0.0f ? 0.6f : 0.55f;
+    for (int k = -1; k <= 1; k += 2)
+        draw_box(x + sx * 0.4f * k, ay + bob + lean, z + sz * 0.4f * k, 0.16f, ah, 0.18f, body_face, skin);
+    draw_box(x, top, z, 0.32f, 0.34f, 0.32f, body_face, skin);
+    switch (d->hair) {
+    case 0: draw_box(x, top + 0.19f, z, 0.34f, 0.06f, 0.34f, body_face, hair); break;   /* court */
+    case 2: draw_box(x, top + 0.2f, z, 0.44f, 0.22f, 0.44f, body_face, hair); break;    /* afro */
+    case 3: draw_box(x - sinf(body_face) * 0.12f, top + 0.05f, z - cosf(body_face) * 0.12f,
+                     0.36f, 0.42f, 0.2f, body_face, hair); break;                        /* tresses */
+    case 4: draw_box(x, top + 0.24f, z, 0.12f, 0.12f, 0.36f, body_face, hair); break;   /* crete */
+    default: break;                                                                     /* rase */
+    }
+    if (d->accessory == 1)        /* bandeau */
+        draw_box(x, top + 0.08f, z, 0.35f, 0.06f, 0.35f, body_face, RGBA(240, 240, 240, 255));
+    else if (d->accessory == 2)   /* brassard */
+        draw_box(x - sx * 0.4f, 1.3f + bob + lean, z - sz * 0.4f, 0.18f, 0.1f, 0.2f, body_face, RGBA(250, 200, 30, 255));
+    draw_box(x + sinf(face) * 0.25f, 0.06f, z + cosf(face) * 0.25f, 0.18f, 0.12f, 0.3f, face, COL_BOOT);
+}
+
+static void draw_player(const Match *m, int i, const uint32_t keepers[2])
 {
     const Player *p = &m->players[i];
-    unsigned int shirt = p->role == ROLE_GOALKEEPER ? keeper_colors[p->team] : team_colors[p->team];
-    float t = anim_time;
+    const MatchTeam *t = &m->teams[p->team];
+    unsigned int shirt = render_rgb(p->role == ROLE_GOALKEEPER ? keepers[p->team] : t->shirt);
+    unsigned int shorts = render_rgb(t->shorts);
+    float tm = anim_time;
     float speed = sqrtf(p->vx * p->vx + p->vz * p->vz);
-    float bob = speed > 0.5f ? fabsf(sinf(t * 12.0f + i)) * 0.06f : 0.0f;
+    float bob = speed > 0.5f ? fabsf(sinf(tm * 12.0f + i)) * 0.06f : 0.0f;
     float lean = p->tackle_timer > 0.0f ? -0.5f : 0.0f;
-    float face = p->face;
+    float face = p->face, body = p->face, arms = 0.0f;
     if (p->skill_timer > 0.0f)   /* geste technique : rotation du buste */
-        face += sinf(p->skill_timer * 40.0f) * 0.8f;
+        body += sinf(p->skill_timer * 40.0f) * 0.8f;
+    if (p->shielding) lean = -0.15f;
+
+    if (m->state == STATE_GOAL && m->scorer >= 0 && p->team == m->players[m->scorer].team && p->role == ROLE_FIELD) {
+        if (i == m->scorer) {
+            switch (m->celebration) {
+            case 0: arms = 1.0f; bob = fabsf(sinf(tm * 8.0f)) * 0.5f; break;          /* sauts, bras leves */
+            case 1: body = face = tm * 9.0f; arms = 0.6f; break;                       /* toupie */
+            default: lean = -0.35f; arms = 0.8f; break;                                /* glissade a genoux */
+            }
+        } else {
+            arms = 0.7f;
+        }
+    }
 
     if (i == m->human) draw_disc(p->x, p->z, 0.55f, COL_MARKER);
     else draw_disc(p->x, p->z, 0.4f, COL_SHADOW);
-
-    draw_box(p->x, 0.45f + lean * 0.3f, p->z, 0.5f, 0.9f + lean, 0.4f, p->face, COL_SHORTS);
-    draw_box(p->x, 1.2f + bob + lean, p->z, 0.6f, 0.65f, 0.4f, face, shirt);
-    draw_box(p->x, 1.72f + bob + lean, p->z, 0.32f, 0.34f, 0.32f, face, COL_SKIN);
-    draw_box(p->x + sinf(p->face) * 0.25f, 0.06f, p->z + cosf(p->face) * 0.25f,
-             0.18f, 0.12f, 0.3f, p->face, COL_SHORTS);
+    draw_body(p->x, p->z, face, body, bob, lean, arms, &p->data, shirt, shorts);
 
     if (i == m->human) {
-        float y = 2.35f + sinf(t * 5.0f) * 0.08f;
-        draw_box(p->x, y, p->z, 0.25f, 0.25f, 0.25f, t * 3.0f, COL_MARKER);
+        float y = 2.45f + sinf(tm * 5.0f) * 0.08f;
+        draw_box(p->x, y, p->z, 0.25f, 0.25f, 0.25f, tm * 3.0f, COL_MARKER);
     }
 }
 
@@ -279,21 +352,68 @@ static void draw_walls(const Match *m)
     }
 }
 
+/* Decor autour du terrain (§5) : immeubles, public, palmiers ; plus riche en urbain amenage. */
+static void draw_decor(const Match *m)
+{
+    static const unsigned int building[4] = {
+        RGBA(200, 170, 120, 255), RGBA(170, 110, 80, 255), RGBA(220, 210, 190, 255), RGBA(120, 140, 160, 255)
+    };
+    static const unsigned int crowd[5] = {
+        RGBA(230, 60, 40, 255), RGBA(250, 210, 40, 255), RGBA(40, 160, 70, 255),
+        RGBA(240, 240, 240, 255), RGBA(40, 90, 200, 255)
+    };
+    float hl = m->hl, hw = m->hw;
+    int urban = m->settings.surface == SURFACE_URBAN;
+    int n = (int)(hl / 4.0f) + 1;
+    /* immeubles derriere le terrain */
+    for (int k = -n; k <= n; k++) {
+        float x = k * 8.0f;
+        float h = 4.0f + (float)((k * 7 + 11) % 5) * (urban ? 2.2f : 1.0f);
+        draw_box(x, h * 0.5f, -hw - 7.0f, 6.5f, h, 4.0f, 0.0f, building[(k + 8) % 4]);
+    }
+    /* public le long du muret du fond, avec un leger mouvement */
+    float spacing = urban ? 1.2f : 2.2f;
+    int cn = (int)(hl * 2.0f / spacing);
+    for (int k = 0; k < cn; k++) {
+        float x = -hl + spacing * (k + 0.5f);
+        float jump = m->state == STATE_GOAL ? fabsf(sinf(anim_time * 9.0f + k)) * 0.3f : 0.0f;
+        draw_box(x, 0.75f + jump, -hw - 1.5f - (k % 2) * 0.7f, 0.45f, 1.5f, 0.35f, 0.0f, crowd[(k * 3) % 5]);
+    }
+    /* palmiers aux quatre coins */
+    for (int sx = -1; sx <= 1; sx += 2)
+        for (int sz = -1; sz <= 1; sz += 2) {
+            float x = sx * (hl + 3.0f), z = sz * (hw + 2.5f);
+            if (sz > 0 && !urban) continue;   /* pas devant la camera */
+            draw_box(x, 2.0f, z, 0.35f, 4.0f, 0.35f, 0.0f, RGBA(120, 85, 50, 255));
+            draw_box(x, 4.1f, z, 2.2f, 0.35f, 2.2f, 0.7f, RGBA(40, 140, 50, 255));
+        }
+}
+
 static void update_camera(const Match *m, float dt)
 {
-    /* Camera laterale qui suit le ballon (§6.5), lissee ; plus proche sur les petits terrains. */
-    float k = fmaxf(0.75f, fminf(1.1f, m->hl / 20.0f));
+    /* Camera laterale qui suit le ballon (§6.5), lissee ; plus proche sur les petits terrains.
+     * Distance, hauteur et reactivite reglables dans les options. */
+    float k = fmaxf(0.75f, fminf(1.1f, m->hl / 20.0f)) * (0.8f + 0.1f * cam_distance);
     float lim = fmaxf(0.0f, m->hl - 7.0f * k);
     float tx = fmaxf(-lim, fminf(lim, m->ball.x));
     float tz = m->ball.z * 0.25f;
-    float a = fminf(1.0f, 3.0f * dt);
+    float a = fminf(1.0f, (1.5f + 0.8f * cam_speed) * dt);
     cam_at.x += (tx - cam_at.x) * a;
     cam_at.y = 0.0f;
     cam_at.z += (tz - cam_at.z) * a;
     cam_eye.x = cam_at.x;
-    cam_eye.y = 13.0f * k;
+    cam_eye.y = (9.0f + 2.0f * cam_height) * k;
     cam_eye.z = cam_at.z + 17.0f * k;
 }
+
+void render_set_camera(int distance, int height, int speed)
+{
+    cam_distance = distance;
+    cam_height = height;
+    cam_speed = speed;
+}
+
+static void begin_2d(int textured);
 
 /* ---------- API ---------- */
 
@@ -362,15 +482,86 @@ void render_scene(const Match *m, float dt)
     sceGuColor(pal->line);
     sceGumDrawArray(GU_LINES, GU_VERTEX_32BITF | GU_TRANSFORM_3D, line_count, 0, line_vtx);
 
-    draw_walls(m);
+    draw_decor(m);
+    if (m->settings.bounds == BOUNDS_WALLS) draw_walls(m);
     draw_goal(m, -m->hl);
     draw_goal(m, m->hl);
+    uint32_t keepers[2];
+    keeper_colors(m, keepers);
     for (int i = 0; i < m->num_players; i++)
-        draw_player(m, i);
+        draw_player(m, i, keepers);
 
     const Ball *b = &m->ball;
     draw_disc(b->x, b->z, fmaxf(0.1f, 0.22f - b->y * 0.04f), COL_SHADOW);
     draw_box(b->x, b->y, b->z, BALL_RADIUS * 2.0f, BALL_RADIUS * 2.0f, BALL_RADIUS * 2.0f, b->roll, COL_BALL);
+}
+
+void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle)
+{
+    sceGuEnable(GU_DEPTH_TEST);
+    sceGuDisable(GU_TEXTURE_2D);
+    sceGuClearDepth(0);
+    sceGuClear(GU_DEPTH_BUFFER_BIT);
+    sceGumMatrixMode(GU_PROJECTION);
+    sceGumLoadIdentity();
+    sceGumPerspective(40.0f, (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.5f, 50.0f);
+    sceGumMatrixMode(GU_VIEW);
+    sceGumLoadIdentity();
+    ScePspFVector3 eye = { 0.0f, 1.4f, 4.6f }, at = { -1.6f, 1.05f, 0.0f }, up = { 0.0f, 1.0f, 0.0f };
+    sceGumLookAt(&eye, &at, &up);
+    draw_disc(0.0f, 0.0f, 0.6f, COL_SHADOW);
+    draw_body(0.0f, 0.0f, angle, angle, 0.0f, 0.0f, 0.0f, d, render_rgb(shirt), render_rgb(shorts));
+}
+
+/* Logo de club (§8.2) : forme pleine couleur 1, motif central couleur 2. */
+static void fan_2d(float cx, float cy, const float *px, const float *py, int n, unsigned int color)
+{
+    SVtx *v = (SVtx *)sceGuGetMemory((n + 2) * sizeof(SVtx));
+    v[0] = (SVtx){ (short)cx, (short)cy, 0 };
+    for (int k = 0; k <= n; k++) v[k + 1] = (SVtx){ (short)px[k % n], (short)py[k % n], 0 };
+    sceGuColor(color);
+    sceGuDrawArray(GU_TRIANGLE_FAN, GU_VERTEX_16BIT | GU_TRANSFORM_2D, n + 2, 0, v);
+}
+
+static void shape_points(int shape, float cx, float cy, float r, float *px, float *py, int *n)
+{
+    switch (shape) {
+    case 1: {   /* ecusson */
+        static const float sx[6] = { -1, 1, 1, 0.6f, 0, -0.6f }, sy[6] = { -1, -1, 0.2f, 0.75f, 1, 0.75f };
+        for (int k = 0; k < 6; k++) { px[k] = cx + sx[k] * r; py[k] = cy + sy[k] * r; }
+        *n = 6;
+        break;
+    }
+    case 2:     /* etoile */
+        for (int k = 0; k < 10; k++) {
+            float a = -1.5708f + k * 0.6283f, rr = (k & 1) ? r * 0.45f : r;
+            px[k] = cx + cosf(a) * rr; py[k] = cy + sinf(a) * rr;
+        }
+        *n = 10;
+        break;
+    case 3:     /* losange */
+        px[0] = cx; py[0] = cy - r; px[1] = cx + r; py[1] = cy; px[2] = cx; py[2] = cy + r; px[3] = cx - r; py[3] = cy;
+        *n = 4;
+        break;
+    default:    /* rond */
+        for (int k = 0; k < 16; k++) { px[k] = cx + cosf(k * 0.3927f) * r; py[k] = cy + sinf(k * 0.3927f) * r; }
+        *n = 16;
+        break;
+    }
+}
+
+void render_logo(int x, int y, int size, int shape, uint32_t c1, uint32_t c2)
+{
+    begin_2d(0);
+    float px[16], py[16];
+    int n;
+    float cx = x + size * 0.5f, cy = y + size * 0.5f, r = size * 0.5f;
+    shape_points(shape, cx, cy, r, px, py, &n);
+    fan_2d(cx, cy, px, py, n, RGBA(20, 20, 20, 255));
+    shape_points(shape, cx, cy, r - 2.0f, px, py, &n);
+    fan_2d(cx, cy, px, py, n, render_rgb(c1));
+    shape_points(shape, cx, cy, r * 0.45f, px, py, &n);
+    fan_2d(cx, cy, px, py, n, render_rgb(c2));
 }
 
 static void begin_2d(int textured)
@@ -473,4 +664,9 @@ void render_end(void)
 void render_shutdown(void)
 {
     sceGuTerm();
+}
+
+void render_clear(unsigned int color)
+{
+    render_rect(0, 0, SCR_WIDTH, SCR_HEIGHT, color);
 }

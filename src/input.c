@@ -1,10 +1,11 @@
 /*
  * Lecture des commandes PSP.
- * Prereglage par defaut :
- *   stick analogique / croix directionnelle : deplacement
- *   R : sprint            X : passe          Carre : tir
- *   Rond : passe lobee    L : changer de joueur    Triangle : geste technique
- *   START : pause         SELECT : (dans la pause) recommencer
+ * Prereglage A (par defaut) :
+ *   stick / croix : deplacement     R : sprint, protection du ballon
+ *   X : passe      Carre : tir / tacle      Rond : passe en profondeur (R + Rond : lobee)
+ *   Triangle : geste technique      L : changer de joueur / demander la passe
+ * Prereglage B : Carre passe, X tir / tacle, Triangle passe en profondeur, Rond geste technique.
+ * Les menus utilisent toujours X pour valider et Rond pour revenir.
  */
 #include <pspctrl.h>
 #include <math.h>
@@ -14,6 +15,9 @@
 
 static unsigned int prev_buttons = 0;
 static int prev_stick_dir = 0;   /* 1 haut, 2 bas, 3 gauche, 4 droite */
+static int preset = 0;
+
+void input_set_preset(int p) { preset = p ? 1 : 0; }
 
 void input_init(void)
 {
@@ -58,10 +62,17 @@ void input_poll(InputState *out)
     out->move_x = ax;
     out->move_z = az;   /* bas de l'ecran = vers la camera = +z */
     out->sprint = (b & PSP_CTRL_RTRIGGER) != 0;
-    out->pass = (pressed & PSP_CTRL_CROSS) != 0;
-    out->shoot = (pressed & PSP_CTRL_SQUARE) != 0;
-    out->lob = (pressed & PSP_CTRL_CIRCLE) != 0;
-    out->skill = (pressed & PSP_CTRL_TRIANGLE) != 0;
+    if (preset == 0) {
+        out->pass = (pressed & PSP_CTRL_CROSS) != 0;
+        out->shoot = (pressed & PSP_CTRL_SQUARE) != 0;
+        out->lob = (pressed & PSP_CTRL_CIRCLE) != 0;
+        out->skill = (pressed & PSP_CTRL_TRIANGLE) != 0;
+    } else {
+        out->pass = (pressed & PSP_CTRL_SQUARE) != 0;
+        out->shoot = (pressed & PSP_CTRL_CROSS) != 0;
+        out->lob = (pressed & PSP_CTRL_TRIANGLE) != 0;
+        out->skill = (pressed & PSP_CTRL_CIRCLE) != 0;
+    }
     out->switch_player = (pressed & PSP_CTRL_LTRIGGER) != 0;
     out->start = (pressed & PSP_CTRL_START) != 0;
     out->select = (pressed & PSP_CTRL_SELECT) != 0;
@@ -81,4 +92,6 @@ void input_poll(InputState *out)
     out->right = (pressed & PSP_CTRL_RIGHT) != 0 || stick_edge == 4;
     out->confirm = (pressed & PSP_CTRL_CROSS) != 0;
     out->back = (pressed & PSP_CTRL_CIRCLE) != 0;
+    out->square = (pressed & PSP_CTRL_SQUARE) != 0;
+    out->triangle = (pressed & PSP_CTRL_TRIANGLE) != 0;
 }

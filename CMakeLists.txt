@@ -16,6 +16,11 @@ add_executable(${PROJECT_NAME}
     src/audio.c
     src/savefmt.c
     src/save.c
+    src/data.c
+    src/career.c
+    src/lang_fr.c
+    src/ui_career.c
+    src/ui_editor.c
 )
 
 target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -O2 -G0)
@@ -36,5 +41,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 create_pbp_file(
     TARGET ${PROJECT_NAME}
     TITLE "DEKI FOOTBALL STREET"
-    VERSION 00.03
+    ICON_PATH ${CMAKE_SOURCE_DIR}/assets/ICON0.PNG
+    BACKGROUND_PATH ${CMAKE_SOURCE_DIR}/assets/PIC1.PNG
+    VERSION 01.00
 )

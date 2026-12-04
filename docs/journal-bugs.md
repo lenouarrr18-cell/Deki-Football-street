@@ -1,0 +1,18 @@
+# Journal des bugs (§16)
+
+| # | Version | Description | Cause | Correction | État |
+|---|---|---|---|---|---|
+| 1 | 0.01 | HUD invisible dans PPSSPP | PPSSPP ignore les écritures CPU dans le framebuffer (pspDebugScreen) | texte rendu par le GPU (police 8×8 en texture) | corrigé (0.02) |
+| 2 | 0.01 | Marqueur du joueur jaune au lieu de cyan | couleurs GU au format ABGR | macro `RGBA` | corrigé (0.02) |
+| 3 | 0.02 | IA bloquée au milieu (tacles en ping-pong, passes en arrière) | tacle qui renvoie le ballon, taux de tacle trop élevé | le tacle gagne le ballon, taux réduit, passes selon le gain de terrain | corrigé (0.02) |
+| 4 | 0.02 | Le gardien relançait trop vite | minuterie décrémentée deux fois | une seule décrémentation | corrigé (0.02) |
+| 5 | 0.02 | Trop de buts en 2v2 | portée de tir non adaptée aux petits terrains | portée proportionnelle, dispersion plus forte au petit poteau | corrigé (0.03) |
+| 6 | 1.0 | Joueur poussé hors du terrain par une collision | les collisions étaient résolues après le recadrage | recadrage après les collisions | corrigé (1.0, trouvé par `sim_test`) |
+| 7 | 1.0 | Arrêts du gardien comptés deux fois | double incrément | un seul incrément, uniquement sur tir adverse | corrigé (1.0) |
+| 8 | 1.0 | Décalages d'entiers signés dans la macro de couleur | `255 << 24` en `int` | conversion en `unsigned` | corrigé (1.0, trouvé par UBSan) |
+| 9 | 1.0 | Textes qui dépassaient l'écran (commandes, clavier, carrière) | lignes trop longues | textes raccourcis, vérification automatique dans `ui_smoke_test` | corrigé (1.0) |
+
+## Signaler un bug
+
+Indiquer : version du jeu (écran Crédits), version de PPSSPP, appareil, fps affiché, écran concerné,
+étapes pour reproduire, capture d'écran si possible.

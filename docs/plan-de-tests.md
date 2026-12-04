@@ -1,0 +1,57 @@
+# Plan de tests (§16)
+
+## 1. Tests automatiques (PC et intégration continue)
+
+`./scripts/test.sh` — doit afficher `OK` pour les quatre suites.
+
+| Suite | Vérifie |
+|---|---|
+| `sim_test` | 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
+| `career_test` | carrière invaincue jusqu'à la coupe africaine (5 trophées) ; 30 carrières simulées ; chaque équipe d'une ligue rencontrée une fois ; un seul vainqueur en coupe ; marché (prix, budget, doublons) ; avatar (titulaire, points, plafonds, transfert) |
+| `unit_test` | options (v1 et v2), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation |
+| `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (12 matchs, abandon, marché, échanges), carrière joueur ; aucun texte hors écran ; AddressSanitizer et UBSan |
+
+## 2. Tests dans PPSSPP (à faire par le testeur, version 1.0)
+
+Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
+
+### Démarrage et menus
+- [ ] Icône et image de fond du jeu visibles dans la liste des jeux PPSSPP
+- [ ] Menu principal : 8 entrées, musique, match de démonstration derrière
+- [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
+- [ ] Commandes : changement de préréglage avec Gauche/Droite
+
+### Match exhibition
+- [ ] Choix des équipes (équipe de rue, clubs de la base, club créé), couleurs des maillots
+- [ ] Les 4 terrains, dont « Urbain aménagé » (décor d'immeubles, public)
+- [ ] Murets : rebonds ; Sorties : touche, corner, renvoi avec replacement
+- [ ] Fautes : coup franc, penalty ; tacle par derrière souvent sifflé
+- [ ] Passe (X), passe en profondeur (Rond), lobée (R + Rond), tir, crochet, protection (R immobile)
+- [ ] Célébration après un but, choix avec Triangle
+- [ ] Remplacements depuis la pause, 3 maximum
+- [ ] Écran de résultat : notes, homme du match
+- [ ] Fluidité : fps ≥ 30 en 6v6 (valeur attendue : 60)
+
+### Tutoriel
+- [ ] Les 7 étapes s'enchaînent, message de fin, retour au menu
+
+### Éditeur
+- [ ] Créer un club, nom au clavier virtuel (accents), logo, maillots, style
+- [ ] Modifier un joueur (apparence visible dans l'aperçu 3D), attributs
+- [ ] Club enregistré, retrouvé après redémarrage, utilisable en exhibition et en carrière
+
+### Carrière équipe
+- [ ] Nouvelle carrière, choix du club, tableau de bord
+- [ ] Match de coupe à égalité : but en or puis tirs au but
+- [ ] Classement, effectif (échanges), recrutement, entraînement
+- [ ] Sauvegarde : quitter puis « Continuer la carrière »
+- [ ] Montée de niveau après un titre ou une 2e place
+
+### Carrière joueur
+- [ ] Création de l'avatar (pas de poste de gardien), signature dans un club
+- [ ] En match : contrôle verrouillé sur l'avatar, L demande la passe
+- [ ] Points d'attribut après les matchs, plafonds, transfert à la montée
+
+### Robustesse
+- [ ] Quitter le jeu pendant une sauvegarde puis relancer : la sauvegarde précédente est intacte
+- [ ] Mise en veille / reprise de PPSSPP pendant un match

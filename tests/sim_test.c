@@ -13,10 +13,13 @@ static int failures = 0;
 
 static int finite3(float a, float b, float c) { return isfinite(a) && isfinite(b) && isfinite(c); }
 
-static void run_match(const MatchSettings *s, unsigned int seed, int *goals, int *catches)
+static ClubData db[DB_CLUBS];
+
+static void run_match_teams(const MatchSettings *s, const TeamSetup *h, const TeamSetup *a, unsigned int seed,
+                            int *goals, int *catches, Match *out)
 {
     Match m;
-    match_init(&m, s, seed);
+    match_init(&m, s, h, a, seed);
     m.human = -1;
     const float dt = 1.0f / 60.0f;
     int prev_held = -1, frames = 0;
@@ -26,13 +29,14 @@ static void run_match(const MatchSettings *s, unsigned int seed, int *goals, int
         frames++;
         Ball *b = &m.ball;
         CHECK(finite3(b->x, b->y, b->z) && finite3(b->vx, b->vy, b->vz), "seed %u : ballon non fini", seed);
-        CHECK(fabsf(b->z) <= m.hw + 0.01f, "seed %u : ballon hors largeur z=%f", seed, b->z);
+        float ext = s->bounds == BOUNDS_OUTS ? 1.0f : 0.01f;
+        CHECK(fabsf(b->z) <= m.hw + ext, "seed %u : ballon hors largeur z=%f", seed, b->z);
         CHECK(fabsf(b->x) <= m.hl + 1.0f, "seed %u : ballon hors longueur x=%f", seed, b->x);
         CHECK(b->y >= BALL_RADIUS - 0.001f, "seed %u : ballon sous le sol", seed);
         for (int i = 0; i < m.num_players; i++) {
             Player *p = &m.players[i];
             CHECK(finite3(p->x, p->z, p->face), "seed %u : joueur %d non fini", seed, i);
-            CHECK(fabsf(p->x) <= m.hl && fabsf(p->z) <= m.hw, "seed %u : joueur %d hors terrain", seed, i);
+            CHECK(fabsf(p->x) <= m.hl + ext && fabsf(p->z) <= m.hw + ext, "seed %u : joueur %d hors terrain", seed, i);
         }
         if (b->held_by >= 0 && prev_held < 0) (*catches)++;
         prev_held = b->held_by;
@@ -40,6 +44,12 @@ static void run_match(const MatchSettings *s, unsigned int seed, int *goals, int
     }
     CHECK(m.state == STATE_ENDED, "seed %u : le match ne se termine pas", seed);
     *goals += m.score[0] + m.score[1];
+    if (out) *out = m;
+}
+
+static void run_match(const MatchSettings *s, unsigned int seed, int *goals, int *catches)
+{
+    run_match_teams(s, NULL, NULL, seed, goals, catches, NULL);
 }
 
 static void test_formats(void)
@@ -71,7 +81,7 @@ static void test_human_shot(int goal_type)
     memset(&in, 0, sizeof in);
     settings_default(&s);
     s.goal_type = goal_type;
-    match_init(&m, &s, 3);
+    match_init(&m, &s, NULL, NULL, 3);
     Player *h = &m.players[m.human];
     int keeper = m.has_keeper ? m.team_size : -1;
     for (int i = 0; i < m.num_players; i++) {
@@ -80,7 +90,7 @@ static void test_human_shot(int goal_type)
         m.players[i].home_x = m.players[i].x;
     }
     if (keeper >= 0) m.players[keeper].z = 1.2f;
-    h->x = m.hl - 8.0f; h->z = -0.3f; h->face = 1.5708f;
+    h->x = m.hl - 8.0f; h->z = 0.0f; h->face = 1.5708f;
     m.ball.x = h->x + 0.5f; m.ball.z = h->z; m.ball.y = BALL_RADIUS;
     in.move_x = 1.0f;
     match_update(&m, &in, 1.0f / 60.0f);
@@ -101,7 +111,7 @@ static void test_kickoff_after_goal(void)
     Match m;
     MatchSettings s;
     settings_default(&s);
-    match_init(&m, &s, 9);
+    match_init(&m, &s, NULL, NULL, 9);
     m.human = -1;
     /* l'equipe 0 marque : l'equipe 1 doit engager */
     m.ball.x = m.hl + 0.5f; m.ball.z = 0.0f; m.ball.y = 0.5f; m.ball.vx = 5.0f;
@@ -118,12 +128,152 @@ static void test_kickoff_after_goal(void)
     CHECK(nearest >= 0 && m.players[nearest].team == 1, "le joueur le plus proche du ballon doit etre de l'equipe 1");
 }
 
+/* Clubs reels de la base, sorties avec remises en jeu, fautes, remplacements par l'IA. */
+static void test_clubs_outs(void)
+{
+    printf("Clubs de la base, sorties et fautes :\n");
+    for (int tier = 0; tier < TIER_COUNT; tier++) {
+        MatchSettings s;
+        settings_default(&s);
+        s.bounds = BOUNDS_OUTS;
+        s.fouls = 1;
+        TeamSetup h, a;
+        team_setup_from_club(&h, &db[tier * 8], 5, 1);
+        team_setup_from_club(&a, &db[tier * 8 + 1], 5, 1);
+        h.ai_subs = a.ai_subs = 1;
+        int goals = 0, catches = 0;
+        Match m;
+        int fouls = 0, subs = 0;
+        for (unsigned int seed = 1; seed <= 4; seed++) {
+            run_match_teams(&s, &h, &a, seed * 7u + tier, &goals, &catches, &m);
+            for (int t = 0; t < 2; t++) {
+                subs += 3 - m.teams[t].subs_left;
+                for (int k = 0; k < SQUAD_SIZE; k++) fouls += m.teams[t].stats[k].fouls;
+                for (int k = 0; k < SQUAD_SIZE; k++) {
+                    float r = match_rating(&m, t, k);
+                    CHECK(r == 0.0f || (r >= 3.0f && r <= 10.0f), "note hors bornes %f", r);
+                }
+            }
+        }
+        printf("  %-10s %s / %s : %.1f buts/match, %d fautes, %d remplacements\n", tier_names[tier],
+               db[tier * 8].abbr, db[tier * 8 + 1].abbr, goals / 4.0f, fouls, subs);
+        CHECK(goals >= 2, "%s : presque aucun but", tier_names[tier]);
+    }
+}
+
+static void test_throwin(void)
+{
+    Match m;
+    MatchSettings s;
+    settings_default(&s);
+    s.bounds = BOUNDS_OUTS;
+    match_init(&m, &s, NULL, NULL, 5);
+    m.human = -1;
+    m.ball.x = 2.0f; m.ball.z = m.hw - 0.1f; m.ball.vz = 8.0f; m.ball.last_team = 0;
+    for (int f = 0; f < 10 && m.state == STATE_PLAYING; f++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.state == STATE_RESTART && m.restart_type == RESTART_THROWIN && m.restart_team == 1,
+          "sortie laterale : touche pour l'equipe 1 (etat %d type %d equipe %d)", m.state, m.restart_type, m.restart_team);
+    for (int f = 0; f < 200 && m.state == STATE_RESTART; f++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.state == STATE_PLAYING, "la touche doit etre jouee");
+    /* sortie en fond par l'attaquant : renvoi aux 6 m pour le defenseur */
+    match_init(&m, &s, NULL, NULL, 6);
+    m.human = -1;
+    m.ball.x = m.hl - 0.1f; m.ball.z = m.hw - 1.0f; m.ball.vx = 8.0f; m.ball.last_team = 0;
+    for (int f = 0; f < 10 && m.state == STATE_PLAYING; f++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.state == STATE_RESTART && m.restart_type == RESTART_GOALKICK && m.restart_team == 1, "renvoi attendu");
+    match_init(&m, &s, NULL, NULL, 7);
+    m.human = -1;
+    m.ball.x = m.hl - 0.1f; m.ball.z = m.hw - 1.0f; m.ball.vx = 8.0f; m.ball.last_team = 1;
+    for (int f = 0; f < 10 && m.state == STATE_PLAYING; f++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.state == STATE_RESTART && m.restart_type == RESTART_CORNER && m.restart_team == 0, "corner attendu");
+}
+
+static void test_knockout(void)
+{
+    Match m;
+    MatchSettings s;
+    settings_default(&s);
+    s.knockout = 1;
+    s.duration_min = 2;
+    int decided = 0, golden = 0, shootouts = 0;
+    for (unsigned int seed = 1; seed <= 12; seed++) {
+        match_init(&m, &s, NULL, NULL, seed);
+        m.human = -1;
+        for (int f = 0; f < 60 * 60 * 10 && m.state != STATE_ENDED; f++) match_update(&m, NULL, 1.0f / 60.0f);
+        CHECK(m.state == STATE_ENDED, "match a elimination non termine");
+        if (match_winner(&m) >= 0) decided++;
+        golden += m.golden_goal;
+        shootouts += m.shootout;
+    }
+    /* nul a la fin du but en or : seance de tirs au but */
+    match_init(&m, &s, NULL, NULL, 99);
+    m.human = -1;
+    m.golden_goal = 1;
+    m.time_left = 0.01f;
+    m.score[0] = m.score[1] = 1;
+    match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.state == STATE_ENDED && m.shootout && m.pens[0] != m.pens[1] && match_winner(&m) >= 0,
+          "tirs au but apres le but en or (%d-%d)", m.pens[0], m.pens[1]);
+    printf("Elimination directe : %d/12 decides, %d prolongations, %d seances de tirs au but\n", decided, golden, shootouts);
+    CHECK(decided == 12, "un match a elimination doit toujours avoir un vainqueur");
+}
+
+static void test_substitution(void)
+{
+    Match m;
+    MatchSettings s;
+    settings_default(&s);
+    TeamSetup h;
+    team_setup_from_club(&h, &db[3], 5, 1);
+    CHECK(h.bench_count == 3, "3 remplacants attendus (%d)", h.bench_count);
+    match_init(&m, &s, &h, NULL, 4);
+    int out_idx = m.players[2].squad_index;
+    int in_idx = m.teams[0].bench[0];
+    CHECK(match_substitute(&m, 0, 2, 0) == 1, "remplacement refuse");
+    CHECK(m.players[2].squad_index == in_idx && m.teams[0].played[in_idx], "le remplacant doit entrer");
+    CHECK(m.teams[0].played[out_idx], "le sortant garde ses statistiques");
+    CHECK(m.teams[0].subs_left == 2 && m.teams[0].bench_count == 2, "compteurs de remplacement");
+    match_substitute(&m, 0, 3, 0);
+    match_substitute(&m, 0, 4, 0);
+    CHECK(match_substitute(&m, 0, 1, 0) == 0, "4e remplacement refuse");
+    CHECK(match_substitute(&m, 1, 7, 0) == 0, "equipe generique : pas de remplacement");
+}
+
+static void test_foul_penalty(void)
+{
+    Match m;
+    MatchSettings s;
+    settings_default(&s);
+    int penalties = 0, fouls = 0;
+    for (unsigned int seed = 1; seed <= 60; seed++) {
+        match_init(&m, &s, NULL, NULL, seed);
+        m.human = -1;
+        /* attaquant de l'equipe 0 seul dans la surface adverse, tacle par derriere */
+        Player *att = &m.players[3], *def = &m.players[m.team_size + 2];
+        att->x = m.hl - 3.0f; att->z = 0.0f; att->face = 1.5708f;
+        def->x = att->x - 0.6f; def->z = 0.0f; def->face = 1.5708f;
+        def->data.attr[ATTR_DEFENSE] = 10; att->data.attr[ATTR_BALANCE] = 95;
+        def->tackle_timer = 0.3f;
+        m.ball.x = att->x + 0.3f; m.ball.z = 0.0f; m.ball.y = BALL_RADIUS;
+        match_update(&m, NULL, 1.0f / 60.0f);
+        if (m.state == STATE_RESTART) { fouls++; if (m.restart_type == RESTART_PENALTY) penalties++; }
+    }
+    printf("Tacle par derriere dans la surface : %d fautes dont %d penalties sur 60\n", fouls, penalties);
+    CHECK(fouls > 10 && penalties == fouls, "les fautes dans la surface donnent penalty");
+}
+
 int main(void)
 {
+    database_generate(db);
     test_formats();
     test_human_shot(GOAL_HANDBALL);
     test_human_shot(GOAL_SMALL);
     test_kickoff_after_goal();
+    test_clubs_outs();
+    test_throwin();
+    test_knockout();
+    test_substitution();
+    test_foul_penalty();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;
