@@ -237,27 +237,76 @@ static void pose_holding(Joints *j)
     j->torso_lean = 0.1f;
 }
 
-/* Plongeon : le corps bascule sur le cote, bras tendus au-dessus de la tete. */
-static void pose_dive(Joints *j, float t, float side)
+/* Plongeon en 4 temps (s = secondes depuis le debut) :
+ * appel (flexion, poids sur la jambe d'appel), envol (corps qui bascule a l'horizontale, bras
+ * tendus vers le ballon, jambe libre repliee), reception (corps allonge, ballon serre si capte),
+ * relevement (retour progressif a la posture du gardien, fait par anim_skeleton).
+ * height : 0 ras du sol, 1 lucarne. side : +1 vers la gauche du gardien. */
+static void pose_dive(Joints *j, float s, float side, float height, int holding)
 {
-    float e = smooth(t / 0.45f);
     memset(j, 0, sizeof *j);
-    float lift = t < 0.35f ? sinf(t / 0.35f * PI * 0.5f) * 0.25f : 0.25f * (1.0f - smooth((t - 0.35f) / 0.45f));
-    j->pelvis_y = lerpf(SK_PELVIS_Y - 0.15f, 0.36f, smooth((t - 0.2f) / 0.6f)) + lift;
-    j->pelvis_roll = -side * 1.35f * e;
-    j->pelvis_x = side * 0.25f * e;
-    int near = side > 0 ? 0 : 1;
-    for (int s = 0; s < 2; s++) {
-        j->arm_abd[s] = 2.7f * e;
-        j->elbow[s] = 0.15f;
-        j->arm_swing[s] = 0.3f;
+    int near = side > 0 ? 0 : 1, far = 1 - near;   /* jambe/bras du cote du plongeon, et l'autre */
+    float roll_max = lerpf(1.52f, 1.18f, height);  /* plongeon haut : corps un peu moins couche */
+    float stance_y = SK_PELVIS_Y - 0.15f;
+    if (s < DIVE_PUSH) {
+        float e = smooth(s / DIVE_PUSH);
+        j->pelvis_y = stance_y - 0.12f * e;
+        j->pelvis_roll = side * 0.18f * e;          /* le poids passe sur la jambe d'appel */
+        for (int k = 0; k < 2; k++) {
+            j->thigh[k] = 0.5f + 0.25f * e;
+            j->knee[k] = 0.85f + 0.4f * e;
+            j->ankle[k] = -0.3f;
+            j->arm_abd[k] = 0.45f + 0.35f * e;      /* les bras armes devant pour l'elan */
+            j->arm_swing[k] = 0.75f + 0.45f * e;
+            j->elbow[k] = 0.7f;
+        }
+        j->spread[near] = 0.25f * e;
+        j->torso_lean = 0.4f;
+        j->head_pitch = -0.25f;
+        return;
     }
-    j->spread[near] = -0.22f * e;   /* jambe cote sol rapprochee : elle reste au-dessus du sol */
-    j->spread[1 - near] = 0.3f * e;
-    j->knee[near] = 0.2f;
-    j->knee[1 - near] = 0.9f * e;
-    j->thigh[1 - near] = 0.4f * e;
-    j->head_pitch = -0.2f;
+    if (s < DIVE_LAND) {
+        float f = (s - DIVE_PUSH) / (DIVE_LAND - DIVE_PUSH);
+        float r = smooth(f * 1.7f);
+        float peak = 0.25f + 0.65f * height;
+        j->pelvis_y = lerpf(stance_y - 0.12f, 0.34f, f) + sinf(f * PI) * peak;
+        j->pelvis_roll = -side * roll_max * r;
+        j->pelvis_pitch = -0.15f * r;               /* poitrine tournee vers le jeu */
+        j->torso_twist = side * 0.15f * r;
+        j->torso_roll = -side * 0.12f * r;          /* le buste s'etire vers le ballon */
+        j->head_pitch = -0.2f;
+        /* bras tendus au-dessus de la tete, le bras haut passe par-dessus */
+        j->arm_abd[near] = lerpf(0.8f, 2.75f, r);
+        j->arm_abd[far] = lerpf(0.8f, 3.05f, r);
+        j->arm_swing[near] = lerpf(1.2f, 0.35f + 0.25f * height, r);
+        j->arm_swing[far] = lerpf(1.2f, 0.2f + 0.25f * height, r);
+        j->elbow[near] = j->elbow[far] = lerpf(0.7f, 0.1f, r);
+        /* jambe d'appel tendue, jambe libre repliee (style ciseau) */
+        j->thigh[near] = lerpf(0.75f, 0.05f, r);
+        j->knee[near] = lerpf(1.25f, 0.15f, r);
+        j->spread[near] = lerpf(0.25f, -0.18f, r);
+        j->thigh[far] = lerpf(0.75f, 0.55f, r);
+        j->knee[far] = lerpf(1.25f, 1.15f, r);
+        j->spread[far] = 0.3f * r;
+        j->ankle[near] = j->ankle[far] = 0.3f * r;  /* pointes tendues */
+        return;
+    }
+    /* reception au sol, puis attente du relevement */
+    float g = smooth((s - DIVE_LAND) / 0.12f);
+    j->pelvis_y = lerpf(0.34f, 0.27f, g);
+    j->pelvis_roll = -side * lerpf(roll_max, 1.5f, g);
+    j->pelvis_pitch = -0.15f;
+    j->torso_twist = side * 0.15f;
+    j->head_pitch = -0.1f;
+    if (holding) {   /* ballon serre contre la poitrine */
+        for (int k = 0; k < 2; k++) { j->arm_abd[k] = 0.5f; j->arm_swing[k] = 1.0f; j->elbow[k] = 1.7f; }
+    } else {
+        j->arm_abd[near] = 2.6f; j->arm_abd[far] = 2.4f - 0.6f * g;
+        j->arm_swing[near] = 0.35f; j->arm_swing[far] = 0.6f * g;
+        j->elbow[near] = 0.2f; j->elbow[far] = 0.2f + 0.8f * g;
+    }
+    j->thigh[near] = 0.1f; j->knee[near] = 0.25f; j->spread[near] = -0.15f;
+    j->thigh[far] = 0.5f; j->knee[far] = 1.0f; j->spread[far] = 0.2f;
 }
 
 static void pose_celebrate(Joints *j, int type, float t)
@@ -312,17 +361,25 @@ void anim_skeleton(const AnimInput *in, Skeleton *out)
     float w_run = clampf(in->speed / 1.6f, 0.0f, 1.0f);
     if (w_run > 0.0f) { pose_run(&tmp, in->speed, in->phase); blend(&j, &tmp, w_run); }
 
-    if (in->keeper && !in->holding && in->dive < 0.0f) {
+    if (in->keeper && (!in->holding || in->dive >= 0.0f)) {
         tmp = j;
         pose_keeper(&tmp);
         blend(&j, &tmp, 1.0f - 0.5f * w_run);
     }
-    if (in->holding) { tmp = j; pose_holding(&tmp); j = tmp; }
+    if (in->holding && in->dive < 0.0f) { tmp = j; pose_holding(&tmp); j = tmp; }
     if (in->shielding) { tmp = j; pose_shield(&tmp); blend(&j, &tmp, 0.85f); }
     if (in->skill >= 0.0f) { tmp = j; pose_skill(&tmp, in->skill); j = tmp; }
     if (in->kick >= 0.0f) { tmp = j; pose_kick(&tmp, in->kick, in->kick_left ? 0 : 1); j = tmp; }
     if (in->tackle >= 0.0f) pose_tackle(&j, in->tackle);
-    if (in->dive >= 0.0f) pose_dive(&j, in->dive, in->dive_side);
+    if (in->dive >= 0.0f) {
+        float sec = in->dive * DIVE_TIME;
+        pose_dive(&tmp, sec, in->dive_side, in->dive_height, in->holding);
+        /* relevement : retour progressif a la posture de depart */
+        float w = 1.0f - smooth((sec - DIVE_UP) / (DIVE_TIME - DIVE_UP));
+        float py = lerpf(j.pelvis_y, tmp.pelvis_y, w * w);   /* le bassin remonte avant que le corps se redresse */
+        blend(&j, &tmp, w);
+        j.pelvis_y = py;
+    }
     if (in->celebrate >= 0) pose_celebrate(&j, in->celebrate, in->celebrate_t);
 
     Mat4 root;

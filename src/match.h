@@ -62,6 +62,8 @@ typedef struct {
     float kick_anim;        /* temps restant de l'animation de frappe (rendu) */
     float dive_timer;       /* plongeon du gardien en cours */
     float dive_dir;         /* sens du plongeon sur l'axe z (+1 / -1) */
+    float dive_speed;       /* vitesse laterale pendant l'envol */
+    float dive_height;      /* 0 ras du sol .. 1 lucarne */
     int team;
     PlayerRole role;
     int squad_index;        /* index dans le club, -1 si equipe generique */
@@ -85,6 +87,13 @@ typedef struct {
 
 typedef enum { STATE_PLAYING, STATE_GOAL, STATE_RESTART, STATE_ENDED } MatchState;
 
+/* Changement du joueur controle (comme dans les jeux de football du commerce). */
+typedef enum {
+    SWITCH_MANUAL = 0,      /* L seulement (et le receveur d'une passe) */
+    SWITCH_SEMI = 1,        /* + le coequipier qui recupere le ballon */
+    SWITCH_ASSISTED = 2     /* + en defense, le defenseur le mieux place automatiquement */
+} SwitchMode;
+
 typedef enum {
     RESTART_KICKOFF, RESTART_THROWIN, RESTART_CORNER, RESTART_GOALKICK, RESTART_FREEKICK, RESTART_PENALTY
 } RestartType;
@@ -102,7 +111,9 @@ enum {
     EV_WHISTLE = 1 << 9,    /* sortie, faute */
     EV_FOUL    = 1 << 10,
     EV_EXTRA   = 1 << 11,   /* debut de la prolongation */
-    EV_SUB     = 1 << 12
+    EV_SUB     = 1 << 12,
+    EV_SAVE    = 1 << 13,   /* arret spectaculaire en plongeon (ralenti) */
+    EV_SWITCH  = 1 << 14    /* changement du joueur controle */
 };
 
 typedef struct {
@@ -149,6 +160,13 @@ typedef struct {
     unsigned int events;
     float ev_power, ev_x;
     int last_controller;
+
+    int switch_mode;        /* SwitchMode */
+    float switch_flash;     /* temps depuis le dernier changement de joueur (affichage) */
+    float switch_cooldown;  /* mode assiste : delai entre deux changements automatiques */
+    float shot_charge;      /* jauge du tir en cours de chargement, < 0 si aucun */
+    float frame_dt;
+    int last_save_keeper;   /* gardien de la derniere parade (ralenti) */
 } Match;
 
 void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, unsigned int seed);
@@ -158,6 +176,8 @@ void match_update(Match *m, const InputState *in, float dt);
 int match_winner(const Match *m);
 /* Remplacement : le joueur du poste slot sort, le remplacant bench_pos entre. Renvoie 1 si fait. */
 int match_substitute(Match *m, int team, int slot, int bench_pos);
+/* Joueur que L selectionnerait maintenant (indicateur au-dessus de lui), -1 si aucun. */
+int match_switch_candidate(const Match *m);
 /* Note sur 10 d'un joueur de l'effectif (§3.3) ; 0 s'il n'a pas joue. */
 float match_rating(const Match *m, int team, int squad_index);
 

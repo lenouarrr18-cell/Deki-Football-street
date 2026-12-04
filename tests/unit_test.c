@@ -67,7 +67,19 @@ static void test_options_v1(void)
     a.exhibition.bounds = BOUNDS_OUTS; a.cam_height = 4; a.control_preset = 1; a.home_club = 41; a.away_club = 3;
     n = options_serialize(&a, buf, sizeof buf);
     CHECK(options_deserialize(&o, buf, n) == 1 && o.exhibition.bounds == BOUNDS_OUTS && o.cam_height == 4 &&
-          o.control_preset == 1 && o.home_club == 41 && o.away_club == 3, "options v2 mal relues");
+          o.control_preset == 1 && o.home_club == 41 && o.away_club == 3, "options v3 mal relues");
+    a.switch_mode = 2;
+    n = options_serialize(&a, buf, sizeof buf);
+    CHECK(options_deserialize(&o, buf, n) == 1 && o.switch_mode == 2, "mode de changement de joueur");
+    /* fichier v2 (18 octets) : mode de changement par defaut (semi-assiste) */
+    unsigned char pl2[18] = { 4, 0, 3, 1, 0, 8, 6, 8, 1, 1, 1, 2, 2, 2, 0, 1, 0, 0 };
+    n = blob_pack(buf, sizeof buf, 2, pl2, 18);
+    CHECK(options_deserialize(&o, buf, n) == 1 && o.switch_mode == 1 && o.exhibition.bounds == BOUNDS_OUTS,
+          "options v2 mal relues");
+    /* valeur hors limites corrigee */
+    a.switch_mode = 9;
+    n = options_serialize(&a, buf, sizeof buf);
+    CHECK(options_deserialize(&o, buf, n) == 1 && o.switch_mode == 1, "mode hors limites non corrige");
 }
 
 static void test_career_save(void)

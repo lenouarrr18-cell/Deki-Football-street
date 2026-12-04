@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "../src/match.h"
+#include "../src/anim.h"
 
 static int failures = 0;
 
@@ -14,7 +15,7 @@ static int failures = 0;
 static int finite3(float a, float b, float c) { return isfinite(a) && isfinite(b) && isfinite(c); }
 
 static ClubData db[DB_CLUBS];
-static int dives;
+static int dives, shots_total;
 
 static void run_match_teams(const MatchSettings *s, const TeamSetup *h, const TeamSetup *a, unsigned int seed,
                             int *goals, int *catches, Match *out)
@@ -36,7 +37,7 @@ static void run_match_teams(const MatchSettings *s, const TeamSetup *h, const Te
         CHECK(b->y >= BALL_RADIUS - 0.001f, "seed %u : ballon sous le sol", seed);
         for (int i = 0; i < m.num_players; i++) {
             Player *p = &m.players[i];
-            if (p->dive_timer > 0.69f) dives++;
+            if (p->dive_timer > DIVE_TIME - 0.008f) dives++;
             CHECK(finite3(p->x, p->z, p->face), "seed %u : joueur %d non fini", seed, i);
             CHECK(fabsf(p->x) <= m.hl + ext && fabsf(p->z) <= m.hw + ext, "seed %u : joueur %d hors terrain", seed, i);
         }
@@ -46,6 +47,8 @@ static void run_match_teams(const MatchSettings *s, const TeamSetup *h, const Te
     }
     CHECK(m.state == STATE_ENDED, "seed %u : le match ne se termine pas", seed);
     *goals += m.score[0] + m.score[1];
+    for (int t = 0; t < 2; t++)
+        for (int k = 0; k < SQUAD_SIZE; k++) shots_total += m.teams[t].stats[k].shots;
     if (out) *out = m;
 }
 
@@ -96,9 +99,15 @@ static void test_human_shot(int goal_type)
     m.ball.x = h->x + 0.5f; m.ball.z = h->z; m.ball.y = BALL_RADIUS;
     in.move_x = 1.0f;
     match_update(&m, &in, 1.0f / 60.0f);
-    in.shoot = 1;
+    /* tir charge : appui maintenu environ 0,4 s puis relache */
+    in.shoot = 1; in.shoot_held = 1;
     match_update(&m, &in, 1.0f / 60.0f);
-    in.shoot = 0; in.move_x = 0.0f;
+    in.shoot = 0;
+    for (int f = 0; f < 24; f++) match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(m.shot_charge > 0.5f, "la jauge de tir doit se charger (%f)", m.shot_charge);
+    in.shoot_held = 0; in.move_x = 0.0f;
+    match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(m.shot_charge < 0.0f, "le tir doit partir au relachement");
     CHECK(m.ball.vx > 10.0f, "le tir doit partir vers le but adverse (vx=%f)", m.ball.vx);
     for (int f = 0; f < 120 && m.state == STATE_PLAYING && m.ball.held_by < 0; f++)
         match_update(&m, &in, 1.0f / 60.0f);
@@ -264,11 +273,65 @@ static void test_foul_penalty(void)
     CHECK(fouls > 10 && penalties == fouls, "les fautes dans la surface donnent penalty");
 }
 
+/* Changement de joueur : manuel, semi-assiste, assiste, et L vers le meilleur candidat. */
+static void prepare_switch(Match *m, int mode)
+{
+    MatchSettings s;
+    settings_default(&s);
+    s.team_size = 4;
+    s.goal_type = GOAL_SMALL;
+    match_init(m, &s, NULL, NULL, 11);
+    m->switch_mode = mode;
+    m->human = 0;
+    for (int i = 0; i < m->num_players; i++) {
+        Player *p = &m->players[i];
+        p->x = p->home_x = (i < 4 ? -6.0f : 6.0f) + (i % 4) * 0.2f;
+        p->z = p->home_z = -6.0f + (i % 4) * 4.0f;
+        p->vx = p->vz = 0.0f;
+    }
+}
+
+static void test_switch_modes(void)
+{
+    InputState in;
+    Match m;
+    for (int mode = 0; mode < 3; mode++) {
+        memset(&in, 0, sizeof in);
+        prepare_switch(&m, mode);
+        /* un coequipier recupere le ballon */
+        Player *t = &m.players[2];
+        m.ball.x = t->x + 0.3f; m.ball.z = t->z; m.ball.y = BALL_RADIUS;
+        m.ball.vx = m.ball.vz = m.ball.vy = 0.0f;
+        for (int f = 0; f < 20; f++) match_update(&m, &in, 1.0f / 60.0f);
+        if (mode == SWITCH_MANUAL) CHECK(m.human == 0, "manuel : le controle ne doit pas changer seul (%d)", m.human);
+        else CHECK(m.human == 2, "mode %d : le coequipier qui a le ballon doit etre selectionne (%d)", mode, m.human);
+    }
+    /* L : le candidat indique est selectionne */
+    prepare_switch(&m, SWITCH_MANUAL);
+    m.ball.x = m.players[3].x + 1.0f; m.ball.z = m.players[3].z; m.ball.vx = m.ball.vz = 0.0f;
+    m.ball.controller = -1;
+    int c = match_switch_candidate(&m);
+    CHECK(c == 3, "candidat au changement : le plus proche du ballon (%d)", c);
+    memset(&in, 0, sizeof in);
+    in.switch_player = 1;
+    match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(m.human == c, "L doit selectionner le candidat (%d)", m.human);
+    /* assiste : en defense, le defenseur bien mieux place est pris automatiquement */
+    prepare_switch(&m, SWITCH_ASSISTED);
+    Player *o = &m.players[7];
+    o->x = m.players[3].x + 1.5f; o->z = m.players[3].z;
+    m.ball.x = o->x + 0.3f; m.ball.z = o->z; m.ball.vx = m.ball.vz = 0.0f;
+    memset(&in, 0, sizeof in);
+    for (int f = 0; f < 30; f++) match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(m.human == 3, "assiste : le defenseur le plus proche doit etre pris (%d)", m.human);
+    printf("Changement de joueur : manuel, semi-assiste, assiste et L verifies\n");
+}
+
 int main(void)
 {
     database_generate(db);
     test_formats();
-    printf("Plongeons des gardiens : %d\n", dives);
+    printf("Plongeons des gardiens : %d (tirs : %d)\n", dives, shots_total);
     CHECK(dives > 20, "les gardiens ne plongent jamais");
     test_human_shot(GOAL_HANDBALL);
     test_human_shot(GOAL_SMALL);
@@ -278,6 +341,7 @@ int main(void)
     test_knockout();
     test_substitution();
     test_foul_penalty();
+    test_switch_modes();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;

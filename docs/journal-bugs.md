@@ -14,6 +14,8 @@
 | 9 | 1.0 | Textes qui dépassaient l'écran (commandes, clavier, carrière) | lignes trop longues | textes raccourcis, vérification automatique dans `ui_smoke_test` | corrigé (1.0) |
 | 11 | 1.0 | Animations « éclatées » : joueurs en boîtes séparées | modèle en cubes sans articulations | vrais modèles 3D articulés (squelette, maillages arrondis, éclairage) et animations de course, frappe, tacle, plongeon, célébrations | corrigé (1.1), à valider dans PPSSPP |
 | 12 | 1.1 | Pied sous le sol pendant le tacle et le plongeon | angles des articulations | angles corrigés, contrôle automatique dans `anim_test` | corrigé (1.1, trouvé par `anim_test`) |
+| 13 | 1.2 | Les gardiens plongeaient aussi sur les passes et comptaient deux fois dans le test | détection trop large, seuil du test | plongeon seulement sur un tir adverse | corrigé (1.2, trouvé par `sim_test`) |
+| 14 | 1.2 | Pied qui traversait le sol quand le gardien se relève | interpolation des angles | le bassin remonte avant que le corps se redresse | corrigé (1.2, trouvé par `anim_test`) |
 
 ## Signaler un bug
 

@@ -3,6 +3,7 @@
 
 #define OPTIONS_V1_BYTES 9
 #define OPTIONS_V2_BYTES 18
+#define OPTIONS_V3_BYTES 19
 
 unsigned int crc32_bytes(const unsigned char *data, int len)
 {
@@ -64,11 +65,12 @@ void options_default(Options *o)
     o->control_preset = 0;
     o->home_club = -1;
     o->away_club = -1;
+    o->switch_mode = 1;
 }
 
 int options_serialize(const Options *o, unsigned char *buf, int cap)
 {
-    unsigned char pl[OPTIONS_V2_BYTES];
+    unsigned char pl[OPTIONS_V3_BYTES];
     pl[0] = (unsigned char)o->exhibition.team_size;
     pl[1] = (unsigned char)o->exhibition.goal_type;
     pl[2] = (unsigned char)o->exhibition.duration_min;
@@ -88,7 +90,9 @@ int options_serialize(const Options *o, unsigned char *buf, int cap)
     pl[15] = (unsigned char)(o->tutorial_done ? 1 : 0);
     pl[16] = (unsigned char)(o->home_club + 1);
     pl[17] = (unsigned char)(o->away_club + 1);
-    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V2_BYTES);
+    /* ajout de la version 3 */
+    pl[18] = (unsigned char)o->switch_mode;
+    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V3_BYTES);
 }
 
 int options_deserialize(Options *o, const unsigned char *buf, int len)
@@ -98,6 +102,7 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
     int size = blob_unpack(buf, len, OPTIONS_VERSION, &version, &pl);
     if (size < OPTIONS_V1_BYTES) return 0;
     if (version >= 2 && size < OPTIONS_V2_BYTES) return 0;
+    if (version >= 3 && size < OPTIONS_V3_BYTES) return 0;
 
     Options d;
     options_default(&d);
@@ -122,6 +127,7 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
         o->home_club = in_range(pl[16], 0, DB_CLUBS + CUSTOM_CLUBS, 0) - 1;
         o->away_club = in_range(pl[17], 0, DB_CLUBS + CUSTOM_CLUBS, 0) - 1;
     }
+    if (version >= 3) o->switch_mode = in_range(pl[18], 0, 2, d.switch_mode);
     return 1;
 }
 

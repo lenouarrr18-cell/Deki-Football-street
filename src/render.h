@@ -25,6 +25,11 @@ unsigned int render_rgb(uint32_t rgb);
 void render_set_camera(int distance, int height, int speed);
 /* Apercu 3D d'un joueur (editeur), a droite de l'ecran ; a appeler apres render_begin. */
 void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle);
+/* Apercu anime : pose en boucle ; shift deplace le joueur vers la droite de l'ecran (m). */
+typedef enum { PREVIEW_IDLE, PREVIEW_RUN, PREVIEW_KICK, PREVIEW_CELEBRATE, PREVIEW_AIRPLANE, PREVIEW_SKILL,
+               PREVIEW_KEEPER } PreviewPose;
+void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle, int pose,
+                                float shift);
 /* Logo de club en 2D. */
 void render_logo(int x, int y, int size, int shape, uint32_t c1, uint32_t c2);
 /* Fond uni (ecrans sans match en arriere-plan). */

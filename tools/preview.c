@@ -117,14 +117,18 @@ static void color_of(ColorSlot s, int keeper, float c[3])
     if (keeper && (s == C_SHIRT || s == C_SOCK)) { c[0] = 40; c[1] = 60; c[2] = 160; }
 }
 
+static float root_x;
+
 static void draw_player(const AnimInput *a, float face, int hair, int acc, int keeper)
 {
     Skeleton sk;
     anim_skeleton(a, &sk);
     BodyPart parts[40];
     int n = mesh_body_parts(hair, acc, keeper, parts, 40);
-    Mat4 root;
-    mat_rot_y(&root, face);
+    Mat4 root, rt, tr;
+    mat_rot_y(&rt, face);
+    mat_translate(&tr, root_x, 0.0f, 0.0f);
+    mat_mul(&root, &tr, &rt);
     for (int i = 0; i < n; i++) {
         Mat4 m;
         mat_mul(&m, &root, &sk.bone[parts[i].bone]);
@@ -179,6 +183,22 @@ int main(int argc, char **argv)
         ground();
         AnimInput a = base();
         int keeper = 0, hair = k % 5, acc = k % 3;
+        root_x = 0.0f;
+        if (view == 2) {
+            /* sequence de plongeon vue de face : haut (2 premieres lignes) puis ras du sol */
+            static const float secs[8] = { 0.06f, 0.16f, 0.24f, 0.32f, 0.42f, 0.56f, 0.8f, 0.98f };
+            float sec = secs[k % 8];
+            camera((V3){ 0.0f, 1.3f, 5.2f }, (V3){ 0.9f, 0.75f, 0 });
+            ground();
+            a.keeper = 1; a.dive_side = 1.0f;
+            a.dive = sec / DIVE_TIME;
+            a.dive_height = k < 8 ? 1.0f : 0.0f;
+            a.holding = (k % 8) >= 5 && k >= 8;
+            float t1 = fminf(sec, DIVE_LAND) - DIVE_PUSH;
+            root_x = t1 > 0.0f ? t1 * 4.5f : 0.0f;
+            draw_player(&a, 0.0f, 2, 0, 1);
+            continue;
+        }
         float face = view == 1 ? 1.5708f : 0.0f;
         switch (k) {
         case 0: case 1: case 2: case 3: a.speed = 6.0f; a.phase = k * 1.5708f; break;

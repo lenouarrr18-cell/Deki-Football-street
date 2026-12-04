@@ -6,13 +6,13 @@
 
 | Suite | Vérifie |
 |---|---|
-| `sim_test` | 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
+| `sim_test` | plongeons des gardiens ; tir chargé (jauge) ; modes de changement de joueur (manuel, semi-assisté, assisté, L vers le candidat) ; 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
 | `career_test` | carrière invaincue jusqu'à la coupe africaine (5 trophées) ; 30 carrières simulées ; chaque équipe d'une ligue rencontrée une fois ; un seul vainqueur en coupe ; marché (prix, budget, doublons) ; avatar (titulaire, points, plafonds, transfert) |
-| `unit_test` | options (v1 et v2), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation |
+| `unit_test` | options (v1, v2 et v3), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation |
 | `anim_test` | 252 poses (course, frappe des deux pieds, tacle, geste, protection, gardien, plongeon des deux côtés, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
 | `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (12 matchs, abandon, marché, échanges), carrière joueur ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 1.1)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 1.2)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -22,7 +22,16 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
 
-### Joueurs en 3D (nouveau en 1.1)
+### Nouveautés 1.2
+- [ ] Menu principal en tuiles : navigation dans les 4 directions, joueur 3D animé dans la fenêtre de droite, bandeau d'astuces
+- [ ] Exhibition : fenêtre « face-à-face » (logos, notes, étoiles) qui suit les choix d'équipes
+- [ ] Pause : statistiques en direct
+- [ ] Plongeons : ras du sol et en lucarne, prise ou parade sur le côté, relevé ; ralenti et bandeau « PARADE ! »
+- [ ] Jauge de tir : tir placé (appui bref) et frappe puissante (jauge pleine)
+- [ ] Changement de joueur : repère blanc, modes Manuel / Semi-assisté / Assisté dans les Options
+- [ ] Traînée derrière le ballon sur les frappes puissantes
+
+### Joueurs en 3D (1.1)
 - [ ] Joueurs arrondis et éclairés, sans pièces détachées ; coiffures, bandeau, brassard, gants du gardien
 - [ ] Course : bras et jambes en opposition, foulée plus ample au sprint
 - [ ] Frappe (jambe armée puis accompagnement), tacle glissé, geste technique, protection

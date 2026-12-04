@@ -39,6 +39,8 @@ unsigned int render_rgb(uint32_t rgb) { return rgb; }
 void render_set_camera(int a, int b, int c) { (void)a; (void)b; (void)c; }
 void render_player_preview(const PlayerData *d, uint32_t a, uint32_t b, float r) { (void)d; (void)a; (void)b; (void)r; }
 void render_logo(int x, int y, int s, int sh, uint32_t a, uint32_t b) { (void)x; (void)y; (void)s; (void)sh; (void)a; (void)b; }
+void render_player_preview_pose(const PlayerData *d, uint32_t a, uint32_t b, float r, int p, float s)
+{ (void)d; (void)a; (void)b; (void)r; (void)p; (void)s; }
 void render_clear(unsigned int c) { (void)c; }
 void input_set_preset(int p) { (void)p; }
 
@@ -80,7 +82,24 @@ static void press(Key k) { frame(k, 0, 0, 0); frame(K_NONE, 0, 0, 0); }
 static void presses(Key k, int n) { for (int i = 0; i < n; i++) press(k); }
 static void wait(int frames) { for (int i = 0; i < frames; i++) frame(K_NONE, 0, 0, 0); }
 static void go_main(void) { for (int i = 0; i < 12 && screen != SCREEN_MAIN; i++) press(K_O); }
-static void select_main(int item) { go_main(); cursor = 0; presses(K_DOWN, item); press(K_X); }
+static void select_main(int item) { go_main(); cursor = item; press(K_X); }
+
+/* Menu en tuiles : chaque tuile est atteignable et les fleches vont vers la bonne voisine. */
+static void test_home_navigation(void)
+{
+    go_main();
+    cursor = MAIN_EXHIBITION;
+    press(K_DOWN);  CHECK(cursor == MAIN_TEAM_CAREER, "tuiles : bas depuis exhibition (%d)", cursor);
+    press(K_RIGHT); CHECK(cursor == MAIN_PLAYER_CAREER, "tuiles : droite (%d)", cursor);
+    press(K_DOWN);  CHECK(cursor == MAIN_EDITOR, "tuiles : bas vers editeur (%d)", cursor);
+    press(K_LEFT);  CHECK(cursor == MAIN_TUTORIAL, "tuiles : gauche vers tutoriel (%d)", cursor);
+    press(K_DOWN);  CHECK(cursor == MAIN_OPTIONS, "tuiles : bas vers options (%d)", cursor);
+    press(K_RIGHT); CHECK(cursor == MAIN_CONTROLS, "tuiles : droite vers commandes (%d)", cursor);
+    press(K_RIGHT); CHECK(cursor == MAIN_CREDITS, "tuiles : droite vers credits (%d)", cursor);
+    press(K_UP); press(K_UP); press(K_UP);
+    CHECK(cursor == MAIN_EXHIBITION, "tuiles : retour en haut (%d)", cursor);
+    for (int k = 0; k < 600; k++) ui_draw(1.0f / 60.0f, 60.0f);   /* defilement du bandeau */
+}
 
 /* joue le match en cours (IA pour tout le monde, avec quelques actions humaines) */
 static void play_out(void)
@@ -96,10 +115,12 @@ int main(void)
     ui_init(1234);
     CHECK(screen == SCREEN_MAIN, "ecran de depart");
     for (int i = 0; i < 10; i++) { press(K_DOWN); }   /* parcours du menu */
+    test_home_navigation();
 
     /* options : tous les reglages, puis commandes et credits */
     select_main(5);
-    for (int r = 0; r < 9; r++) { presses(K_RIGHT, 3); presses(K_LEFT, 1); press(K_DOWN); }
+    for (int r = 0; r < 10; r++) { presses(K_RIGHT, 3); presses(K_LEFT, 1); press(K_DOWN); }
+    CHECK(options.switch_mode == 0, "mode de changement de joueur regle (%d)", options.switch_mode);
     press(K_O);
     select_main(6); press(K_RIGHT); press(K_X);
     select_main(7); press(K_X);

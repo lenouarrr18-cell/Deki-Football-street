@@ -13,7 +13,7 @@
 
 /* ---------- options ---------- */
 
-#define OPTIONS_VERSION 2
+#define OPTIONS_VERSION 3
 #define OPTIONS_MAX_BYTES 64
 
 typedef struct {
@@ -24,13 +24,14 @@ typedef struct {
     int control_preset;         /* 0 = A, 1 = B (§6.4) */
     int tutorial_done;
     int home_club, away_club;   /* equipes de l'exhibition : -1 generique, 0..39 base, 40+ clubs crees */
+    int switch_mode;            /* changement de joueur : 0 manuel, 1 semi-assiste, 2 assiste (v3) */
 } Options;
 
 void options_default(Options *o);
 /* Ecrit les options dans buf ; renvoie le nombre d'octets, 0 si buf est trop petit. */
 int options_serialize(const Options *o, unsigned char *buf, int cap);
 /* Lit et valide ; renvoie 1 si le fichier est valide (valeurs hors limites corrigees), 0 sinon.
- * Les fichiers de la version 1 sont acceptes. */
+ * Les fichiers des versions 1 et 2 sont acceptes. */
 int options_deserialize(Options *o, const unsigned char *buf, int len);
 
 /* ---------- clubs crees dans l'editeur ---------- */

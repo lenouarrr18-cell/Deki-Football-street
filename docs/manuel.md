@@ -1,9 +1,14 @@
-# Manuel du joueur — DEKI FOOTBALL STREET 1.0
+# Manuel du joueur — DEKI FOOTBALL STREET 1.2
 
 Football de rue africain en 3D pour PSP et PPSSPP. Du 2 contre 2 au 6 contre 6, sur béton,
 terre battue, synthétique ou terrain urbain, avec des buts de handball ou des petits poteaux.
 
 ## Menu principal
+
+Le menu est une grille de tuiles : naviguez avec la croix ou le stick dans les quatre directions.
+La fenêtre de droite présente le mode choisi avec le joueur vedette de votre club ; le bandeau du
+bas fait défiler des astuces.
+
 
 - **Match exhibition** : choisissez les deux équipes (équipe de rue, l'un des 40 clubs fictifs ou
   vos clubs créés), le format, les buts, le terrain, la durée, la difficulté, les limites
@@ -13,7 +18,8 @@ terre battue, synthétique ou terrain urbain, avec des buts de handball ou des p
 - **Carrière joueur** : créez votre joueur, signez dans un petit club et progressez.
 - **Tutoriel** : 7 étapes guidées (déplacement, sprint, passe, geste, tir, tacle, changement de joueur).
 - **Éditeur de clubs** : jusqu'à 8 clubs personnalisés.
-- **Options** : volumes séparés (général, musique, effets), fps, caméra, préréglage des commandes.
+- **Options** : volumes séparés (général, musique, effets), fps, caméra, préréglage des commandes,
+  changement de joueur (manuel, semi-assisté, assisté).
 - **Commandes** et **Crédits**.
 
 Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/regles.md`.
@@ -21,12 +27,18 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
 ## En match
 
 - Le joueur contrôlé porte un anneau et un losange cyan ; sa barre d'endurance est en bas à gauche.
+  Un petit repère blanc indique le coéquipier que L sélectionnera.
+- Tir : maintenez le bouton pour remplir la jauge « PUISSANCE », relâchez pour frapper.
+- Les gardiens plongent sur les tirs puissants (ras du sol ou en lucarne) : ils captent le ballon
+  ou le détournent sur le côté. Une belle parade déclenche un ralenti et le bandeau « PARADE ! ».
+- Les frappes puissantes laissent une traînée derrière le ballon.
 - Le sprint et les gestes techniques fatiguent ; un joueur épuisé ralentit et rate plus ses gestes.
 - Avec le ballon : passe vers le coéquipier visé, passe en profondeur dans sa course, passe lobée,
   tir, crochet, protection du ballon (R sans direction).
 - Sans le ballon : tacle (attention aux fautes par derrière), changement de joueur avec L.
 - Après un but de votre équipe, le bouton de geste change la célébration.
-- START : pause (reprendre, recommencer, remplacements, commandes, quitter).
+- START : pause (reprendre, recommencer, remplacements, commandes, quitter) avec les statistiques
+  du match en direct (tirs, passes réussies, tacles, arrêts).
 
 ## Carrière équipe
 

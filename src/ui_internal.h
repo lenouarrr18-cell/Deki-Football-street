@@ -25,6 +25,10 @@ typedef enum {
 
 typedef enum { CTX_EXHIBITION, CTX_CAREER, CTX_TUTORIAL } MatchContext;
 
+/* Entrees du menu principal (tuiles de ui_home.c). */
+enum { MAIN_EXHIBITION, MAIN_TEAM_CAREER, MAIN_PLAYER_CAREER, MAIN_TUTORIAL, MAIN_EDITOR, MAIN_OPTIONS,
+       MAIN_CONTROLS, MAIN_CREDITS, MAIN_COUNT };
+
 #define WHITE   RGBA(255, 255, 255, 255)
 #define GREY    RGBA(190, 190, 190, 255)
 #define DIM     RGBA(130, 130, 130, 255)
@@ -61,6 +65,10 @@ void draw_help(const char *text);
 const ClubData *club_by_index(int idx);
 int club_index_count(void);
 void start_game(const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, MatchContext ctx);
+
+/* menu principal (ui_home.c) */
+void home_navigate(const InputState *in);
+void home_draw(float dt, const char *const *titles);
 
 /* carrieres (ui_career.c) */
 void career_open(int mode);

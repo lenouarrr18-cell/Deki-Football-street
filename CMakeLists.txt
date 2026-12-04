@@ -23,6 +23,7 @@ add_executable(${PROJECT_NAME}
     src/lang_fr.c
     src/ui_career.c
     src/ui_editor.c
+    src/ui_home.c
 )
 
 target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -O2 -G0)
@@ -45,5 +46,5 @@ create_pbp_file(
     TITLE "DEKI FOOTBALL STREET"
     ICON_PATH ${CMAKE_SOURCE_DIR}/assets/ICON0.PNG
     BACKGROUND_PATH ${CMAKE_SOURCE_DIR}/assets/PIC1.PNG
-    VERSION 01.10
+    VERSION 01.20
 )

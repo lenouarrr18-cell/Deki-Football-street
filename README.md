@@ -4,7 +4,7 @@ Jeu de football de rue africain en 3D pour PSP (homebrew `EBOOT.PBP`), jouable d
 PPSSPP sur Android, Windows, etc. Cahier des charges :
 [`docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx`](docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx).
 
-## État : version 1.1, joueurs en vraie 3D articulée, à tester dans PPSSPP
+## État : version 1.2, menu en tuiles, plongeons, changement de joueur assisté, à tester dans PPSSPP
 
 | Phase | Contenu | État |
 |---|---|---|
@@ -14,6 +14,7 @@ PPSSPP sur Android, Windows, etc. Cahier des charges :
 | 4 | Règles : murets ou sorties (touche, corner, renvoi), fautes (coup franc, penalty), but en or, tirs au but, remplacements, statistiques et notes | à tester |
 | 5 | Carrière équipe et carrière joueur, éditeurs de clubs et de joueurs, sauvegardes, tutoriel, son, options | à tester |
 | 6 | Images du menu PSP, paquet de distribution, documentation complète | fait |
+| 1.2 | Menu principal en tuiles et fenêtres, face-à-face, statistiques en pause ; plongeons en 4 temps (ras du sol, lucarne, parade, ralenti) ; changement de joueur manuel / semi-assisté / assisté ; jauge de tir ; traînée du ballon | à tester |
 | 1.1 | Joueurs 3D articulés (squelette, maillages arrondis, éclairage), animations de course, frappe, tacle, plongeon du gardien, célébrations ; ballon à pentagones | à tester |
 
 Aperçu des nouveaux joueurs 3D (rendu sur PC par `tools/preview.c`) : [`docs/apercu-joueurs-3d.png`](docs/apercu-joueurs-3d.png).
@@ -44,10 +45,10 @@ Liste de vérification pour le test : [`docs/plan-de-tests.md`](docs/plan-de-tes
 | Stick / croix | Se déplacer |
 | R | Sprint ; immobile avec le ballon : protéger |
 | X | Passe |
-| Carré | Tir ; sans le ballon : tacle |
+| Carré | Tir (maintenir : jauge de puissance) ; sans le ballon : tacle |
 | Rond | Passe en profondeur (R + Rond : lobée) |
 | Triangle | Geste technique ; après un but : célébration |
-| L | Changer de joueur (carrière joueur : demander la passe) |
+| L | Changer de joueur, vers le repère blanc (carrière joueur : demander la passe) |
 | START | Pause, remplacements |
 
 Préréglage B et détails : [`docs/commandes.md`](docs/commandes.md).
@@ -64,7 +65,7 @@ Détails : [`docs/installation.md`](docs/installation.md).
 sudo ./scripts/install-pspdev.sh /opt   # une seule fois
 ./scripts/test.sh                        # tests sur PC (match, carrières, sauvegardes, interface)
 ./scripts/build.sh                       # produit build/EBOOT.PBP
-./scripts/package.sh                     # produit dist/DekiFootballStreet-1.1.zip
+./scripts/package.sh                     # produit dist/DekiFootballStreet-1.2.zip
 ```
 
 Procédure détaillée : [`docs/phase0-compilation.md`](docs/phase0-compilation.md).
@@ -99,5 +100,5 @@ Procédure détaillée : [`docs/phase0-compilation.md`](docs/phase0-compilation.
 | `src/synth.c`, `src/audio.c` | Synthétiseur et sortie audio |
 | `src/savefmt.c`, `src/save.c` | Formats de sauvegarde et écriture sûre |
 | `tests/` | `sim_test`, `career_test`, `unit_test`, `anim_test`, `ui_smoke_test` |
-| `tools/preview.c` | Aperçu sur PC des poses des joueurs (image) |
+| `tools/preview.c`, `tools/ui_preview.c` | Aperçus sur PC des poses des joueurs et des écrans (images) |
 | `scripts/` | Installation de PSPDEV, compilation, tests, paquet, images du menu |

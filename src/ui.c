@@ -20,6 +20,10 @@ unsigned int seed_counter;
 static Match demo;
 static Screen controls_return = SCREEN_MAIN;
 static float toast_timer = 0.0f;
+/* ralenti et bandeau apres une parade spectaculaire */
+static float slowmo_timer = 0.0f, popup_timer = 0.0f, match_scale = 1.0f;
+static char popup_title[24], popup_sub[48];
+#define POPUP_TIME 1.6f
 static const char *toast_text = "";
 static MatchSettings last_settings;
 static TeamSetup last_home, last_away;
@@ -189,6 +193,8 @@ void start_game(const MatchSettings *s, const TeamSetup *home, const TeamSetup *
     if (away) last_away = *away; else memset(&last_away, 0, sizeof last_away);
     match_ctx = ctx;
     match_init(&game, s, home, away, ++seed_counter * 7919u);
+    game.switch_mode = options.switch_mode;
+    slowmo_timer = popup_timer = 0.0f;
     go(SCREEN_MATCH);
     update_crowd(&game);
     sfx(SFX_WHISTLE);
@@ -259,8 +265,43 @@ static const char *club_label(int idx, char *buf, int n)
 {
     const ClubData *c = club_by_index(idx);
     if (!c) return TR(S_GENERIC_TEAM);
-    snprintf(buf, n, "%s (%d)", c->name, club_overall(c));
+    snprintf(buf, n, "%s", c->name);   /* la note est dans la fenetre du face-a-face */
     return buf;
+}
+
+/* Fenetre du face-a-face : logos, noms, notes et etoiles des deux equipes. */
+static void draw_team_card(int x, int y, int w, int idx, unsigned int fallback)
+{
+    char name[20];
+    const ClubData *c = club_by_index(idx);
+    if (c) {
+        render_logo(x + w / 2, y + 18, 30, c->logo_shape, kit_rgb(c->logo_c1), kit_rgb(c->logo_c2));
+        snprintf(name, sizeof name, "%.16s", c->name);
+    } else {
+        render_rect(x + w / 2 - 14, y + 4, 28, 28, fallback);
+        snprintf(name, sizeof name, "%.16s", TR(S_GENERIC_TEAM));
+    }
+    render_text(x + (w - render_text_width(name, 1)) / 2, y + 40, 1, WHITE, name);
+    if (c) {
+        int ov = club_overall(c), stars = clampi((ov - 30) / 12 + 1, 1, 5);
+        for (int k = 0; k < 5; k++)
+            render_rect(x + w / 2 - 34 + k * 14, y + 54, 10, 10, k < stars ? ACCENT : RGBA(80, 80, 80, 200));
+        char buf[16];
+        snprintf(buf, sizeof buf, "Note %d", ov);
+        render_text(x + (w - render_text_width(buf, 1)) / 2, y + 68, 1, GREY, buf);
+    }
+}
+
+static void draw_versus(int x, int y, int w, int h)
+{
+    draw_panel(x, y, w, h);
+    render_text(x + (w - render_text_width("FACE-À-FACE", 1)) / 2, y + 8, 1, ACCENT, "FACE-À-FACE");
+    draw_team_card(x, y + 22, w, options.home_club, RGBA(230, 120, 30, 255));
+    render_text(x + (w - 32) / 2, y + 104, 2, ACCENT, "VS");
+    draw_team_card(x, y + 124, w, options.away_club, RGBA(40, 90, 200, 255));
+    char buf[24];
+    snprintf(buf, sizeof buf, "%dv%d", options.exhibition.team_size, options.exhibition.team_size);
+    render_text(x + (w - render_text_width(buf, 1)) / 2, y + h - 18, 1, WHITE, buf);
 }
 
 static const char *setting_label(int row, char *buf, int n)
@@ -285,7 +326,9 @@ static const char *setting_label(int row, char *buf, int n)
 /* ---------- options ---------- */
 
 enum { OPT_MASTER, OPT_MUSIC, OPT_SFX, OPT_FPS, OPT_CAM_DIST, OPT_CAM_HEIGHT, OPT_CAM_SPEED, OPT_PRESET,
-       OPT_BACK, OPT_COUNT };
+       OPT_SWITCH, OPT_BACK, OPT_COUNT };
+
+static const char *const switch_names[3] = { "Manuel", "Semi-assisté", "Assisté" };
 
 static void change_option(int row, int delta)
 {
@@ -298,6 +341,7 @@ static void change_option(int row, int delta)
     case OPT_CAM_HEIGHT: options.cam_height = clampi(options.cam_height + delta, 0, 4); break;
     case OPT_CAM_SPEED:  options.cam_speed = clampi(options.cam_speed + delta, 0, 4); break;
     case OPT_PRESET:     options.control_preset = !options.control_preset; break;
+    case OPT_SWITCH:     options.switch_mode = wrap(options.switch_mode + delta, 3); break;
     default: return;
     }
     apply_settings();
@@ -306,10 +350,10 @@ static void change_option(int row, int delta)
 
 static void draw_options(void)
 {
-    static const StrId names[OPT_COUNT - 1] = { S_VOL_MASTER, S_VOL_MUSIC, S_VOL_SFX, S_SHOW_FPS, S_CAM_DISTANCE,
-                                                S_CAM_HEIGHT, S_CAM_SPEED, S_PRESET };
+    static const StrId names[OPT_SWITCH] = { S_VOL_MASTER, S_VOL_MUSIC, S_VOL_SFX, S_SHOW_FPS, S_CAM_DISTANCE,
+                                             S_CAM_HEIGHT, S_CAM_SPEED, S_PRESET };
     const int vals[OPT_COUNT] = { options.vol_master, options.vol_music, options.vol_sfx, 0,
-                                  options.cam_distance, options.cam_height, options.cam_speed, 0, 0 };
+                                  options.cam_distance, options.cam_height, options.cam_speed, 0, 0, 0 };
     char buf[16];
     draw_panel(40, 22, 400, 228);
     render_text_centered(30, 2, ACCENT, TR(S_OPTIONS));
@@ -318,8 +362,10 @@ static void draw_options(void)
         int sel = i == cursor;
         if (sel) render_rect(50, y - 4, 380, 15, HILITE);
         if (i == OPT_BACK) { render_text_centered(y, 1, sel ? ACCENT : WHITE, TR(S_BACK)); continue; }
-        render_text(62, y, 1, sel ? ACCENT : GREY, TR(names[i]));
-        if (i == OPT_FPS) {
+        render_text(62, y, 1, sel ? ACCENT : GREY, i == OPT_SWITCH ? "Changement de joueur" : TR(names[i]));
+        if (i == OPT_SWITCH) {
+            render_text(330, y, 1, WHITE, switch_names[clampi(options.switch_mode, 0, 2)]);
+        } else if (i == OPT_FPS) {
             render_text(330, y, 1, WHITE, TR(options.show_fps ? S_YES : S_NO));
         } else if (i == OPT_PRESET) {
             render_text(330, y, 1, WHITE, options.control_preset ? "Préréglage B" : "Préréglage A");
@@ -370,7 +416,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 1.1",
+        "DEKI FOOTBALL STREET - version 1.2",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
@@ -532,6 +578,28 @@ static void draw_hud(const Match *m, float fps)
         if (m->lock_human) render_text(104, SCR_HEIGHT - 13, 1, DIM, "L : demander la passe");
     }
 
+    /* jauge de puissance du tir */
+    if (m->shot_charge >= 0.0f && m->human >= 0) {
+        float c = m->shot_charge;
+        unsigned int col = c < 0.5f ? GOOD : c < 0.85f ? ACCENT : BAD;
+        render_text_centered(SCR_HEIGHT - 34, 1, WHITE, "PUISSANCE");
+        draw_bar(SCR_WIDTH / 2 - 60, SCR_HEIGHT - 23, 120, 10, c, col);
+    }
+
+    /* bandeau de parade : glisse depuis la gauche */
+    if (popup_timer > 0.0f && screen == SCREEN_MATCH) {
+        float in_t = (POPUP_TIME - popup_timer) * 5.0f, out_t = popup_timer * 5.0f;
+        float k = in_t < 1.0f ? in_t : (out_t < 1.0f ? out_t : 1.0f);
+        int off = (int)((1.0f - k) * -SCR_WIDTH);
+        render_rect(off, 70, SCR_WIDTH, 46, RGBA(0, 0, 0, 170));
+        render_rect(off, 70, SCR_WIDTH, 2, ACCENT);
+        render_rect(off, 114, SCR_WIDTH, 2, ACCENT);
+        if (k >= 1.0f) {
+            render_text_centered(76, 3, ACCENT, popup_title);
+            render_text_centered(102, 1, WHITE, popup_sub);
+        }
+    }
+
     if (options.show_fps) {
         snprintf(buf, sizeof buf, "%2.0f fps", fps);
         render_text(SCR_WIDTH - 60, SCR_HEIGHT - 12, 1, RGBA(140, 255, 140, 255), buf);
@@ -551,6 +619,43 @@ static void draw_hud(const Match *m, float fps)
         if (m->scorer >= 0) snprintf(buf, sizeof buf, "%s - %s", m->players[m->scorer].data.name, m->teams[m->last_scorer_team].name);
         else snprintf(buf, sizeof buf, "%s", m->teams[m->last_scorer_team].name);
         render_text_centered(144, 1, WHITE, buf);
+    }
+}
+
+/* ---------- statistiques en direct (fenetre de la pause) ---------- */
+
+static void draw_live_stats(const Match *m, int x, int y, int w, int h)
+{
+    unsigned v[2][5];
+    memset(v, 0, sizeof v);
+    for (int t = 0; t < 2; t++)
+        for (int k = 0; k < SQUAD_SIZE; k++) {
+            const PlayerStats *st = &m->teams[t].stats[k];
+            v[t][0] += st->shots; v[t][1] += st->passes_ok; v[t][2] += st->passes;
+            v[t][3] += st->tackles; v[t][4] += st->saves;
+        }
+    static const char *const labels[4] = { "Tirs", "Passes réussies", "Tacles", "Arrêts" };
+    draw_panel(x, y, w, h);
+    render_text(x + (w - render_text_width("STATISTIQUES", 1)) / 2, y + 8, 1, ACCENT, "STATISTIQUES");
+    render_rect(x + 10, y + 24, 6, 10, render_rgb(m->teams[0].shirt));
+    render_text(x + 20, y + 25, 1, WHITE, m->teams[0].abbr);
+    render_text(x + w - 20 - render_text_width(m->teams[1].abbr, 1), y + 25, 1, WHITE, m->teams[1].abbr);
+    render_rect(x + w - 16, y + 24, 6, 10, render_rgb(m->teams[1].shirt));
+    for (int r = 0; r < 4; r++) {
+        int idx = r == 0 ? 0 : r == 1 ? 1 : r + 1;
+        unsigned a = v[0][idx], b = v[1][idx];
+        int ry = y + 46 + r * 28;
+        char buf[12];
+        render_text(x + (w - render_text_width(labels[r], 1)) / 2, ry, 1, GREY, labels[r]);
+        snprintf(buf, sizeof buf, "%u", a);
+        render_text(x + 10, ry, 1, WHITE, buf);
+        snprintf(buf, sizeof buf, "%u", b);
+        render_text(x + w - 10 - render_text_width(buf, 1), ry, 1, WHITE, buf);
+        /* barre de comparaison */
+        float f = a + b > 0 ? (float)a / (float)(a + b) : 0.5f;
+        int bw = w - 20, aw = (int)(bw * f);
+        render_rect(x + 10, ry + 11, aw, 5, render_rgb(m->teams[0].shirt));
+        render_rect(x + 10 + aw, ry + 11, bw - aw, 5, render_rgb(m->teams[1].shirt));
     }
 }
 
@@ -741,8 +846,6 @@ void ui_init(unsigned int seed)
     go(SCREEN_MAIN);
 }
 
-enum { MAIN_EXHIBITION, MAIN_TEAM_CAREER, MAIN_PLAYER_CAREER, MAIN_TUTORIAL, MAIN_EDITOR, MAIN_OPTIONS,
-       MAIN_CONTROLS, MAIN_CREDITS, MAIN_COUNT };
 
 static int is_career_screen(Screen s) { return s >= SCREEN_CAREER_MENU && s <= SCREEN_CAREER_PROGRESS; }
 static int is_editor_screen(Screen s) { return s >= SCREEN_EDITOR_MENU && s <= SCREEN_KEYBOARD; }
@@ -757,7 +860,7 @@ void ui_update(const InputState *in, float dt)
     switch (screen) {
     case SCREEN_MAIN:
         run_demo(dt);
-        menu_move(in, MAIN_COUNT);
+        home_navigate(in);
         if (in->confirm || in->start) {
             sfx(SFX_MENU_OK);
             switch (cursor) {
@@ -787,7 +890,7 @@ void ui_update(const InputState *in, float dt)
         menu_move(in, OPT_COUNT);
         if (in->left) change_option(cursor, -1);
         if (in->right) change_option(cursor, +1);
-        if (in->confirm && (cursor == OPT_FPS || cursor == OPT_PRESET)) change_option(cursor, 1);
+        if (in->confirm && (cursor == OPT_FPS || cursor == OPT_PRESET || cursor == OPT_SWITCH)) change_option(cursor, 1);
         if (in->back || in->start || (in->confirm && cursor == OPT_BACK)) {
             sfx(SFX_MENU_OK);
             persist_options();
@@ -819,7 +922,18 @@ void ui_update(const InputState *in, float dt)
 
     case SCREEN_MATCH:
         if (in->start) { sfx(SFX_MENU_OK); go(SCREEN_PAUSE); build_pause(); break; }
-        match_update(&game, in, dt);
+        match_scale = slowmo_timer > 0.0f ? 0.3f : 1.0f;
+        match_update(&game, in, dt * match_scale);
+        if (slowmo_timer > 0.0f) slowmo_timer -= dt;
+        if (popup_timer > 0.0f) popup_timer -= dt;
+        if ((game.events & EV_SAVE) && game.last_save_keeper >= 0) {
+            const Player *k = &game.players[game.last_save_keeper];
+            slowmo_timer = 0.9f;
+            popup_timer = POPUP_TIME;
+            snprintf(popup_title, sizeof popup_title, "%s", game.ball.held_by >= 0 ? "QUEL ARRÊT !" : "PARADE !");
+            snprintf(popup_sub, sizeof popup_sub, "%s - %s", k->data.name, game.teams[k->team].abbr);
+            synth_play(SFX_CHEER, 0.55f, 0.0f);
+        }
         play_match_sounds(&game);
         update_crowd(&game);
         if (match_ctx == CTX_TUTORIAL) update_tutorial(in, dt);
@@ -876,13 +990,7 @@ void ui_draw(float dt, float fps)
     case SCREEN_MAIN: {
         const char *items[MAIN_COUNT] = { TR(S_EXHIBITION), TR(S_TEAM_CAREER), TR(S_PLAYER_CAREER), TR(S_TUTORIAL),
                                           TR(S_EDITOR), TR(S_OPTIONS), TR(S_CONTROLS), TR(S_CREDITS) };
-        draw_backdrop(dt);
-        render_text_centered(10, 4, ACCENT, "DEKI");
-        render_text_centered(44, 2, WHITE, "FOOTBALL STREET");
-        draw_panel(110, 66, 260, 176);
-        draw_menu_list(items, MAIN_COUNT, 78, 250, 20);
-        if (!options.tutorial_done) render_text(372, 78 + MAIN_TUTORIAL * 20, 1, GOOD, "nouveau");
-        draw_help(TR(S_HELP_MENU));
+        home_draw(dt, items);
         break;
     }
 
@@ -891,18 +999,20 @@ void ui_draw(float dt, float fps)
                                                 S_DIFFICULTY, S_BOUNDS, S_FOULS, S_START_MATCH };
         char buf[48];
         draw_backdrop(dt);
-        draw_panel(24, 12, 432, 244);
-        render_text_centered(20, 2, ACCENT, TR(S_EXHIBITION));
+        /* fenetre des reglages a gauche */
+        draw_panel(8, 10, 316, 238);
+        render_text(20, 18, 2, ACCENT, TR(S_EXHIBITION));
         for (int i = 0; i < ROW_COUNT; i++) {
-            int y = 46 + i * 19;
+            int y = 44 + i * 19;
             int sel = i == cursor;
             if (i == ROW_START) {
-                if (sel) render_rect(34, y - 2, 412, 20, HILITE);
-                render_text_centered(y, 2, sel ? ACCENT : WHITE, TR(names[i]));
+                if (sel) render_rect(16, y - 2, 300, 20, HILITE);
+                render_text(166 - render_text_width(TR(names[i]), 2) / 2, y, 2, sel ? ACCENT : WHITE, TR(names[i]));
             } else {
-                draw_row(y, sel, TR(names[i]), setting_label(i, buf, sizeof buf), 40, 440);
+                draw_row(y, sel, TR(names[i]), setting_label(i, buf, sizeof buf), 24, 308);
             }
         }
+        draw_versus(330, 10, 142, 238);
         draw_help(TR(S_HELP_SETTINGS));
         break;
     }
@@ -924,7 +1034,7 @@ void ui_draw(float dt, float fps)
         break;
 
     case SCREEN_MATCH:
-        render_scene(&game, dt);
+        render_scene(&game, dt * match_scale);
         draw_hud(&game, fps);
         break;
 
@@ -933,9 +1043,15 @@ void ui_draw(float dt, float fps)
         for (int i = 0; i < pause_count; i++) items[i] = pause_label(pause_items[i]);
         render_scene(&game, 0.0f);
         draw_hud(&game, fps);
-        draw_panel(100, 64, 280, 40 + pause_count * 20);
-        render_text_centered(74, 2, ACCENT, TR(S_PAUSE));
-        draw_menu_list(items, pause_count, 100, 270, 20);
+        render_rect(0, 0, SCR_WIDTH, SCR_HEIGHT, RGBA(0, 0, 0, 60));
+        draw_panel(20, 52, 190, 40 + pause_count * 20);
+        render_text(32, 60, 2, ACCENT, TR(S_PAUSE));
+        for (int i = 0; i < pause_count; i++) {
+            int y = 86 + i * 20;
+            if (i == cursor) render_rect(26, y - 4, 178, 16, HILITE);
+            render_text(36, y, 1, i == cursor ? ACCENT : WHITE, items[i]);
+        }
+        draw_live_stats(&game, 222, 52, 238, 168);
         break;
     }
 

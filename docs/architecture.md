@@ -28,7 +28,7 @@ et testée sur PC ; seules quelques couches minces parlent au matériel.
 | `savefmt.c` | formats versionnés avec CRC32 (options, clubs, carrières), validation des valeurs | non |
 | `synth.c` | effets, ambiance de public, boucle musicale, mixage 16 voix | non |
 | `lang.h`, `lang_fr.c` | table des textes de l'interface (localisation) | non |
-| `ui*.c` | écrans ; `ui_internal.h` partage l'état entre eux | via render/save |
+| `ui*.c` | écrans ; `ui_home.c` menu principal en tuiles ; `ui_internal.h` partage l'état entre eux | via render/save |
 
 ## Boucle de jeu
 
@@ -63,7 +63,17 @@ de chaque os. `mesh.c` génère au démarrage environ 30 pièces arrondies (mail
 chaussettes, chaussures, cheveux selon la coiffure, bandeau, brassard, gants du gardien) dans le
 repère de leur os. `render.c` charge la matrice de l'os, choisit la couleur de la pièce et laisse le
 GPU éclairer (soleil directionnel et lumière ambiante, ombrage de Gouraud). Aucun fichier de modèle :
-tout est du code, vérifiable sur PC avec `tools/preview.c`, qui rend une planche de poses en image.
+tout est du code, vérifiable sur PC avec `tools/preview.c`, qui rend une planche de poses en image
+(vue 2 : séquence de plongeon). `tools/ui_preview.c` dessine les vrais écrans de l'interface en image.
+
+## Changement de joueur et plongeons
+
+`match_switch_candidate` choisit le coéquipier qui atteindra le plus vite la position anticipée du
+ballon (avantage à ceux qui courent déjà vers lui et, en défense, à ceux placés entre le ballon et
+le but). `auto_switch` applique le mode choisi (manuel, semi-assisté, assisté, avec un délai
+anti-va-et-vient). Le plongeon du gardien est décidé quand un tir adverse rapide passera hors de sa
+portée : le moteur calcule le point et la hauteur de passage, puis `keeper_dive` déroule les phases
+(appel, envol à vitesse fixe, réception, relevé) partagées avec l'animation (`DIVE_*` dans `anim.h`).
 
 ## Performances
 

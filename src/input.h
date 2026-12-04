@@ -8,6 +8,7 @@ typedef struct {
     int sprint;             /* maintenu */
     int pass;               /* appui (front montant) */
     int shoot;              /* appui */
+    int shoot_held;         /* bouton de tir maintenu (jauge de puissance) */
     int lob;                /* appui : passe en profondeur (R + : lobee) */
     int skill;              /* appui : geste technique */
     int switch_player;      /* appui */

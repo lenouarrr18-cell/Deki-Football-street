@@ -37,11 +37,18 @@ typedef struct {
     int holding;        /* le gardien tient le ballon */
     float dive;         /* progression d'un plongeon 0..1, < 0 si aucun */
     float dive_side;    /* +1 vers la gauche du joueur, -1 vers sa droite */
+    float dive_height;  /* 0 plongeon ras du sol, 1 plongeon haut (lucarne) */
     int celebrate;      /* -1 aucune, 0 sauts, 1 avion, 2 genoux, 3 joie d'un coequipier */
     float celebrate_t;  /* temps depuis le debut de la celebration */
 } AnimInput;
 
 typedef struct { Mat4 bone[B_COUNT]; } Skeleton;
+
+/* Phases du plongeon du gardien (s), partagees avec le moteur du match. */
+#define DIVE_TIME 1.1f      /* duree totale : appel, envol, reception, relevement */
+#define DIVE_PUSH 0.12f     /* fin de l'appel */
+#define DIVE_LAND 0.50f     /* reception au sol */
+#define DIVE_UP 0.72f       /* debut du relevement */
 
 /* Longueurs des segments (m), partagees avec les maillages. */
 #define SK_THIGH 0.44f

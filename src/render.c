@@ -267,6 +267,8 @@ static void draw_disc(float x, float z, float r, unsigned int color)
 #define COL_WHITE  RGBA(240, 240, 240, 255)
 
 static float run_phase[MAX_PLAYERS];
+static int next_switch = -1;
+#define COL_NEXT   RGBA(255, 255, 255, 230)
 
 typedef struct { unsigned int c[C_BAND + 1]; } Kit;
 
@@ -351,7 +353,8 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
     a.shielding = p->shielding;
     a.keeper = p->role == ROLE_GOALKEEPER;
     a.holding = m->ball.held_by == i && a.keeper;
-    a.dive = p->dive_timer > 0.0f ? 1.0f - p->dive_timer / 0.7f : -1.0f;
+    a.dive = p->dive_timer > 0.0f ? 1.0f - p->dive_timer / DIVE_TIME : -1.0f;
+    a.dive_height = p->dive_height;
     /* sens du plongeon dans le repere du joueur : +x local = (cos f, -sin f) en monde */
     a.dive_side = p->dive_dir * -sinf(p->face) >= 0.0f ? 1.0f : -1.0f;
     a.celebrate = -1;
@@ -384,9 +387,45 @@ static void draw_player(const Match *m, int i, const uint32_t keepers[2], float 
     lighting(0);
 
     if (i == m->human) {
-        float y = 2.45f + sinf(anim_time * 5.0f) * 0.08f;
-        draw_box(p->x, y, p->z, 0.25f, 0.25f, 0.25f, anim_time * 3.0f, COL_MARKER);
+        /* curseur : losange qui tourne ; il grossit un instant apres un changement de joueur */
+        float pop = m->switch_flash < 0.3f ? 1.0f + 1.2f * (0.3f - m->switch_flash) : 1.0f;
+        float y = 2.45f + sinf(anim_time * 5.0f) * 0.08f + (pop - 1.0f) * 0.4f;
+        float sz = 0.25f * pop;
+        draw_box(p->x, y, p->z, sz, sz, sz, anim_time * 3.0f, COL_MARKER);
+    } else if (i == next_switch) {
+        /* prochain joueur selectionnable avec L : petit repere blanc */
+        draw_box(p->x, 2.3f + sinf(anim_time * 4.0f) * 0.05f, p->z, 0.14f, 0.14f, 0.14f, 0.785f, COL_NEXT);
     }
+}
+
+/* Trainee derriere le ballon sur les frappes puissantes : ruban vertical qui s'efface. */
+#define TRAIL_N 10
+static float trail[TRAIL_N][3];
+static int trail_len;
+
+static void update_trail(const Ball *b)
+{
+    float spd = sqrtf(b->vx * b->vx + b->vz * b->vz + b->vy * b->vy);
+    if (spd < 13.0f || b->held_by >= 0) { if (trail_len > 0) trail_len--; return; }
+    memmove(trail[1], trail[0], sizeof(float) * 3 * (TRAIL_N - 1));
+    trail[0][0] = b->x; trail[0][1] = b->y; trail[0][2] = b->z;
+    if (trail_len < TRAIL_N) trail_len++;
+}
+
+static void draw_trail(void)
+{
+    if (trail_len < 2) return;
+    CVtx *v = (CVtx *)sceGuGetMemory(trail_len * 2 * sizeof(CVtx));
+    for (int k = 0; k < trail_len; k++) {
+        float f = 1.0f - (float)k / trail_len;
+        float h = BALL_RADIUS * (0.9f * f + 0.1f);
+        unsigned int c = RGBA(255, 250, 220, (int)(170 * f));
+        v[k * 2] = (CVtx){ c, trail[k][0], trail[k][1] + h, trail[k][2] };
+        v[k * 2 + 1] = (CVtx){ c, trail[k][0], trail[k][1] - h, trail[k][2] };
+    }
+    sceGumMatrixMode(GU_MODEL);
+    sceGumLoadIdentity();
+    sceGumDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, trail_len * 2, 0, v);
 }
 
 static void draw_ball(const Ball *b)
@@ -575,16 +614,21 @@ void render_scene(const Match *m, float dt)
     draw_goal(m, m->hl);
     uint32_t keepers[2];
     keeper_colors(m, keepers);
+    next_switch = m->state == STATE_PLAYING ? match_switch_candidate(m) : -1;
     for (int i = 0; i < m->num_players; i++)
         draw_player(m, i, keepers, dt);
 
     const Ball *b = &m->ball;
     draw_disc(b->x, b->z, fmaxf(0.1f, 0.22f - b->y * 0.04f), COL_SHADOW);
+    update_trail(b);
+    draw_trail();
     draw_ball(b);
 }
 
-void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle)
+void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle, int pose,
+                                float shift)
 {
+    static float preview_phase;
     sceGuEnable(GU_DEPTH_TEST);
     sceGuDisable(GU_TEXTURE_2D);
     sceGuClearDepth(0);
@@ -594,7 +638,7 @@ void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts,
     sceGumPerspective(40.0f, (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.5f, 50.0f);
     sceGumMatrixMode(GU_VIEW);
     sceGumLoadIdentity();
-    ScePspFVector3 eye = { 0.0f, 1.4f, 4.6f }, at = { -1.6f, 1.05f, 0.0f }, up = { 0.0f, 1.0f, 0.0f };
+    ScePspFVector3 eye = { 0.0f, 1.4f, 4.6f }, at = { -shift, 1.05f, 0.0f }, up = { 0.0f, 1.0f, 0.0f };
     sceGumLookAt(&eye, &at, &up);
     draw_disc(0.0f, 0.0f, 0.6f, COL_SHADOW);
     AnimInput a;
@@ -603,9 +647,28 @@ void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts,
     a.celebrate = -1;
     a.time = anim_time;
     anim_time += 1.0f / 60.0f;
+    float cyc = fmodf(anim_time, 2.4f);
+    switch (pose) {
+    case PREVIEW_RUN:
+        a.speed = 5.5f;
+        preview_phase += 5.5f / 60.0f * 6.2832f / anim_stride(5.5f);
+        a.phase = preview_phase;
+        break;
+    case PREVIEW_KICK:      if (cyc < 0.6f) { a.kick = cyc / 0.6f; a.kick_left = d->foot == 1; } break;
+    case PREVIEW_CELEBRATE: a.celebrate = 0; a.celebrate_t = fmodf(anim_time, 2.8f); break;
+    case PREVIEW_AIRPLANE:  a.celebrate = 1; a.celebrate_t = 1.0f + fmodf(anim_time, 1.5f); break;
+    case PREVIEW_SKILL:     if (cyc < 0.6f) a.skill = cyc / 0.6f; break;
+    case PREVIEW_KEEPER:    a.keeper = 1; break;
+    default: break;
+    }
     lighting(1);
-    draw_body(0.0f, 0.0f, angle, &a, d, 0, render_rgb(shirt), render_rgb(shorts));
+    draw_body(0.0f, 0.0f, angle, &a, d, pose == PREVIEW_KEEPER, render_rgb(shirt), render_rgb(shorts));
     lighting(0);
+}
+
+void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle)
+{
+    render_player_preview_pose(d, shirt, shorts, angle, PREVIEW_IDLE, 1.6f);
 }
 
 /* Logo de club (§8.2) : forme pleine couleur 1, motif central couleur 2. */
