@@ -1,1 +1,52 @@
-# Deki-Football-street
+# DEKI FOOTBALL STREET
+
+Jeu de football de rue en 3D pour PSP (homebrew `EBOOT.PBP`), jouable dans l'émulateur PPSSPP
+sur Android, Windows, etc. Cahier des charges : [`docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx`](docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx).
+
+## État actuel : Phase 0 terminée côté compilation, début de Phase 1
+
+Ce qui fonctionne déjà dans le prototype :
+
+- Terrain de quartier en béton avec murets, lignes, deux buts de handball (variante A, avec gardien).
+- Match 5 contre 5 : un joueur contrôlé par vous, les autres par une IA simple
+  (placement en attaque et en défense, passes, tirs, tacles, gardiens qui arrêtent et relancent).
+- Ballon avec gravité, rebonds, frottement, murs ; buts, score, chronomètre de 3 minutes, pause, fin de match.
+- Caméra latérale dynamique qui suit le ballon.
+- Affichage du nombre d'images/seconde pour mesurer les performances (§12.5).
+
+Pas encore fait : vérification dans PPSSPP (voir [`docs/phase0-compilation.md`](docs/phase0-compilation.md)), menus,
+variante petit poteau, formats 2v2 à 6v6, audio, carrières, sauvegarde.
+
+## Commandes (préréglage provisoire)
+
+| Bouton | Action |
+|---|---|
+| Stick analogique / croix | Se déplacer |
+| R | Sprint |
+| X | Passe (vers le coéquipier dans votre direction) |
+| Carré | Tir · sans le ballon : tacle |
+| Rond | Passe lobée |
+| L | Changer de joueur |
+| START | Pause · dans la pause, SELECT recommence le match |
+
+## Compiler
+
+```bash
+sudo ./scripts/install-pspdev.sh /opt   # une seule fois
+./scripts/test.sh                        # tests de la logique de match sur PC
+./scripts/build.sh                       # produit build/EBOOT.PBP
+```
+
+Sans installation : chaque push compile l'EBOOT dans GitHub Actions (artefact `DekiFootballStreet-EBOOT`).
+Détails dans [`docs/phase0-compilation.md`](docs/phase0-compilation.md).
+
+## Organisation du code
+
+| Fichier | Rôle (§12.4) |
+|---|---|
+| `src/main.c` | Point d'entrée PSP, callbacks système, boucle de jeu, mesure du temps |
+| `src/input.c` | Lecture des commandes et traduction en actions (prépare le remappage) |
+| `src/match.c` | Règles, physique du ballon, joueurs, IA, score, chronomètre (sans dépendance PSP) |
+| `src/render.c` | Rendu 3D (libgu), caméra, HUD |
+| `src/config.h` | Dimensions du terrain et des buts, format, durée |
+| `tests/sim_test.c` | Simulation de matchs complets sur PC et vérification d'invariants |

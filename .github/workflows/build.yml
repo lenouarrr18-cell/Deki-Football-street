@@ -1,0 +1,31 @@
+name: Build EBOOT
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tests de la logique de match (PC)
+        run: ./scripts/test.sh
+
+      - name: Installer PSPDEV
+        run: sudo ./scripts/install-pspdev.sh /opt
+
+      - name: Compiler l'EBOOT.PBP
+        run: ./scripts/build.sh
+
+      - name: Preparer le dossier PSP/GAME
+        run: |
+          mkdir -p dist/PSP/GAME/DekiFootballStreet
+          cp build/EBOOT.PBP dist/PSP/GAME/DekiFootballStreet/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DekiFootballStreet-EBOOT
+          path: dist/
