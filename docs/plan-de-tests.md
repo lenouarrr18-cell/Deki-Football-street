@@ -6,13 +6,13 @@
 
 | Suite | Vérifie |
 |---|---|
-| `sim_test` | plongeons des gardiens ; tir chargé (jauge) ; modes de changement de joueur (manuel, semi-assisté, assisté, L vers le candidat) ; 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
+| `sim_test` | plongeons des gardiens ; aucune parade dans son propre but ; poteaux ; tir placé enroulé, piqué, visée au stick ; cartons et exclusions temporaires (l'exclu ne touche plus le ballon, puis revient) ; une-deux et changement de joueur directionnel ; gestes selon la direction ; tir chargé (jauge) ; modes de changement de joueur (manuel, semi-assisté, assisté, L vers le candidat) ; 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
 | `career_test` | carrière invaincue jusqu'à la coupe africaine (5 trophées) ; 30 carrières simulées ; chaque équipe d'une ligue rencontrée une fois ; un seul vainqueur en coupe ; marché (prix, budget, doublons) ; avatar (titulaire, points, plafonds, transfert) |
-| `unit_test` | options (v1, v2 et v3), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation |
-| `anim_test` | 252 poses (course, frappe des deux pieds, tacle, geste, protection, gardien, plongeon des deux côtés, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
+| `unit_test` | options (v1 à v4), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation |
+| `anim_test` | 546 poses (course, frappe des deux pieds, tête, volée, piqué, tacle debout et glissé, déséquilibre, jockey, inclinaison, gestes, protection, gardien, plongeon des deux côtés, poing, sortie, relance, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
 | `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (12 matchs, abandon, marché, échanges), carrière joueur ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 1.3)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 2.0)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -21,6 +21,24 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Menu principal : 8 entrées, musique, match de démonstration derrière
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
+
+### Nouveautés 2.0 (gameplay)
+- [ ] Gardiens : se placent sur l'angle, sortent dans les pieds (face-à-face), captent ou boxent les centres, plongent du bon côté ; une parade ne rentre jamais dans le but ; relance à la main vers un partenaire libre
+- [ ] Gardiens moins faibles : on ne marque plus à chaque tir, mais un tir bien placé (près du poteau, enroulé) passe
+- [ ] Inertie : virages plus larges en sprint et balle au pied, freinage sur demi-tour, inclinaison du corps
+- [ ] Duels d'épaule : un joueur plus costaud fait tituber l'autre ; le porteur peut perdre le ballon
+- [ ] Tir : visée au stick au relâchement ; R = tir placé enroulé (courbe visible) ; L = piqué ; poteaux et barre renvoient le ballon (son métallique, clameur)
+- [ ] Têtes et reprises de volée sur centre (R + profondeur depuis un couloir), contrôle de la poitrine
+- [ ] Tacle debout (Carré) et glissé (R + Carré) ; faute par derrière = carton ; rouge = joueur exclu au bord du terrain avec compteur
+- [ ] Interceptions des passes adverses ; jockey (X maintenu sans ballon) ; pressing d'un coéquipier (Rond maintenu)
+- [ ] Une-deux (L + X) : vous gardez le passeur, le ballon revient dans votre course
+- [ ] Gestes selon le stick : neutre = feinte, avant = crochet de vitesse / petit pont, côté = passement, arrière = roulette, R + geste = sombrero
+- [ ] L + direction : sélectionne le coéquipier dans cette direction ; en mode assisté, le contrôle ne saute plus quand vous courez vers le ballon
+- [ ] IA : marquage, appels en profondeur, passes dans la course, tirs du côté opposé au gardien
+- [ ] Animations : tête, volée, piqué, tacle debout, joueur qui titube, jockey, roulette, sombrero, poing et sortie du gardien, relance à la main ; bouche et bande sur les chaussures
+- [ ] Présentation : commentaire en haut à droite, carton brandi, bandeau « COUP D'ENVOI », filet qui se gonfle sur un but, public qui se lève sur les occasions, anneau blanc du prochain joueur, radar avec gardiens dans leur couleur
+- [ ] Pause et fin de match : possession, tirs (cadrés), interceptions, cartons
+- [ ] Écran Commandes : nouvelles commandes pour les préréglages A et B
 
 ### Nouveautés 1.3 (graphismes)
 - [ ] Sol : bandes de tonte (synthétique), grain de la latérite, béton, terrain peint ; plus sombre au pied des murets

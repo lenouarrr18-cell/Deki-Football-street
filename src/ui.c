@@ -21,9 +21,7 @@ static Match demo;
 static Screen controls_return = SCREEN_MAIN;
 static float toast_timer = 0.0f;
 /* ralenti et bandeau apres une parade spectaculaire */
-static float slowmo_timer = 0.0f, popup_timer = 0.0f, match_scale = 1.0f;
-static char popup_title[24], popup_sub[48];
-#define POPUP_TIME 1.6f
+static float slowmo_timer = 0.0f, match_scale = 1.0f;
 static const char *toast_text = "";
 static MatchSettings last_settings;
 static TeamSetup last_home, last_away;
@@ -106,6 +104,116 @@ static void play_match_sounds(const Match *m)
     if (ev & EV_GOAL)    { synth_play(SFX_CHEER, 1.0f, 0.0f); synth_play(SFX_WHISTLE, 1.0f, 0.0f); }
     if (ev & EV_KICKOFF) synth_play(SFX_WHISTLE, 1.0f, 0.0f);
     if (ev & EV_END)     synth_play(SFX_WHISTLE_END, 1.0f, 0.0f);
+    if (ev & EV_POST)    { synth_play(SFX_BOUNCE, 1.0f, pan); synth_play(SFX_CHEER, 0.35f, 0.0f); }
+    if (ev & EV_CARD)    synth_play(SFX_WHISTLE, 1.0f, 0.0f);
+}
+
+/* ---------- presentation : commentaire, cartons, coup d'envoi ---------- */
+
+#define COMMENT_TIME 2.4f
+static char comment_text[64];
+static float comment_timer, card_timer, kickoff_timer, crowd_boost, save_popup_clock;
+static int card_player = -1, card_red;
+
+static void comment_reset(void)
+{
+    comment_text[0] = 0;
+    comment_timer = card_timer = crowd_boost = 0.0f;
+    kickoff_timer = 1.6f;
+    card_player = -1;
+    save_popup_clock = 1e9f;
+}
+
+/* Une phrase courte pour chaque fait de jeu (bandeau de commentaire). */
+static void comment_update(const Match *m, float dt)
+{
+    if (comment_timer > 0.0f) comment_timer -= dt;
+    if (card_timer > 0.0f) card_timer -= dt;
+    if (kickoff_timer > 0.0f) kickoff_timer -= dt;
+    crowd_boost *= 1.0f - fminf(1.0f, 1.2f * dt);
+    if (m->events & EV_KICKOFF) kickoff_timer = 1.6f;
+    if (m->events & EV_CHANCE) crowd_boost = fmaxf(crowd_boost, 0.35f);
+    if (m->events & EV_CARD) {
+        card_player = m->last_card_player;
+        card_red = m->last_card_red;
+        card_timer = 2.6f;
+    }
+    if (m->highlight == HL_NONE || m->highlight_player < 0) return;
+    static const char *const fmt[HL_COUNT] = {
+        [HL_SHOT] = "Frappe de %s !", [HL_SAVE] = "Arrêt de %s !", [HL_PARRY] = "Parade de %s !",
+        [HL_POST] = "Sur le poteau ! %s n'a pas de chance", [HL_OVER] = "%s envoie au-dessus",
+        [HL_WIDE] = "C'est à côté pour %s", [HL_TACKLE] = "Beau tacle de %s",
+        [HL_INTERCEPT] = "Interception de %s", [HL_SKILL_STEPOVER] = "Passement de jambes de %s !",
+        [HL_SKILL_ROULETTE] = "Roulette de %s !", [HL_SKILL_KNOCK] = "%s pousse et s'envole !",
+        [HL_SKILL_FAKE] = "Feinte de frappe de %s !", [HL_SKILL_FLICK] = "Sombrero de %s !",
+        [HL_SKILL_NUTMEG] = "Petit pont de %s !", [HL_HEADER] = "Tête de %s !",
+        [HL_VOLLEY] = "Reprise de volée de %s !", [HL_YELLOW] = "Carton jaune pour %s",
+        [HL_RED] = "Carton rouge : %s exclu !", [HL_PUNCH] = "%s boxe le ballon",
+        [HL_SMOTHER] = "%s plonge dans les pieds !", [HL_CHIP] = "Piqué de %s !",
+        [HL_GIVE_GO] = "Une-deux pour %s",
+    };
+    const char *f = fmt[m->highlight];
+    if (!f) return;
+    /* une frappe banale n'ecrase pas un commentaire plus fort encore affiche */
+    if (m->highlight == HL_SHOT && comment_timer > 1.2f) return;
+    snprintf(comment_text, sizeof comment_text, f, m->players[m->highlight_player].data.name);
+    comment_timer = COMMENT_TIME;
+}
+
+static void draw_comment(const Match *m)
+{
+    if (comment_timer <= 0.0f || m->state == STATE_GOAL || !comment_text[0]) return;
+    float k = fminf(1.0f, (COMMENT_TIME - comment_timer) * 6.0f) * fminf(1.0f, comment_timer * 4.0f);
+    int w = render_text_width(comment_text, 1) + 24;
+    if (w > SCR_WIDTH - 200) w = SCR_WIDTH - 200;
+    int x = SCR_WIDTH - w - 8, y = 10;
+    int al = (int)(255 * k);
+    ui_slant(x, y, w, 15, 4, RGBA(10, 18, 42, al * 225 / 255), RGBA(3, 6, 18, al * 235 / 255));
+    render_rect(x + 4, y + 13, (int)((w - 8) * k), 2, TEAL);
+    render_text(x + 12, y + 3, 1, RGBA(255, 255, 255, al), comment_text);
+}
+
+/* Carton brandi (en haut a droite) et compteur des joueurs exclus sous le tableau d'affichage. */
+static void draw_cards(const Match *m)
+{
+    if (card_timer > 0.0f && card_player >= 0) {
+        const Player *p = &m->players[card_player];
+        float k = fminf(1.0f, (2.6f - card_timer) * 5.0f);
+        int x = SCR_WIDTH - 150, y = 32;
+        ui_grad(x, y, 142, 30, RGBA(10, 16, 36, (int)(225 * k)), RGBA(3, 6, 18, (int)(235 * k)));
+        unsigned int cc = card_red ? RGBA(220, 30, 30, 255) : RGBA(250, 210, 30, 255);
+        render_rect(x + 8, y + 4 + (int)((1.0f - k) * 8), 14, 21, RGBA(0, 0, 0, 160));
+        render_rect(x + 7, y + 3 + (int)((1.0f - k) * 8), 14, 21, cc);
+        render_text(x + 30, y + 4, 1, cc, card_red ? "CARTON ROUGE" : "CARTON JAUNE");
+        char buf[40];
+        snprintf(buf, sizeof buf, "%d %s (%s)", p->data.number, p->data.name, m->teams[p->team].abbr);
+        render_text(x + 30, y + 17, 1, WHITE, buf);
+    }
+    int line = 0;
+    for (int i = 0; i < m->num_players; i++) {
+        const Player *p = &m->players[i];
+        if (p->sinbin_timer <= 0.0f) continue;
+        char buf[40];
+        snprintf(buf, sizeof buf, "%s  %d  %ds", m->teams[p->team].abbr, p->data.number, (int)(p->sinbin_timer + 0.99f));
+        int y = 30 + line * 12 + (m->golden_goal ? 12 : 0);
+        ui_slant(8, y, render_text_width(buf, 1) + 22, 11, 3, RGBA(120, 16, 16, 220), RGBA(60, 6, 6, 230));
+        render_rect(12, y + 2, 5, 7, RGBA(230, 40, 40, 255));
+        render_text(20, y + 1, 1, WHITE, buf);
+        line++;
+    }
+}
+
+static void draw_kickoff_banner(const Match *m)
+{
+    if (kickoff_timer <= 0.0f || m->state != STATE_PLAYING || match_ctx == CTX_TUTORIAL) return;
+    float k = fmaxf(0.0f, fminf(1.0f, (1.6f - kickoff_timer) * 5.0f) * fminf(1.0f, kickoff_timer * 4.0f));
+    const char *t = "COUP D'ENVOI";
+    int w = render_text_width(t, 2) + 44;
+    int x = (SCR_WIDTH - w) / 2;
+    int y = 52 - (int)((1.0f - k) * 30);
+    ui_slant(x, y, w, 24, 8, RGBA(18, 28, 60, (int)(230 * k)), RGBA(4, 8, 22, (int)(240 * k)));
+    ui_slant(x - 2, y + 24, w, 3, 1, TEAL, TEAL);
+    render_text_centered(y + 5, 2, WHITE, t);
 }
 
 static void update_crowd(const Match *m)
@@ -113,7 +221,7 @@ static void update_crowd(const Match *m)
     float d = m->hl - fabsf(m->ball.x);
     float close = 1.0f - d / (m->hl * 0.6f);
     if (close < 0.0f) close = 0.0f;
-    synth_set_crowd(0.10f + 0.25f * close);
+    synth_set_crowd(fminf(0.7f, 0.10f + 0.25f * close + crowd_boost));
 }
 
 /* ---------- match de demonstration ---------- */
@@ -289,7 +397,8 @@ void start_game(const MatchSettings *s, const TeamSetup *home, const TeamSetup *
     match_ctx = ctx;
     match_init(&game, s, home, away, ++seed_counter * 7919u);
     game.switch_mode = options.switch_mode;
-    slowmo_timer = popup_timer = 0.0f;
+    slowmo_timer = 0.0f;
+    comment_reset();
     go(SCREEN_MATCH);
     update_crowd(&game);
     sfx(SFX_WHISTLE);
@@ -482,42 +591,36 @@ static void draw_options(void)
 
 static void draw_controls(void)
 {
-    static const char *a[][2] = {
-        { "Stick / croix", "se déplacer" },
-        { "R (maintenu)", "sprint ; immobile : protéger" },
-        { "X", "passe vers le coéquipier visé" },
-        { "Carré", "tir ; sans le ballon : tacle" },
-        { "Rond", "passe en profondeur (R + Rond : lobée)" },
-        { "Triangle", "geste ; après un but : célébrer" },
-        { "L", "changer de joueur / appel" },
-        { "START", "pause, remplacements" },
-    };
-    static const char *b[][2] = {
-        { "Stick / croix", "se déplacer" },
-        { "R (maintenu)", "sprint ; immobile : protéger" },
-        { "Carré", "passe vers le coéquipier visé" },
-        { "X", "tir ; sans le ballon : tacle" },
-        { "Triangle", "passe en profondeur (R + Tri. : lobée)" },
-        { "Rond", "geste ; après un but : célébrer" },
-        { "L", "changer de joueur / appel" },
-        { "START", "pause, remplacements" },
-    };
-    const char *(*lines)[2] = options.control_preset ? b : a;
-    draw_panel(14, 18, 452, 236);
-    draw_heading(26, TR(S_CONTROLS));
-    render_text_centered(46, 1, GREY, options.control_preset ? "Préréglage B" : "Préréglage A");
-    for (int i = 0; i < 8; i++) {
-        render_text(26, 66 + i * 18, 1, ACCENT, lines[i][0]);
-        render_text(140, 66 + i * 18, 1, WHITE, lines[i][1]);
+    /* noms des boutons selon le prereglage : tir, passe, profondeur, geste */
+    static const char *const btn[2][4] = { { "Carré", "X", "Rond", "Triangle" }, { "X", "Carré", "Triangle", "Rond" } };
+    const char *const *k = btn[options.control_preset ? 1 : 0];
+    char l[11][2][48];
+    snprintf(l[0][0], 48, "R (maintenu)");         snprintf(l[0][1], 48, "sprint ; immobile : protéger le ballon");
+    snprintf(l[1][0], 48, "%s", k[0]);              snprintf(l[1][1], 48, "tir (maintenir = puissance, stick = visée)");
+    snprintf(l[2][0], 48, "R / L + %s", k[0]);      snprintf(l[2][1], 48, "tir placé enroulé / piqué");
+    snprintf(l[3][0], 48, "%s", k[1]);              snprintf(l[3][1], 48, "passe ; L + %s : une-deux", k[1]);
+    snprintf(l[4][0], 48, "%s / R + %s", k[2], k[2]); snprintf(l[4][1], 48, "profondeur / centre ou lobe");
+    snprintf(l[5][0], 48, "%s + stick", k[3]);      snprintf(l[5][1], 48, "geste : feinte, crochet, roulette, pont");
+    snprintf(l[6][0], 48, "R + %s", k[3]);          snprintf(l[6][1], 48, "sombrero");
+    snprintf(l[7][0], 48, "%s / R + %s", k[0], k[0]); snprintf(l[7][1], 48, "sans ballon : tacle debout / glissé");
+    snprintf(l[8][0], 48, "%s / %s maintenu", k[1], k[2]); snprintf(l[8][1], 48, "jockey / pressing d'un coéquipier");
+    snprintf(l[9][0], 48, "L (+ stick)");          snprintf(l[9][1], 48, "changer de joueur (dans la direction)");
+    snprintf(l[10][0], 48, "START");               snprintf(l[10][1], 48, "pause, statistiques, remplacements");
+    draw_panel(14, 12, 452, 248);
+    draw_heading(20, TR(S_CONTROLS));
+    render_text_centered(40, 1, GREY, options.control_preset ? "Préréglage B" : "Préréglage A");
+    for (int i = 0; i < 11; i++) {
+        render_text(26, 56 + i * 15, 1, ACCENT, l[i][0]);
+        render_text(166, 56 + i * 15, 1, WHITE, l[i][1]);
     }
-    render_text_centered(214, 1, GREY, "Gauche/Droite : changer de préréglage");
-    render_text_centered(230, 1, GREY, "Menus : X valider, Rond retour");
+    render_text_centered(226, 1, GREY, "Gauche/Droite : changer de préréglage");
+    render_text_centered(240, 1, GREY, "Menus : X valider, Rond retour");
 }
 
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 1.3",
+        "DEKI FOOTBALL STREET - version 2.0",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
@@ -542,10 +645,10 @@ static const TutoStep tuto_steps[] = {
     { "Se déplacer", "Utilisez le stick ou la croix pour courir." },
     { "Sprinter", "Maintenez R en courant (l'endurance baisse)." },
     { "Passer", "Avec le ballon, visez un coéquipier et faites une passe." },
-    { "Geste technique", "Avec le ballon, déclenchez un crochet (geste)." },
-    { "Tirer", "Approchez du but adverse et tirez. Marquez !" },
-    { "Tacler", "Récupérez le ballon : tacle sans le ballon." },
-    { "Changer de joueur", "Appuyez sur L pour contrôler un autre joueur." },
+    { "Geste technique", "Geste + direction du stick : feinte, crochet, roulette." },
+    { "Tirer", "Maintenez tir, visez au stick, relâchez. Marquez !" },
+    { "Tacler", "Sans le ballon : tacle (R + tacle : glissé)." },
+    { "Changer de joueur", "L (+ stick) pour contrôler un autre joueur." },
 };
 #define TUTO_COUNT 7
 static int tuto_step;
@@ -795,10 +898,13 @@ static void draw_radar(const Match *m)
     int gh = (int)(rh * 0.5f * m->goal_hw / m->hw) + 1;
     render_rect(x - 3, (int)cy - gh, 3, gh * 2, WHITE);
     render_rect(x + rw, (int)cy - gh, 3, gh * 2, WHITE);
+    uint32_t kc[2];
+    match_keeper_colors(m, kc);
     for (int i = 0; i < m->num_players; i++) {
         const Player *p = &m->players[i];
+        if (p->sinbin_timer > 0.0f) continue;
         int px = (int)(cx + p->x / m->hl * (rw * 0.5f)), py = (int)(cy + p->z / m->hw * (rh * 0.5f));
-        unsigned int c = render_rgb(m->teams[p->team].shirt);
+        unsigned int c = render_rgb(p->role == ROLE_GOALKEEPER ? kc[p->team] : m->teams[p->team].shirt);
         if (i == m->human) {
             int a = 180 + (int)(75 * sinf(m->time_left * 8.0f));
             render_rect(px - 4, py - 4, 8, 8, RGBA(255, 255, 255, a));
@@ -849,6 +955,7 @@ static void draw_hud(const Match *m, float fps)
     if (match_ctx == CTX_TUTORIAL) draw_tutorial();
     else draw_scoreboard(m);
 
+    if (match_ctx != CTX_TUTORIAL) { draw_cards(m); draw_comment(m); draw_kickoff_banner(m); }
     radar_top = SCR_HEIGHT;
     if (options.show_radar && match_ctx != CTX_TUTORIAL) draw_radar(m);
     draw_name_tag(m);
@@ -863,20 +970,6 @@ static void draw_hud(const Match *m, float fps)
         ui_slant(bx - 6, by - 3, 152, 14, 4, RGBA(10, 16, 36, 220), RGBA(4, 6, 16, 230));
         render_text(bx, by, 1, WHITE, "TIR");
         draw_bar(bx + 28, by, 112, 8, c, col);
-    }
-
-    /* bandeau de parade : glisse depuis la gauche */
-    if (popup_timer > 0.0f && screen == SCREEN_MATCH) {
-        float in_t = (POPUP_TIME - popup_timer) * 5.0f, out_t = popup_timer * 5.0f;
-        float k = in_t < 1.0f ? in_t : (out_t < 1.0f ? out_t : 1.0f);
-        int off = (int)((1.0f - k) * -SCR_WIDTH);
-        render_rect(off, 70, SCR_WIDTH, 46, RGBA(0, 0, 0, 170));
-        render_rect(off, 70, SCR_WIDTH, 2, ACCENT);
-        render_rect(off, 114, SCR_WIDTH, 2, ACCENT);
-        if (k >= 1.0f) {
-            render_text_centered(76, 3, ACCENT, popup_title);
-            render_text_centered(102, 1, WHITE, popup_sub);
-        }
     }
 
     if (options.show_fps) {
@@ -921,38 +1014,53 @@ static void draw_hud(const Match *m, float fps)
 
 /* ---------- statistiques en direct (fenetre de la pause) ---------- */
 
-static void draw_live_stats(const Match *m, int x, int y, int w, int h)
+/* Statistiques comparees des deux equipes : possession (%), tirs (cadres), passes, tacles,
+ * interceptions, arrets, cartons. */
+static void team_stats(const Match *m, unsigned v[2][8])
 {
-    unsigned v[2][5];
-    memset(v, 0, sizeof v);
-    for (int t = 0; t < 2; t++)
+    memset(v, 0, sizeof(unsigned) * 16);
+    float pt = m->possession[0] + m->possession[1];
+    for (int t = 0; t < 2; t++) {
+        v[t][0] = pt > 0.0f ? (unsigned)(100.0f * m->possession[t] / pt + 0.5f) : 50u;
         for (int k = 0; k < SQUAD_SIZE; k++) {
             const PlayerStats *st = &m->teams[t].stats[k];
-            v[t][0] += st->shots; v[t][1] += st->passes_ok; v[t][2] += st->passes;
-            v[t][3] += st->tackles; v[t][4] += st->saves;
+            v[t][1] += st->shots; v[t][2] += st->shots_on; v[t][3] += st->passes_ok;
+            v[t][4] += st->tackles; v[t][5] += st->interceptions; v[t][6] += st->saves; v[t][7] += st->cards;
         }
-    static const char *const labels[4] = { "Tirs", "Passes réussies", "Tacles", "Arrêts" };
+    }
+    if (pt > 0.0f) v[1][0] = 100u - v[0][0];
+}
+
+static void draw_live_stats(const Match *m, int x, int y, int w, int h)
+{
+    unsigned v[2][8];
+    team_stats(m, v);
+    static const char *const labels[6] = { "Possession", "Tirs (cadrés)", "Passes réussies", "Tacles", "Interceptions", "Arrêts" };
+    static const int idx[6] = { 0, 1, 3, 4, 5, 6 };
     draw_panel(x, y, w, h);
     render_text(x + (w - render_text_width("STATISTIQUES", 1)) / 2, y + 8, 1, ACCENT, "STATISTIQUES");
     render_rect(x + 10, y + 24, 6, 10, render_rgb(m->teams[0].shirt));
     render_text(x + 20, y + 25, 1, WHITE, m->teams[0].abbr);
     render_text(x + w - 20 - render_text_width(m->teams[1].abbr, 1), y + 25, 1, WHITE, m->teams[1].abbr);
     render_rect(x + w - 16, y + 24, 6, 10, render_rgb(m->teams[1].shirt));
-    for (int r = 0; r < 4; r++) {
-        int idx = r == 0 ? 0 : r == 1 ? 1 : r + 1;
-        unsigned a = v[0][idx], b = v[1][idx];
-        int ry = y + 46 + r * 28;
-        char buf[12];
+    int step = (h - 50) / 6;
+    for (int r = 0; r < 6; r++) {
+        unsigned a = v[0][idx[r]], b = v[1][idx[r]];
+        int ry = y + 42 + r * step;
+        char buf[16];
         render_text(x + (w - render_text_width(labels[r], 1)) / 2, ry, 1, GREY, labels[r]);
-        snprintf(buf, sizeof buf, "%u", a);
+        if (r == 0) snprintf(buf, sizeof buf, "%u%%", a);
+        else if (r == 1) snprintf(buf, sizeof buf, "%u (%u)", a, v[0][2]);
+        else snprintf(buf, sizeof buf, "%u", a);
         render_text(x + 10, ry, 1, WHITE, buf);
-        snprintf(buf, sizeof buf, "%u", b);
+        if (r == 0) snprintf(buf, sizeof buf, "%u%%", b);
+        else if (r == 1) snprintf(buf, sizeof buf, "%u (%u)", b, v[1][2]);
+        else snprintf(buf, sizeof buf, "%u", b);
         render_text(x + w - 10 - render_text_width(buf, 1), ry, 1, WHITE, buf);
-        /* barre de comparaison */
         float f = a + b > 0 ? (float)a / (float)(a + b) : 0.5f;
         int bw = w - 20, aw = (int)(bw * f);
-        render_rect(x + 10, ry + 11, aw, 5, render_rgb(m->teams[0].shirt));
-        render_rect(x + 10 + aw, ry + 11, bw - aw, 5, render_rgb(m->teams[1].shirt));
+        render_rect(x + 10, ry + 11, aw, 4, render_rgb(m->teams[0].shirt));
+        render_rect(x + 10 + aw, ry + 11, bw - aw, 4, render_rgb(m->teams[1].shirt));
     }
 }
 
@@ -1028,12 +1136,20 @@ static void draw_result(void)
     }
     if (best_name) {
         snprintf(buf, sizeof buf, "%s : %s (%.1f)", TR(S_MAN_OF_MATCH), best_name, best);
-        render_text_centered(78, 1, GOOD, buf);
+        render_text_centered(74, 1, GOOD, buf);
     }
 
+    /* resume du match : possession, tirs (cadres), cartons */
+    {
+        unsigned v[2][8];
+        team_stats(&game, v);
+        snprintf(buf, sizeof buf, "Possession %u%% - %u%%   Tirs %u (%u) - %u (%u)   Cartons %u - %u",
+                 v[0][0], v[1][0], v[0][1], v[0][2], v[1][1], v[1][2], v[0][7], v[1][7]);
+        render_text_centered(88, 1, GREY, buf);
+    }
     /* notes de l'equipe du joueur (§3.3) */
-    render_text(60, 96, 1, DIM, "Joueur");
-    render_text(270, 96, 1, DIM, "B   P   Tac  Note");
+    render_text(60, 100, 1, DIM, "Joueur");
+    render_text(270, 100, 1, DIM, "B   P   Tac  Note");
     int line = 0;
     for (int k = 0; k < SQUAD_SIZE && line < 8; k++) {
         float r = match_rating(&game, 0, k);
@@ -1044,7 +1160,7 @@ static void draw_result(void)
         if (game.teams[0].club) { nm = game.teams[0].club->squad[k].name; num = game.teams[0].club->squad[k].number; }
         else for (int i = 0; i < game.team_size; i++)
             if (game.players[i].squad_index == k) { nm = game.players[i].data.name; num = game.players[i].data.number; }
-        int y = 110 + line * 12;
+        int y = 113 + line * 12;
         snprintf(buf, sizeof buf, "%2d %s", num, nm);
         int avatar = match_ctx == CTX_CAREER && game.lock_human && game.players[game.human].squad_index == k;
         render_text(60, y, 1, avatar ? ACCENT : WHITE, buf);
@@ -1225,13 +1341,11 @@ void ui_update(const InputState *in, float dt)
         match_update(&game, in, dt * match_scale);
         replay_record(&game);
         if (slowmo_timer > 0.0f) slowmo_timer -= dt;
-        if (popup_timer > 0.0f) popup_timer -= dt;
-        if ((game.events & EV_SAVE) && game.last_save_keeper >= 0) {
-            const Player *k = &game.players[game.last_save_keeper];
-            slowmo_timer = 0.9f;
-            popup_timer = POPUP_TIME;
-            snprintf(popup_title, sizeof popup_title, "%s", game.ball.held_by >= 0 ? "QUEL ARRÊT !" : "PARADE !");
-            snprintf(popup_sub, sizeof popup_sub, "%s - %s", k->data.name, game.teams[k->team].abbr);
+        comment_update(&game, dt);
+        if (save_popup_clock < 1e8f) save_popup_clock += dt;
+        if ((game.events & EV_SAVE) && game.last_save_keeper >= 0 && save_popup_clock > 12.0f) {
+            save_popup_clock = 0.0f;
+            slowmo_timer = 0.7f;   /* l'arret est annonce par le bandeau de commentaire */
             synth_play(SFX_CHEER, 0.55f, 0.0f);
         }
         play_match_sounds(&game);

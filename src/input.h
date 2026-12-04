@@ -9,6 +9,9 @@ typedef struct {
     int pass;               /* appui (front montant) */
     int shoot;              /* appui */
     int shoot_held;         /* bouton de tir maintenu (jauge de puissance) */
+    int pass_held;          /* bouton de passe maintenu (sans ballon : defense placee) */
+    int lob_held;           /* bouton de passe en profondeur maintenu (sans ballon : pressing d'un coequipier) */
+    int switch_held;        /* L maintenu (avec le ballon : modificateur, tir pique / une-deux) */
     int lob;                /* appui : passe en profondeur (R + : lobee) */
     int skill;              /* appui : geste technique */
     int switch_player;      /* appui */

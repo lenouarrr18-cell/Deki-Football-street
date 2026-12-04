@@ -45,6 +45,27 @@ par joueur de l'effectif), les joueurs (`Player` avec une copie de leur `PlayerD
 États : `PLAYING`, `GOAL` (célébration), `RESTART` (remise en jeu), `ENDED`. Les événements sonores
 sont signalés par des bits (`EV_*`) que l'interface transforme en sons.
 
+## Moteur de match 2.0
+
+- **Gardien** (`keeper_update`, `keeper_dive`, `keeper_touch`, `keeper_deflect`) : placement sur l'axe
+  but-ballon, avance limitée à 1,2 m ; temps de réaction (Défense) avant de partir ; plongeon vers le
+  point d'arrivée prévu (effet compris), vitesse bornée par l'Accélération ; prise selon Défense et
+  Contrôle et la vitesse du ballon ; sinon parade vers l'extérieur, claquette au-dessus de la barre
+  ou ballon relâché devant, toujours en éloignant le ballon du but. Sorties dans les pieds, centres
+  (prise ou poing), relance à la main ou au pied ; les adversaires s'écartent pendant qu'il a le ballon.
+- **Joueurs** : vitesse de rotation `(7 + 5 Accél.) × (1 − 0,45 min(1, v/8))`, réduite balle au pied ;
+  la course suit le corps ; `turn_rate` sert à incliner le corps. Collisions pondérées par l'Équilibre,
+  duels d'épaule (`shoulder_duel`), état `stumble_timer`.
+- **Ballon** : effet (`curl`, rotation de la vitesse en rad/s), poteaux et barre (cylindres de 6 cm),
+  `shot_live` pour reconnaître poteau, à côté, au-dessus et arrêt.
+- **Contrôle** (`resolve_control`) : interceptions sur passe adverse, tacle debout ou glissé dans un
+  cône devant le tacleur, déviation des ballons trop rapides, volées, duels aériens (`aerial_duel` :
+  poitrine ou tête).
+- **Fautes** : gravité 0 à 2, carton jaune, rouge = exclusion temporaire (`sinbin_timer`) ; un exclu
+  est ignoré partout via `active()`.
+- **Faits de jeu** : `Match.highlight` (un par image) alimente le commentaire, `EV_CHANCE`, `EV_POST`
+  et `EV_CARD` le public et les sons ; `possession[2]` est cumulée en secondes.
+
 ## Données sauvegardées
 
 Structures à types de taille fixe, taille vérifiée à la compilation (`PlayerData` 36 octets,

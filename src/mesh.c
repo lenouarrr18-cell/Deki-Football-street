@@ -240,6 +240,10 @@ void mesh_build_all(void)
     s = ellipsoid(0.04f, 0.236f, 0.103f, 0.026f, 0.008f, 0.012f, 0.0f, 1.0f);        build(M_BROW_L, &s, 6, 3);
     s = ellipsoid(-0.04f, 0.236f, 0.103f, 0.026f, 0.008f, 0.012f, 0.0f, 1.0f);       build(M_BROW_R, &s, 6, 3);
     s = capsule(-0.125f, -0.16f, 0.085f, 0.083f, 1.0f, 0.15f);                     build(M_SOCK_BAND, &s, 8, 5);
+    /* bouche et bande laterale des chaussures */
+    s = ellipsoid(0, 0.128f, 0.104f, 0.03f, 0.008f, 0.012f, 0.0f, 1.0f);            build(M_MOUTH, &s, 6, 3);
+    s = ellipsoid(0.052f, -0.03f, 0.05f, 0.01f, 0.018f, 0.085f, 0.0f, 1.0f);         build(M_BOOT_STRIPE_L, &s, 6, 3);
+    s = ellipsoid(-0.052f, -0.03f, 0.05f, 0.01f, 0.018f, 0.085f, 0.0f, 1.0f);        build(M_BOOT_STRIPE_R, &s, 6, 3);
     build_ball();
 }
 
@@ -274,6 +278,7 @@ int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
     ADD(B_HEAD, M_EAR_R, C_SKIN);
     ADD(B_HEAD, M_BROW_L, C_HAIR);
     ADD(B_HEAD, M_BROW_R, C_HAIR);
+    ADD(B_HEAD, M_MOUTH, C_HAIR);
     switch (hair) {
     case 0: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); break;
     case 2: ADD(B_HEAD, M_HAIR_AFRO, C_HAIR); break;
@@ -298,6 +303,7 @@ int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
         ADD(sh[s], M_SOCK_BAND, C_TRIM);
         ADD(ft[s], M_FOOT, C_BOOT);
         ADD(ft[s], M_SOLE, C_BOOT2);
+        ADD(ft[s], s == 0 ? M_BOOT_STRIPE_L : M_BOOT_STRIPE_R, C_WHITE);
     }
     if (accessory == 2) ADD(B_UARM_L, M_ARMBAND, C_BAND);
 #undef ADD

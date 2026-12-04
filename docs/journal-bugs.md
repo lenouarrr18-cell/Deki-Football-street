@@ -10,16 +10,22 @@
 | 6 | 1.0 | Joueur poussé hors du terrain par une collision | les collisions étaient résolues après le recadrage | recadrage après les collisions | corrigé (1.0, trouvé par `sim_test`) |
 | 7 | 1.0 | Arrêts du gardien comptés deux fois | double incrément | un seul incrément, uniquement sur tir adverse | corrigé (1.0) |
 | 8 | 1.0 | Décalages d'entiers signés dans la macro de couleur | `255 << 24` en `int` | conversion en `unsigned` | corrigé (1.0, trouvé par UBSan) |
-| 10 | 1.0 | « Could not find executable » dans PPSSPP 1.20.4 | le zip contenait `PSP/GAME/...` ; décompressé dans `PSP/GAME`, le jeu se retrouvait dans un dossier imbriqué | le zip ne contient plus qu'un dossier `DekiFootballStreet/` à mettre dans `PSP/GAME` | corrigé |
 | 9 | 1.0 | Textes qui dépassaient l'écran (commandes, clavier, carrière) | lignes trop longues | textes raccourcis, vérification automatique dans `ui_smoke_test` | corrigé (1.0) |
+| 10 | 1.0 | « Could not find executable » dans PPSSPP 1.20.4 | le zip contenait `PSP/GAME/...` ; décompressé dans `PSP/GAME`, le jeu se retrouvait dans un dossier imbriqué | le zip ne contient plus qu'un dossier `DekiFootballStreet/` à mettre dans `PSP/GAME` | corrigé |
 | 11 | 1.0 | Animations « éclatées » : joueurs en boîtes séparées | modèle en cubes sans articulations | vrais modèles 3D articulés (squelette, maillages arrondis, éclairage) et animations de course, frappe, tacle, plongeon, célébrations | corrigé (1.1), à valider dans PPSSPP |
 | 12 | 1.1 | Pied sous le sol pendant le tacle et le plongeon | angles des articulations | angles corrigés, contrôle automatique dans `anim_test` | corrigé (1.1, trouvé par `anim_test`) |
 | 13 | 1.2 | Les gardiens plongeaient aussi sur les passes et comptaient deux fois dans le test | détection trop large, seuil du test | plongeon seulement sur un tir adverse | corrigé (1.2, trouvé par `sim_test`) |
 | 14 | 1.2 | Pied qui traversait le sol quand le gardien se relève | interpolation des angles | le bassin remonte avant que le corps se redresse | corrigé (1.2, trouvé par `anim_test`) |
+| 15 | 1.3 | Le défilement du bandeau d'astuces espaçait les lettres de 8 px | ancien pas fixe de la police 8×8 | avance réelle de chaque glyphe | corrigé (1.3, vu sur les captures) |
+| 16 | 1.3 | Les captures PC étaient mises en pause au lieu de quitter le match | menu de pause parcouru trop loin | 4 appuis vers le bas | corrigé (outil de capture) |
+| 17 | 1.3 | Gardiens trop faibles : une prise ratée laissait le ballon continuer dans le but | le ballon était seulement ralenti | parades qui sortent du cadre, au-dessus ou devant le gardien ; test automatique | corrigé (2.0) |
+| 18 | 1.3 | Ballon trop rapide renvoyé vers le tireur | vitesse inversée à la réception | déviation aléatoire, sans retour en arrière | corrigé (2.0) |
+| 19 | 2.0 (dév.) | Beaucoup de buts juste après une relance du gardien | attaquants collés au gardien qui interceptaient la relance | les adversaires s'écartent de 5,5 m, relance plus tendue | corrigé (trouvé par mesure des buts) |
+| 20 | 2.0 (dév.) | Tirs enroulés qui partaient du mauvais côté | sens de rotation de l'effet inversé | même convention de rotation partout | corrigé (trouvé par mesure des tirs) |
+| 21 | 2.0 (dév.) | Gardien qui courait au-devant des tirs aériens | la sortie sur les centres se déclenchait aussi sur les tirs | sortie aérienne seulement hors tir | corrigé |
+| 22 | 2.0 (dév.) | Joueur hors du terrain à la fin d'une remise en jeu | positions de remise en jeu non recadrées | recadrage, exclus laissés au bord | corrigé (trouvé par `sim_test`) |
 
 ## Signaler un bug
 
 Indiquer : version du jeu (écran Crédits), version de PPSSPP, appareil, fps affiché, écran concerné,
 étapes pour reproduire, capture d'écran si possible.
-| 15 | 1.3 | Le défilement du bandeau d'astuces espaçait les lettres de 8 px | ancien pas fixe de la police 8×8 | avance réelle de chaque glyphe | corrigé (1.3, vu sur les captures) |
-| 16 | 1.3 | Les captures PC étaient mises en pause au lieu de quitter le match | menu de pause parcouru trop loin | 4 appuis vers le bas | corrigé (outil de capture) |

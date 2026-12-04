@@ -68,13 +68,18 @@ void input_poll(InputState *out)
         out->shoot_held = (b & PSP_CTRL_SQUARE) != 0;
         out->lob = (pressed & PSP_CTRL_CIRCLE) != 0;
         out->skill = (pressed & PSP_CTRL_TRIANGLE) != 0;
+        out->pass_held = (b & PSP_CTRL_CROSS) != 0;
+        out->lob_held = (b & PSP_CTRL_CIRCLE) != 0;
     } else {
         out->pass = (pressed & PSP_CTRL_SQUARE) != 0;
         out->shoot = (pressed & PSP_CTRL_CROSS) != 0;
         out->shoot_held = (b & PSP_CTRL_CROSS) != 0;
         out->lob = (pressed & PSP_CTRL_TRIANGLE) != 0;
         out->skill = (pressed & PSP_CTRL_CIRCLE) != 0;
+        out->pass_held = (b & PSP_CTRL_SQUARE) != 0;
+        out->lob_held = (b & PSP_CTRL_TRIANGLE) != 0;
     }
+    out->switch_held = (b & PSP_CTRL_LTRIGGER) != 0;
     out->switch_player = (pressed & PSP_CTRL_LTRIGGER) != 0;
     out->start = (pressed & PSP_CTRL_START) != 0;
     out->select = (pressed & PSP_CTRL_SELECT) != 0;

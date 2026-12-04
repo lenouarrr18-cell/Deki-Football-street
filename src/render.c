@@ -56,30 +56,7 @@ unsigned int render_rgb(uint32_t rgb)
 }
 
 /* Maillots des gardiens : les couleurs de la liste les plus eloignees des deux equipes. */
-static int color_dist2(uint32_t a, uint32_t b)
-{
-    int dr = (int)((a >> 16) & 255) - (int)((b >> 16) & 255);
-    int dg = (int)((a >> 8) & 255) - (int)((b >> 8) & 255);
-    int db = (int)(a & 255) - (int)(b & 255);
-    return dr * dr + dg * dg + db * db;
-}
-
-static void keeper_colors(const Match *m, uint32_t out[2])
-{
-    static const uint32_t cand[5] = { 0x102D5A, 0xA81A3A, 0x30C0C0, 0xE0E040, 0x9040C0 };
-    int used = -1;
-    for (int t = 0; t < 2; t++) {
-        int best = 0, bd = -1;
-        for (int k = 0; k < 5; k++) {
-            if (k == used) continue;
-            int d0 = color_dist2(cand[k], m->teams[0].shirt), d1 = color_dist2(cand[k], m->teams[1].shirt);
-            int d = d0 < d1 ? d0 : d1;
-            if (d > bd) { bd = d; best = k; }
-        }
-        out[t] = cand[best];
-        used = best;
-    }
-}
+static void keeper_colors(const Match *m, uint32_t out[2]) { match_keeper_colors(m, out); }
 
 /* ---------- memoire ---------- */
 
@@ -558,8 +535,20 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
     a.time = anim_time + i * 0.37f;
     a.kick = p->kick_anim > 0.0f ? 1.0f - p->kick_anim / 0.3f : -1.0f;
     a.kick_left = p->data.foot == 1;
-    a.tackle = p->tackle_timer > 0.0f ? 1.0f - p->tackle_timer / 0.3f : -1.0f;
-    a.skill = p->skill_timer > 0.0f ? 1.0f - p->skill_timer / 0.3f : -1.0f;
+    a.kick_type = p->kick_type == KICK_HEADER ? 1 : p->kick_type == KICK_VOLLEY ? 2 : p->kick_type == KICK_CHIP ? 3 : 0;
+    a.tackle_kind = p->tackle_kind;
+    a.tackle = p->tackle_timer > 0.0f ? 1.0f - p->tackle_timer / (p->tackle_kind ? 0.45f : 0.3f) : -1.0f;
+    float skill_len = p->skill_type == SKILL_ROULETTE ? 0.4f : p->skill_type == SKILL_FAKE ? 0.35f : 0.3f;
+    a.skill = p->skill_timer > 0.0f ? 1.0f - p->skill_timer / skill_len : -1.0f;
+    a.skill_type = p->skill_type;
+    a.stumble = p->stumble_timer > 0.0f ? 1.0f - fminf(1.0f, p->stumble_timer / 0.5f) : -1.0f;
+    a.jockey = p->jockey;
+    a.lean = -p->turn_rate * fminf(a.speed, 8.0f) * 0.012f;
+    if (p->keeper_action != GK_NONE && p->action_timer > 0.0f) {
+        static const float dur[4] = { 1.0f, 0.35f, 0.45f, 0.4f };
+        a.keeper_action = p->keeper_action;
+        a.action = 1.0f - p->action_timer / dur[p->keeper_action];
+    }
     a.shielding = p->shielding;
     a.keeper = p->role == ROLE_GOALKEEPER;
     a.holding = m->ball.held_by == i && a.keeper;
@@ -571,7 +560,7 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
     *face = p->face;
     if (m->state == STATE_GOAL && m->scorer >= 0 && p->team == m->players[m->scorer].team && p->role == ROLE_FIELD) {
         a.celebrate = i == m->scorer ? m->celebration % 3 : 3;
-        a.celebrate_t = 2.8f - m->state_timer;
+        a.celebrate_t = GOAL_PAUSE - m->state_timer;
         if (a.celebrate_t < 0.0f) a.celebrate_t = 0.0f;
         if (a.celebrate == 1) *face = p->face + a.celebrate_t * 2.5f;   /* l'avion tourne */
         a.speed = 0.0f;
@@ -609,7 +598,7 @@ static void draw_player(const Match *m, int i, const uint32_t keepers[2], float 
     /* le joueur controle est signale par l'anneau au sol et l'etiquette du HUD */
     if (i == next_switch && i != m->human) {
         /* prochain joueur selectionnable avec L : petit repere blanc */
-        draw_box(p->x, 2.3f + sinf(anim_time * 4.0f) * 0.05f, p->z, 0.14f, 0.14f, 0.14f, 0.785f, COL_NEXT);
+        draw_marker_ring(p->x, p->z, p->face, 0.25f + 0.15f * sinf(anim_time * 5.0f), COL_NEXT);
     }
 }
 
@@ -661,6 +650,17 @@ static void draw_ball(const Ball *b)
 }
 
 /* But : poteaux ronds, filet en mailles semi-transparentes (fond, toit et cotes). */
+/* Point du filet, repousse vers l'arriere autour du point d'impact du ballon. */
+static Vtx net_point(float x, float y, float z, float gx, float sgn, float amp, float iy, float iz)
+{
+    if (amp > 0.0f) {
+        float dy = y - iy, dz = z - iz;
+        float w = expf(-(dy * dy + dz * dz) / 0.35f);
+        x += sgn * amp * w * (fabsf(x - gx) / 0.9f + 0.3f);
+    }
+    return (Vtx){ x, y, z };
+}
+
 static void draw_goal(const Match *m, float gx)
 {
     float hw = m->goal_hw, h = m->goal_h;
@@ -674,25 +674,40 @@ static void draw_goal(const Match *m, float gx)
     draw_tube(bx, 0.0f, -hw, bx, bh, -hw, r * 0.5f, r * 0.5f, RGBA(200, 200, 200, 255));
     draw_tube(bx, 0.0f, hw, bx, bh, hw, r * 0.5f, r * 0.5f, RGBA(200, 200, 200, 255));
 
-    /* mailles : lignes du filet (fond incline, toit, deux cotes) */
+    /* mailles : lignes du filet (fond incline, toit, deux cotes) ; le fond se gonfle sous le ballon apres un but */
     int nz = (int)(hw * 2.0f / 0.25f), ny = (int)(h / 0.25f);
-    int max = (nz + 1) * 4 + (ny + 1) * 8 + 16;
+    const int SEG = 4;
+    int max = (nz + 1) * (2 + SEG * 2) + (ny + 1) * (6 + nz * 2) + 16;
     Vtx *v = (Vtx *)sceGuGetMemory(max * sizeof(Vtx));
     int n = 0;
-    for (int k = 0; k <= nz && n + 4 <= max; k++) {
-        float z = -hw + k * (hw * 2.0f / nz);
-        v[n++] = (Vtx){ gx, h, z };   v[n++] = (Vtx){ bx, bh, z };          /* toit */
-        v[n++] = (Vtx){ bx, bh, z };  v[n++] = (Vtx){ bx, 0.0f, z };        /* fond */
+    float amp = 0.0f, iy = 0.0f, iz = 0.0f;
+    if (m->state == STATE_GOAL && m->ball.x * sgn > 0.0f) {
+        float t = GOAL_PAUSE - m->state_timer;
+        amp = (m->has_keeper ? 0.45f : 0.25f) * expf(-2.2f * t) * (1.0f - expf(-25.0f * t));
+        iy = m->ball.y; iz = m->ball.z;
     }
-    for (int k = 0; k <= ny && n + 8 <= max; k++) {
+#define NET_PT(xx, yy, zz) net_point(xx, yy, zz, gx, sgn, amp, iy, iz)
+    for (int k = 0; k <= nz && n + 2 + SEG * 2 <= max; k++) {
+        float z = -hw + k * (hw * 2.0f / nz);
+        v[n++] = (Vtx){ gx, h, z };   v[n++] = NET_PT(bx, bh, z);           /* toit */
+        for (int q = 0; q < SEG; q++) {                                      /* fond */
+            v[n++] = NET_PT(bx, bh * (1.0f - (float)q / SEG), z);
+            v[n++] = NET_PT(bx, bh * (1.0f - (float)(q + 1) / SEG), z);
+        }
+    }
+    for (int k = 0; k <= ny && n + 6 + nz * 2 <= max; k++) {
         float t = (float)k / ny;
         float y = h * t, yb = bh * t;
-        v[n++] = (Vtx){ bx, yb, -hw }; v[n++] = (Vtx){ bx, yb, hw };        /* fond, horizontales */
-        v[n++] = (Vtx){ gx, y, -hw };  v[n++] = (Vtx){ bx, yb, -hw };       /* cotes */
-        v[n++] = (Vtx){ gx, y, hw };   v[n++] = (Vtx){ bx, yb, hw };
+        for (int q = 0; q < nz; q++) {                                       /* fond, horizontales */
+            v[n++] = NET_PT(bx, yb, -hw + q * (hw * 2.0f / nz));
+            v[n++] = NET_PT(bx, yb, -hw + (q + 1) * (hw * 2.0f / nz));
+        }
+        v[n++] = (Vtx){ gx, y, -hw };  v[n++] = NET_PT(bx, yb, -hw);        /* cotes */
+        v[n++] = (Vtx){ gx, y, hw };   v[n++] = NET_PT(bx, yb, hw);
         float xt = gx + (bx - gx) * t;
         v[n++] = (Vtx){ xt, h + (bh - h) * t, -hw }; v[n++] = (Vtx){ xt, h + (bh - h) * t, hw };   /* toit */
     }
+#undef NET_PT
     sceGumMatrixMode(GU_MODEL);
     sceGumLoadIdentity();
     sceGuColor(RGBA(235, 235, 235, 150));
@@ -761,6 +776,9 @@ static void draw_ad_boards(const Match *m)
 }
 
 /* Tribune inclinee pleine de supporters derriere le terrain ; elle saute quand on marque. */
+/* Excitation du public : monte sur les occasions, retombe doucement. */
+static float crowd_excite;
+
 static void draw_stand(const Match *m, float z_front, float x_half)
 {
     float y0 = 1.0f, y1 = 4.6f, z1 = z_front - 4.2f;
@@ -768,8 +786,6 @@ static void draw_stand(const Match *m, float z_front, float x_half)
     draw_box(0.0f, y0 * 0.5f, z_front - 0.3f, x_half * 2.0f, y0, 0.6f, 0.0f, RGBA(70, 70, 76, 255));
     draw_box(0.0f, (y1 + 1.4f) * 0.5f, z1 - 0.4f, x_half * 2.0f, y1 + 1.4f, 0.8f, 0.0f, RGBA(88, 84, 80, 255));
     bind_tex(crowd_tex, CROWD_W, CROWD_H, GU_REPEAT, GU_REPEAT);
-    float jump = m->state == STATE_GOAL ? fabsf(sinf(anim_time * 10.0f)) * 0.06f : 0.0f;
-    sceGuTexOffset(0.0f, jump);
     unsigned int tint = pal->night ? RGBA(170, 175, 200, 255) : RGBA(235, 230, 225, 255);
     /* segments de 4 m (une repetition de la texture) : le GE decoupe mal les tres grands triangles */
     int segs = (int)ceilf(x_half * 2.0f / 4.0f);
@@ -778,6 +794,11 @@ static void draw_stand(const Match *m, float z_front, float x_half)
     sceGuShadeModel(GU_SMOOTH);
     for (int k = 0; k < segs; k++) {
         float xa = -x_half + k * 4.0f, xb = fminf(x_half, xa + 4.0f), ub = (xb - xa) / 4.0f;
+        /* le public ondule doucement ; il saute sur les buts et se leve sur les occasions */
+        float jump = 0.006f * sinf(anim_time * 2.3f + k * 1.7f + z_front);
+        if (m->state == STATE_GOAL) jump += fabsf(sinf(anim_time * 10.0f + k * 0.9f)) * 0.06f;
+        else jump += crowd_excite * fabsf(sinf(anim_time * 8.0f + k * 1.3f)) * 0.045f;
+        sceGuTexOffset(0.0f, jump);
         TCVtx *v = (TCVtx *)sceGuGetMemory(4 * sizeof(TCVtx));
         v[0] = (TCVtx){ 0.0f, 0.0f, shade(tint, 0.8f), xa, y1, z1 };
         v[1] = (TCVtx){ ub, 0.0f, shade(tint, 0.8f), xb, y1, z1 };
@@ -1036,6 +1057,8 @@ void render_scene(const Match *m, float dt)
     float bs = fmaxf(0.12f, 0.26f - b->y * 0.03f);
     draw_soft_shadow(b->x + b->y * 0.3f, b->z - b->y * 0.45f, bs, bs * 0.85f, (int)fmaxf(50.0f, 170.0f - b->y * 30.0f));
     update_trail(b);
+    if (m->events & (EV_CHANCE | EV_POST)) crowd_excite = 1.0f;
+    crowd_excite *= 1.0f - fminf(1.0f, 0.9f * dt);
     draw_trail();
     draw_ball(b);
 }

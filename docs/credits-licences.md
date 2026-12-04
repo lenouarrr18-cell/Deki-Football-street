@@ -2,7 +2,7 @@
 
 ## Jeu
 
-DEKI FOOTBALL STREET, version 1.3. Conception d'après le cahier des charges DEKI FOOTBALL STREET
+DEKI FOOTBALL STREET, version 2.0. Conception d'après le cahier des charges DEKI FOOTBALL STREET
 (`docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx`). Code écrit pour le projet.
 
 ## Contenus

@@ -1,4 +1,4 @@
-# Manuel du joueur — DEKI FOOTBALL STREET 1.3
+# Manuel du joueur — DEKI FOOTBALL STREET 2.0
 
 Football de rue africain en 3D pour PSP et PPSSPP. Du 2 contre 2 au 6 contre 6, sur béton,
 terre battue, synthétique ou terrain urbain, avec des buts de handball ou des petits poteaux.
@@ -34,16 +34,30 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
 - Tir : maintenez le bouton pour remplir la jauge « TIR » (au-dessus du radar), relâchez pour frapper.
 - Après un but : bandeau aux couleurs de l'équipe, puis ralenti de l'action avec une caméra TV
   (X pour passer ; désactivable dans les Options).
-- Les gardiens plongent sur les tirs puissants (ras du sol ou en lucarne) : ils captent le ballon
-  ou le détournent sur le côté. Une belle parade déclenche un ralenti et le bandeau « PARADE ! ».
+- Les gardiens se placent sur l'angle de tir et avancent quand le ballon approche ; ils sortent dans
+  les pieds d'un attaquant seul, captent ou boxent les centres, reculent sur les lobes et plongent
+  (ras du sol ou en lucarne) avec un temps de réaction qui dépend de leurs attributs. Une parade
+  détourne le ballon hors du cadre ou au-dessus de la barre, jamais dans le but ; le gardien peut
+  aussi relâcher le ballon devant lui. Il relance à la main vers un partenaire démarqué, sinon au pied.
+- Bandeau de commentaire en haut à droite : frappes, arrêts, poteaux, tacles, interceptions, gestes,
+  têtes, volées, cartons. Un carton brandi s'affiche avec le nom du joueur ; un rouge l'exclut 45 s
+  (30 s sur un second jaune) : il attend au bord du terrain, le compteur est sous le tableau de score.
 - Les frappes puissantes laissent une traînée derrière le ballon.
 - Le sprint et les gestes techniques fatiguent ; un joueur épuisé ralentit et rate plus ses gestes.
-- Avec le ballon : passe vers le coéquipier visé, passe en profondeur dans sa course, passe lobée,
-  tir, crochet, protection du ballon (R sans direction).
-- Sans le ballon : tacle (attention aux fautes par derrière), changement de joueur avec L.
+- Les joueurs ont de l'inertie : à pleine vitesse ils tournent moins vite (encore moins balle au pied)
+  et freinent fort sur un demi-tour. Au contact, les duels d'épaule se gagnent à l'Équilibre ; le
+  perdant titube et peut perdre le ballon.
+- Avec le ballon : tir visé au stick (placé enroulé avec R, piqué avec L), passe, une-deux (L + passe),
+  profondeur, centre (R + profondeur depuis un couloir), 6 gestes selon la direction du stick,
+  protection du ballon (R sans direction). Un ballon aérien se contrôle de la poitrine, se reprend
+  de la tête ou de volée près du but.
+- Sans le ballon : tacle debout ou glissé (R), jockey (passe maintenue), pressing d'un coéquipier
+  (profondeur maintenue), interceptions automatiques sur les passes adverses, changement de joueur
+  avec L ou L + direction. Liste complète : [`commandes.md`](commandes.md).
 - Après un but de votre équipe, le bouton de geste change la célébration.
 - START : pause (reprendre, recommencer, remplacements, commandes, quitter) avec les statistiques
-  du match en direct (tirs, passes réussies, tacles, arrêts).
+  du match en direct (possession, tirs et tirs cadrés, passes réussies, tacles, interceptions, arrêts).
+  L'écran de fin rappelle la possession, les tirs, les cartons et l'homme du match.
 
 ## Carrière équipe
 

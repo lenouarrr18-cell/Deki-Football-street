@@ -46,7 +46,25 @@ typedef enum { ROLE_GOALKEEPER = 0, ROLE_FIELD = 1 } PlayerRole;
 
 typedef struct {
     uint8_t goals, assists, shots, passes, passes_ok, tackles, saves, fouls;
+    uint8_t interceptions, shots_on, cards;
 } PlayerStats;
+
+/* Gestes techniques (§6.3), choisis avec le stick au moment de l'appui. */
+typedef enum {
+    SKILL_STEPOVER = 0,     /* passement de jambes : crochet sur le cote */
+    SKILL_ROULETTE = 1,     /* roulette : demi-tour en protegeant le ballon */
+    SKILL_KNOCK = 2,        /* grand pont / acceleration : pousse le ballon loin devant */
+    SKILL_FAKE = 3,         /* feinte de frappe : arret net */
+    SKILL_FLICK = 4,        /* sombrero : ballon leve par-dessus le defenseur */
+    SKILL_NUTMEG = 5,       /* petit pont entre les jambes */
+    SKILL_COUNT
+} SkillType;
+
+/* Animation de frappe en cours. */
+typedef enum { KICK_FOOT = 0, KICK_HEADER = 1, KICK_VOLLEY = 2, KICK_CHIP = 3, KICK_POKE = 4 } KickType;
+
+/* Action speciale du gardien. */
+typedef enum { GK_NONE = 0, GK_PUNCH = 1, GK_SMOTHER = 2, GK_THROW = 3 } KeeperAction;
 
 typedef struct {
     float x, z;
@@ -64,6 +82,19 @@ typedef struct {
     float dive_dir;         /* sens du plongeon sur l'axe z (+1 / -1) */
     float dive_speed;       /* vitesse laterale pendant l'envol */
     float dive_height;      /* 0 ras du sol .. 1 lucarne */
+    float turn_rate;        /* vitesse de rotation actuelle (rad/s), pour l'inclinaison du corps */
+    float stumble_timer;    /* desequilibre / chute apres un duel ou un tacle */
+    float stumble_dir;      /* 1 = chute en avant (tacle subi), -1 = desequilibre arriere */
+    int tackle_kind;        /* 0 tacle glisse, 1 tacle debout */
+    int skill_type;         /* SkillType du geste en cours */
+    int kick_type;          /* KickType de la frappe en cours */
+    int jockey;             /* defense placee face au porteur */
+    int keeper_action;      /* KeeperAction en cours */
+    float action_timer;     /* duree restante de keeper_action / tete */
+    float run_timer;        /* une-deux ou appel : course vers l'espace */
+    float run_x, run_z;
+    float sinbin_timer;     /* exclusion temporaire (carton rouge), joueur hors du terrain */
+    int yellow;             /* cartons jaunes recus */
     int team;
     PlayerRole role;
     int squad_index;        /* index dans le club, -1 si equipe generique */
@@ -74,6 +105,7 @@ typedef struct {
     float x, y, z;
     float vx, vy, vz;
     float roll;
+    float curl;             /* effet : acceleration laterale (enroule) */
     int held_by;
     float hold_timer;
     int last_team;
@@ -115,7 +147,10 @@ enum {
     EV_EXTRA   = 1 << 11,   /* debut de la prolongation */
     EV_SUB     = 1 << 12,
     EV_SAVE    = 1 << 13,   /* arret spectaculaire en plongeon (ralenti) */
-    EV_SWITCH  = 1 << 14    /* changement du joueur controle */
+    EV_SWITCH  = 1 << 14,   /* changement du joueur controle */
+    EV_CHANCE  = 1 << 15,   /* occasion : tir cadre, poteau, arret (le public reagit) */
+    EV_POST    = 1 << 16,   /* poteau ou barre */
+    EV_CARD    = 1 << 17    /* carton */
 };
 
 typedef struct {
@@ -171,7 +206,23 @@ typedef struct {
     float shot_charge;      /* jauge du tir en cours de chargement, < 0 si aucun */
     float frame_dt;
     int last_save_keeper;   /* gardien de la derniere parade (ralenti) */
+    float possession[2];    /* temps de possession (s) */
+    int last_card_player;   /* dernier carton (affichage), -1 aucun */
+    int last_card_red;
+    int give_go_from;       /* une-deux : passeur qui attend le retour, -1 aucun */
+    float give_go_timer;
+    int highlight;          /* HighlightId du dernier fait de jeu, pour le commentaire */
+    int highlight_player;
+    int post_hit;           /* le ballon vient de toucher un poteau */
+    int shot_live;          /* un tir est en cours (pour poteau, a cote, arret) */
 } Match;
+
+/* Faits de jeu commentes a l'ecran. */
+typedef enum {
+    HL_NONE, HL_SHOT, HL_SAVE, HL_PARRY, HL_POST, HL_OVER, HL_WIDE, HL_TACKLE, HL_INTERCEPT, HL_SKILL_STEPOVER,
+    HL_SKILL_ROULETTE, HL_SKILL_KNOCK, HL_SKILL_FAKE, HL_SKILL_FLICK, HL_SKILL_NUTMEG, HL_HEADER, HL_VOLLEY,
+    HL_YELLOW, HL_RED, HL_PUNCH, HL_SMOTHER, HL_CHIP, HL_GIVE_GO, HL_COUNT
+} HighlightId;
 
 void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, unsigned int seed);
 void match_update(Match *m, const InputState *in, float dt);
@@ -181,6 +232,7 @@ int match_winner(const Match *m);
 /* Remplacement : le joueur du poste slot sort, le remplacant bench_pos entre. Renvoie 1 si fait. */
 int match_substitute(Match *m, int team, int slot, int bench_pos);
 /* Joueur que L selectionnerait maintenant (indicateur au-dessus de lui), -1 si aucun. */
+void match_keeper_colors(const Match *m, uint32_t out[2]);
 int match_switch_candidate(const Match *m);
 /* Note sur 10 d'un joueur de l'effectif (§3.3) ; 0 s'il n'a pas joue. */
 float match_rating(const Match *m, int team, int squad_index);

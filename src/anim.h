@@ -40,6 +40,14 @@ typedef struct {
     float dive_height;  /* 0 plongeon ras du sol, 1 plongeon haut (lucarne) */
     int celebrate;      /* -1 aucune, 0 sauts, 1 avion, 2 genoux, 3 joie d'un coequipier */
     float celebrate_t;  /* temps depuis le debut de la celebration */
+    int kick_type;      /* 0 pied, 1 tete, 2 volee, 3 pique, 4 tacle debout (pied en avant) */
+    int tackle_kind;    /* 0 tacle debout, 1 tacle glisse */
+    float stumble;      /* progression d'un desequilibre 0..1, < 0 si aucun */
+    int jockey;         /* defense placee, en pas chasses */
+    float lean;         /* inclinaison dans les virages (rad, + vers la gauche du joueur) */
+    int skill_type;     /* geste : 0 passement, 1 roulette, 2 acceleration, 3 feinte, 4 sombrero, 5 petit pont */
+    int keeper_action;  /* 0 aucune, 1 poing, 2 sortie dans les pieds, 3 relance a la main */
+    float action;       /* progression de l'action du gardien 0..1 */
 } AnimInput;
 
 typedef struct { Mat4 bone[B_COUNT]; } Skeleton;

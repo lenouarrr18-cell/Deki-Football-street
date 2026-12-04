@@ -2,21 +2,46 @@
 
 Deux préréglages, au choix dans *Options → Commandes* ou dans l'écran *Commandes* (Gauche/Droite).
 
+## Avec le ballon
+
 | Action | Préréglage A (défaut) | Préréglage B |
 |---|---|---|
 | Se déplacer | Stick / croix | Stick / croix |
 | Sprint (maintenu) | R | R |
-| Protéger le ballon | R sans direction, avec le ballon | idem |
-| Passe courte vers le coéquipier visé | X | Carré |
-| Passe en profondeur | Rond | Triangle |
-| Passe lobée | R + Rond | R + Triangle |
-| Tir : maintenir pour charger la jauge, relâcher pour frapper | Carré | X |
-| Tacle / interception (sans le ballon) | Carré | X |
-| Geste technique (crochet, dans la direction du stick) | Triangle | Rond |
+| Protéger le ballon | R sans direction | idem |
+| Tir : maintenir pour charger, viser au stick, relâcher pour frapper | Carré | X |
+| Tir placé enroulé (au relâchement) | R + Carré | R + X |
+| Piqué (au relâchement) | L + Carré | L + X |
+| Passe vers le coéquipier visé | X | Carré |
+| Une-deux (le passeur garde le contrôle et file dans l'espace) | L + X | L + Carré |
+| Passe en profondeur dans la course | Rond | Triangle |
+| Centre (depuis un couloir) ou passe lobée | R + Rond | R + Triangle |
+| Geste technique (voir ci-dessous) | Triangle + stick | Rond + stick |
+| Sombrero (ballon levé par-dessus le défenseur) | R + Triangle | R + Rond |
 | Célébration (après un but de votre équipe) | Triangle | Rond |
-| Changer de joueur (vers le repère blanc) | L | L |
+
+Gestes techniques, selon la direction du stick par rapport à la course du joueur :
+
+| Stick | Geste |
+|---|---|
+| neutre | feinte de frappe |
+| vers l'avant | crochet de vitesse (pousser et sprinter) ; petit pont si un défenseur est collé face à vous |
+| sur le côté | passement de jambes |
+| vers l'arrière | roulette |
+| R + geste | sombrero |
+
+## Sans le ballon
+
+| Action | Préréglage A | Préréglage B |
+|---|---|---|
+| Tacle debout (court, on reste sur ses appuis) | Carré | X |
+| Tacle glissé (long, risqué : au sol si raté, carton si par derrière) | R + Carré | R + X |
+| Jockey : défense placée face au porteur, en pas chassés (maintenu) | X | Carré |
+| Pressing : le coéquipier le plus proche va presser le porteur (maintenu) | Rond | Triangle |
+| Changer de joueur (repère blanc) | L | L |
+| Changer de joueur dans une direction | L + stick | L + stick |
 | Demander la passe (carrière joueur) | L | L |
-| Pause, remplacements | START | START |
+| Pause, statistiques, remplacements | START | START |
 
 Dans les menus : X valide, Rond revient, croix ou stick pour naviguer, Gauche/Droite pour régler.
 Clavier virtuel : X tape la lettre, Carré efface, Triangle ajoute un espace, START valide, Rond annule.
@@ -26,13 +51,14 @@ Changement de joueur (*Options → Changement de joueur*) :
 | Mode | Fonctionnement |
 |---|---|
 | Manuel | L seulement ; le contrôle passe aussi au receveur de vos passes |
-| Semi-assisté (défaut) | comme Manuel, et le coéquipier qui récupère le ballon est sélectionné automatiquement |
-| Assisté | comme Semi-assisté, et en défense le joueur le mieux placé est pris automatiquement |
+| Semi-assisté (défaut) | comme Manuel, et le coéquipier qui récupère le ballon est sélectionné automatiquement (sauf pendant une une-deux) |
+| Assisté | comme Semi-assisté, et en défense le joueur le mieux placé est pris automatiquement, sauf si vous courez déjà vers le ballon |
 
-Le petit repère blanc au-dessus d'un coéquipier indique le joueur que L sélectionnera : le plus
-rapide à atteindre le ballon, avec un avantage, en défense, pour ceux placés entre le ballon et votre but.
+L'anneau blanc au sol indique le coéquipier que L sélectionnera : le plus rapide à atteindre le
+ballon, avec un avantage, en défense, pour ceux placés entre le ballon et votre but.
 
-Jauge de tir : un tir à peine effleuré est un tir placé, peu puissant ; une jauge pleine donne une
-frappe puissante qui monte davantage (risque de passer au-dessus). Le tir part seul quand la jauge est pleine.
+Jauge de tir : la hauteur dépend de la jauge (pleine = frappe puissante qui risque de passer
+au-dessus). La précision baisse sous la pression d'un défenseur, en pleine course et du mauvais pied.
+Le tir part seul quand la jauge est pleine.
 
 Caméra (§6.5) : distance, hauteur et réactivité réglables dans *Options* (0 à 4).

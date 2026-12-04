@@ -12,7 +12,7 @@ static AnimInput base(void)
 {
     AnimInput a;
     memset(&a, 0, sizeof a);
-    a.kick = a.tackle = a.skill = a.dive = -1.0f;
+    a.kick = a.tackle = a.skill = a.dive = a.stumble = -1.0f;
     a.celebrate = -1;
     return a;
 }
@@ -42,7 +42,7 @@ int main(void)
 
     /* toutes les poses sur une grille de parametres */
     int poses = 0;
-    for (int kind = 0; kind < 12; kind++)
+    for (int kind = 0; kind < 26; kind++)
         for (int f = 0; f <= 20; f++) {
             AnimInput a = base();
             float t = f / 20.0f;
@@ -57,7 +57,14 @@ int main(void)
             case 6: a.shielding = 1; break;
             case 7: a.keeper = 1; a.holding = f & 1; break;
             case 8: a.keeper = 1; a.dive = t; a.dive_side = (f & 1) ? 1.0f : -1.0f; break;
-            default: a.celebrate = kind - 9; a.celebrate_t = t * 2.8f; break;
+            case 9: case 10: case 11: case 12: a.celebrate = kind - 9; a.celebrate_t = t * 2.8f; break;
+            case 13: case 14: case 15: case 16: a.kick = t; a.kick_type = kind - 12; break;   /* tete, volee, pique, pied tendu */
+            case 17: a.tackle = t; a.tackle_kind = 1; break;
+            case 18: a.stumble = t; a.speed = 3.0f; break;
+            case 19: a.jockey = 1; a.speed = 2.0f; a.phase = t * 6.2832f; break;
+            case 20: a.speed = 7.0f; a.phase = t * 6.2832f; a.lean = (f & 1) ? 0.4f : -0.4f; break;
+            case 21: case 22: a.skill = t; a.skill_type = kind == 21 ? 1 : 4; break;
+            default: a.keeper = 1; a.keeper_action = kind - 22; a.action = t; break;   /* poing, sortie, relance */
             }
             Skeleton s;
             anim_skeleton(&a, &s);
@@ -71,7 +78,7 @@ int main(void)
                     CHECK(fabsf(l - 1.0f) < 0.01f, "pose %d os %d echelle %f", kind, b, l);
                 }
             float head = s.bone[B_HEAD].m[13];
-            if (kind <= 3 || kind == 6 || kind == 7)
+            if (kind <= 3 || kind == 6 || kind == 7 || kind == 20)
                 CHECK(head > (kind == 7 ? 1.2f : 1.35f) && head < 1.9f, "pose %d/%d tete a %f m", kind, f, head);
             float fl = foot_y(&s, B_FOOT_L), fr = foot_y(&s, B_FOOT_R);
             CHECK(fl > -0.15f && fr > -0.15f, "pose %d/%d pied sous le sol (%f, %f)", kind, f, fl, fr);

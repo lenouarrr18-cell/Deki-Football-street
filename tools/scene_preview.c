@@ -7,6 +7,7 @@
 #include <string.h>
 #include "../src/ui_internal.h"
 #include "pspgu.h"
+#include "../src/anim.h"
 
 void input_set_preset(int p) { (void)p; }
 
@@ -22,6 +23,7 @@ SaveResult save_write_career(int s, const Career *c) { (void)s; (void)c; return 
 void save_delete_career(int s) { (void)s; }
 
 static const char *dir;
+static char path_buf[64];
 
 static void step(InputState *in)
 {
@@ -53,20 +55,34 @@ static void play(int surface, int bounds, const char *name, int with_goal)
     if (with_goal) {
         int goal_fr = -1;
         char buf[64];
-        for (int fr = 0; fr < 60 * 60 * 10 && screen == SCREEN_MATCH; fr++) {
+        int got_replay = 0, got_dive = 0, got_slide = 0, got_head = 0;
+        for (int fr = 0; fr < 60 * 60 * 3 && screen == SCREEN_MATCH; fr++) {
             in.move_x = (fr / 120) % 2 ? 1.0f : -1.0f;
             in.move_z = (fr / 75) % 3 - 1.0f;
             if (fr % 40 == 0) in.shoot = 1;
             ui_update(&in, 1.0f / 60.0f);
             memset(&in, 0, sizeof in);
+            if (screen != SCREEN_MATCH) break;
+            /* actions : plongeon du gardien, tacle glisse, tete */
+            int action = 0;
+            for (int i = 0; i < game.num_players && game.state == STATE_PLAYING; i++) {
+                const Player *p = &game.players[i];
+                const char *tag = NULL;
+                if (!got_dive && p->dive_timer > DIVE_TIME - 0.42f && p->dive_timer < DIVE_TIME - 0.36f) { got_dive = 1; tag = "plongeon"; }
+                else if (!got_slide && p->tackle_kind && p->tackle_timer > 0.18f && p->tackle_timer < 0.22f) { got_slide = 1; tag = "tacle"; }
+                else if (!got_head && p->kick_type == KICK_HEADER && p->kick_anim > 0.12f && p->kick_anim < 0.16f) { got_head = 1; tag = "tete"; }
+                if (tag) { snprintf(buf, sizeof buf, "%s_%s", name, tag); action = 1; break; }
+            }
+            ui_draw(1.0f / 60.0f, 60.0f);
+            if (action) snap(buf);
             int want = goal_fr < 0 && game.state == STATE_GOAL && game.state_timer < GOAL_PAUSE - 0.5f;
-            if (want || (goal_fr >= 0 && fr == goal_fr + 150)) ui_draw(1.0f / 60.0f, 60.0f);
-            else if (goal_fr >= 0 && fr > goal_fr + 100) ui_draw(1.0f / 60.0f, 60.0f);  /* camera du ralenti */
             if (want) { goal_fr = fr; snprintf(buf, sizeof buf, "%s_but", name); snap(buf); }
-            if (goal_fr >= 0 && fr == goal_fr + 150) { snprintf(buf, sizeof buf, "%s_ralenti", name); snap(buf); break; }
+            if (goal_fr >= 0 && fr == goal_fr + 150) { snprintf(buf, sizeof buf, "%s_ralenti", name); snap(buf); got_replay = 1; }
+            if (got_replay && got_dive && got_head && got_slide) break;
         }
     }
     in.start = 1; step(&in);
+    if (with_goal) { snprintf(path_buf, sizeof path_buf, "%s_pause", name); snap(path_buf); }
     /* quitter : dernier element du menu pause */
     for (int k = 0; k < 4; k++) { in.down = 1; step(&in); }
     in.confirm = 1; step(&in);

@@ -352,6 +352,182 @@ static void pose_celebrate(Joints *j, int type, float t)
     }
 }
 
+/* Tete : impulsion, corps arque en arriere puis fouette vers l'avant. */
+static void pose_header(Joints *j, float t)
+{
+    float jump = sinf(clampf(t, 0.0f, 1.0f) * PI);
+    float whip = t < 0.45f ? -0.35f * smooth(t / 0.45f) : lerpf(-0.35f, 0.45f, smooth((t - 0.45f) / 0.3f));
+    for (int s = 0; s < 2; s++) {
+        j->thigh[s] = 0.25f + 0.3f * jump;
+        j->knee[s] = 0.4f + 0.7f * jump;
+        j->ankle[s] = 0.3f * jump;
+        j->arm_abd[s] = 0.7f + 0.5f * jump;
+        j->arm_swing[s] = 0.6f * jump;
+        j->elbow[s] = 0.9f;
+    }
+    j->pelvis_y = SK_PELVIS_Y - 0.08f + 0.38f * jump;
+    j->torso_lean = whip;
+    j->head_pitch = whip * 0.8f;
+}
+
+/* Volee : jambe haute, corps penche sur le cote oppose. */
+static void pose_volley(Joints *j, float t, int k)
+{
+    pose_kick(j, t, k);
+    float u = sinf(clampf(t, 0.0f, 1.0f) * PI);
+    float sk = k == 1 ? 1.0f : -1.0f;
+    j->thigh[k] += 0.45f * u;
+    j->spread[k] = 0.55f * u;
+    j->torso_roll = sk * 0.45f * u;
+    j->pelvis_roll = sk * 0.25f * u;
+    j->arm_abd[k] = 1.3f;
+}
+
+/* Pique : frappe courte sous le ballon, corps en arriere. */
+static void pose_chip(Joints *j, float t, int k)
+{
+    pose_kick(j, t, k);
+    if (t > 0.5f) j->thigh[k] = lerpf(1.15f, 0.55f, smooth((t - 0.5f) / 0.3f));
+    j->ankle[k] = -0.4f;
+    j->torso_lean = -0.25f;
+}
+
+/* Tacle debout : jambe tendue en avant et sur le cote, appui flechi. */
+static void pose_poke(Joints *j, float t, int k)
+{
+    float e = sinf(clampf(t, 0.0f, 1.0f) * PI);
+    int o = 1 - k;
+    j->thigh[k] = 0.95f * e;
+    j->knee[k] = 0.15f;
+    j->spread[k] = 0.35f * e;
+    j->ankle[k] = 0.4f;
+    j->thigh[o] = 0.35f;
+    j->knee[o] = 0.9f * e + 0.3f;
+    j->pelvis_y = SK_PELVIS_Y - 0.18f * e;
+    j->torso_lean = 0.25f * e;
+    j->arm_abd[0] = j->arm_abd[1] = 0.8f;
+    j->elbow[0] = j->elbow[1] = 0.5f;
+}
+
+/* Desequilibre : buste en avant, bras qui battent, jambes qui cherchent l'appui. */
+static void pose_stumble(Joints *j, float t, float time)
+{
+    float e = sinf(clampf(t, 0.0f, 1.0f) * PI);
+    j->torso_lean += 0.6f * e;
+    j->torso_roll += 0.25f * e * sinf(time * 11.0f);
+    j->pelvis_y -= 0.12f * e;
+    for (int s = 0; s < 2; s++) {
+        j->arm_abd[s] = 0.6f + 0.7f * e * (0.5f + 0.5f * sinf(time * 14.0f + s * 2.0f));
+        j->arm_swing[s] = 0.8f * e * sinf(time * 9.0f + s * PI);
+        j->knee[s] += 0.4f * e;
+    }
+    j->head_pitch = 0.3f * e;
+}
+
+/* Jockey : accroupi, de profil, bras ecartes pour l'equilibre. */
+static void pose_jockey(Joints *j)
+{
+    for (int s = 0; s < 2; s++) {
+        j->spread[s] = 0.22f;
+        j->thigh[s] = 0.45f;
+        j->knee[s] = 0.85f;
+        j->ankle[s] = -0.3f;
+        j->arm_abd[s] = 0.55f;
+        j->arm_swing[s] = 0.25f;
+        j->elbow[s] = 0.7f;
+    }
+    j->pelvis_y = SK_PELVIS_Y - 0.17f;
+    j->torso_lean = 0.35f;
+    j->pelvis_yaw = 0.35f;
+    j->torso_twist = -0.3f;
+}
+
+/* Variantes des gestes techniques. */
+static void pose_skill_type(Joints *j, float t, int type, float *spin)
+{
+    *spin = 0.0f;
+    switch (type) {
+    case 1:     /* roulette : semelle sur le ballon et pivot complet */
+        pose_skill(j, t);
+        j->thigh[1] = 0.5f * sinf(t * PI);
+        j->knee[1] = 0.7f;
+        j->ankle[1] = -0.5f;
+        *spin = -6.2832f * smooth(t);
+        break;
+    case 2:     /* acceleration : poussee du ballon et depart en sprint */
+        pose_run(j, 8.0f, t * 2.0f * PI);
+        j->torso_lean = 0.45f;
+        break;
+    case 4:     /* sombrero : talon qui leve le ballon par-dessus */
+        pose_idle(j, 0.0f);
+        j->thigh[1] = -0.5f * sinf(t * PI);
+        j->knee[1] = 1.9f * sinf(t * PI);
+        j->ankle[1] = 0.6f;
+        j->knee[0] = 0.5f;
+        j->torso_lean = 0.25f;
+        j->arm_abd[0] = j->arm_abd[1] = 0.7f;
+        break;
+    case 5:     /* petit pont : interieur du pied, glisse entre les jambes */
+        pose_poke(j, t, 1);
+        j->spread[1] = -0.15f;
+        j->thigh[1] *= 0.6f;
+        break;
+    default:    /* passement de jambes (et feinte) */
+        pose_skill(j, t);
+        break;
+    }
+}
+
+/* Gardien : poing (sortie aerienne), sortie dans les pieds, relance a la main. */
+static void pose_keeper_action(Joints *j, int action, float t)
+{
+    float e = sinf(clampf(t, 0.0f, 1.0f) * PI);
+    switch (action) {
+    case 1:
+        for (int s = 0; s < 2; s++) {
+            j->arm_swing[s] = 2.9f * e;
+            j->arm_abd[s] = 0.15f;
+            j->elbow[s] = 0.2f;
+            j->thigh[s] = 0.2f + 0.4f * e;
+            j->knee[s] = 0.3f + 0.8f * e;
+        }
+        j->thigh[1] = 0.9f * e;
+        j->knee[1] = 1.4f * e;
+        j->pelvis_y = SK_PELVIS_Y + 0.45f * e;
+        j->torso_lean = -0.15f * e;
+        j->head_pitch = -0.5f * e;
+        break;
+    case 2: {
+        float d = smooth(t * 2.5f);
+        memset(j, 0, sizeof *j);
+        j->pelvis_y = lerpf(SK_PELVIS_Y - 0.15f, 0.28f, d);
+        j->pelvis_pitch = -1.35f * d;
+        j->torso_lean = 0.2f * d;
+        for (int s = 0; s < 2; s++) {
+            j->arm_swing[s] = 1.5f + 0.9f * d;
+            j->arm_abd[s] = 0.25f;
+            j->elbow[s] = 0.3f;
+            j->thigh[s] = 0.8f * (1.0f - d);    /* s'accroupit avant de plonger */
+            j->knee[s] = 1.5f * (1.0f - d) + 0.3f;
+        }
+        j->head_pitch = -0.9f * d;
+        break;
+    }
+    case 3:
+        j->arm_swing[1] = lerpf(-1.2f, 2.6f, smooth(t));
+        j->elbow[1] = 0.2f;
+        j->arm_abd[1] = 0.25f;
+        j->arm_swing[0] = 0.8f;
+        j->thigh[0] = 0.6f * e;
+        j->knee[0] = 0.3f;
+        j->torso_lean = lerpf(-0.25f, 0.3f, smooth(t));
+        j->torso_twist = lerpf(-0.5f, 0.35f, smooth(t));
+        break;
+    default:
+        break;
+    }
+}
+
 /* ---------- squelette ---------- */
 
 void anim_skeleton(const AnimInput *in, Skeleton *out)
@@ -368,9 +544,33 @@ void anim_skeleton(const AnimInput *in, Skeleton *out)
     }
     if (in->holding && in->dive < 0.0f) { tmp = j; pose_holding(&tmp); j = tmp; }
     if (in->shielding) { tmp = j; pose_shield(&tmp); blend(&j, &tmp, 0.85f); }
-    if (in->skill >= 0.0f) { tmp = j; pose_skill(&tmp, in->skill); j = tmp; }
-    if (in->kick >= 0.0f) { tmp = j; pose_kick(&tmp, in->kick, in->kick_left ? 0 : 1); j = tmp; }
-    if (in->tackle >= 0.0f) pose_tackle(&j, in->tackle);
+    if (in->jockey) { tmp = j; pose_jockey(&tmp); blend(&j, &tmp, 0.8f); }
+    /* inclinaison dans les virages, plus marquee en course */
+    if (in->lean != 0.0f) {
+        float l = clampf(in->lean, -0.35f, 0.35f) * w_run;
+        j.pelvis_roll += l * 0.6f;
+        j.torso_roll += l * 0.5f;
+    }
+    float spin = 0.0f;
+    if (in->skill >= 0.0f) { tmp = j; pose_skill_type(&tmp, in->skill, in->skill_type, &spin); j = tmp; j.pelvis_yaw += spin; }
+    if (in->kick >= 0.0f) {
+        int k = in->kick_left ? 0 : 1;
+        tmp = j;
+        switch (in->kick_type) {
+        case 1: pose_header(&tmp, in->kick); break;
+        case 2: pose_volley(&tmp, in->kick, k); break;
+        case 3: pose_chip(&tmp, in->kick, k); break;
+        case 4: pose_poke(&tmp, in->kick, k); break;
+        default: pose_kick(&tmp, in->kick, k); break;
+        }
+        j = tmp;
+    }
+    if (in->tackle >= 0.0f) {
+        if (in->tackle_kind) pose_tackle(&j, in->tackle);
+        else { tmp = j; pose_poke(&tmp, in->tackle, in->kick_left ? 0 : 1); j = tmp; }
+    }
+    if (in->stumble >= 0.0f) pose_stumble(&j, in->stumble, in->time);
+    if (in->keeper_action > 0 && in->dive < 0.0f) pose_keeper_action(&j, in->keeper_action, in->action);
     if (in->dive >= 0.0f) {
         float sec = in->dive * DIVE_TIME;
         pose_dive(&tmp, sec, in->dive_side, in->dive_height, in->holding);

@@ -41,6 +41,13 @@ static void run_match_teams(const MatchSettings *s, const TeamSetup *h, const Te
             CHECK(finite3(p->x, p->z, p->face), "seed %u : joueur %d non fini", seed, i);
             CHECK(fabsf(p->x) <= m.hl + ext && fabsf(p->z) <= m.hw + ext, "seed %u : joueur %d hors terrain", seed, i);
         }
+        if (m.events & EV_GOAL) {
+            int k = b->last_kicker;
+            CHECK(k < 0 || m.players[k].role != ROLE_GOALKEEPER || m.players[k].team == m.last_scorer_team,
+                  "seed %u : parade du gardien dans son propre but", seed);
+        }
+        for (int i = 0; i < m.num_players; i++)
+            if (m.players[i].sinbin_timer > 0.0f) CHECK(b->controller != i && b->held_by != i, "seed %u : joueur exclu en jeu", seed);
         if (b->held_by >= 0 && prev_held < 0) (*catches)++;
         prev_held = b->held_by;
         if (failures > 20) return;
@@ -114,7 +121,7 @@ static void test_human_shot(int goal_type)
     if (goal_type == GOAL_SMALL)
         CHECK(m.score[0] == 1, "petit poteau : tir face au but vide non marque (x=%f y=%f)", m.ball.x, m.ball.y);
     else
-        CHECK(m.score[0] == 1 || m.ball.held_by == keeper, "handball : ni but ni arret");
+        CHECK(m.score[0] == 1 || m.ball.held_by == keeper || m.last_save_keeper == keeper, "handball : ni but ni arret");
 }
 
 static void test_kickoff_after_goal(void)
@@ -327,6 +334,205 @@ static void test_switch_modes(void)
     printf("Changement de joueur : manuel, semi-assiste, assiste et L verifies\n");
 }
 
+
+/* Place un joueur humain balle au pied face au but adverse, les autres loin. */
+static void solo_setup(Match *m, int goal_type, unsigned seed, float x, float z)
+{
+    MatchSettings s;
+    settings_default(&s);
+    s.goal_type = goal_type;
+    match_init(m, &s, NULL, NULL, seed);
+    int keeper = m->has_keeper ? m->team_size : -1;
+    for (int i = 0; i < m->num_players; i++) {
+        if (i == m->human || i == keeper) continue;
+        m->players[i].x = -m->hl + 1.0f;
+        m->players[i].home_x = m->players[i].x;
+    }
+    Player *h = &m->players[m->human];
+    h->x = x; h->z = z; h->face = 1.5708f;
+    m->ball.x = h->x + 0.45f; m->ball.z = h->z; m->ball.y = BALL_RADIUS;
+}
+
+/* Tir humain avec modificateur : 0 normal, 1 place (R), 2 pique (L). Rend la balle juste apres le depart. */
+static void human_shot_mode(Match *m, int mode, float aim_z)
+{
+    InputState in;
+    memset(&in, 0, sizeof in);
+    in.move_x = 1.0f;
+    match_update(m, &in, 1.0f / 60.0f);
+    in.shoot = 1; in.shoot_held = 1;
+    match_update(m, &in, 1.0f / 60.0f);
+    in.shoot = 0;
+    for (int f = 0; f < 15; f++) match_update(m, &in, 1.0f / 60.0f);
+    in.shoot_held = 0;
+    in.move_x = 1.0f; in.move_z = aim_z;
+    in.sprint = mode == 1; in.switch_held = mode == 2;
+    match_update(m, &in, 1.0f / 60.0f);
+}
+
+static void test_shot_types(void)
+{
+    Match m;
+    solo_setup(&m, GOAL_HANDBALL, 21, 10.0f, 0.0f);
+    human_shot_mode(&m, 1, 0.6f);
+    CHECK(m.shot_live && fabsf(m.ball.curl) > 0.05f, "tir place : effet attendu (curl=%f)", m.ball.curl);
+    solo_setup(&m, GOAL_HANDBALL, 22, 10.0f, 0.0f);
+    human_shot_mode(&m, 2, 0.0f);
+    CHECK(m.players[m.human].kick_type == KICK_CHIP && m.ball.vy > 4.0f, "pique : ballon leve (vy=%f)", m.ball.vy);
+    /* visee au stick : vers +z, le ballon part vers +z */
+    solo_setup(&m, GOAL_SMALL, 23, m.hl - 8.0f, 0.0f);
+    human_shot_mode(&m, 0, 1.0f);
+    CHECK(m.ball.vz > 0.2f, "visee au stick ignoree (vz=%f)", m.ball.vz);
+    printf("Tirs : place enroule, pique et visee au stick verifies\n");
+}
+
+/* Le gardien ne relache jamais le ballon dans son but ; les poteaux renvoient le ballon. */
+static void test_keeper_and_posts(void)
+{
+    int in_goal = 0, touched = 0;
+    for (unsigned seed = 1; seed <= 200; seed++) {
+        Match m;
+        MatchSettings s;
+        settings_default(&s);
+        match_init(&m, &s, NULL, NULL, seed);
+        m.human = -1;
+        int k = m.team_size;                      /* gardien de l'equipe 1, but en +x */
+        Player *gk = &m.players[k];
+        for (int i = 0; i < m.num_players; i++) if (i != k) { m.players[i].x = -m.hl + 2.0f; m.players[i].home_x = m.players[i].x; }
+        gk->x = m.hl - 0.8f; gk->z = 0.0f;
+        /* frappe adverse a bout portant, droit sur le gardien (pas de plongeon possible) */
+        Ball *b = &m.ball;
+        b->x = m.hl - 4.0f; b->z = (seed % 5) * 0.1f - 0.2f; b->y = 0.6f + (seed % 7) * 0.2f;
+        b->vx = 14.0f + (seed % 6); b->vz = 0.0f; b->vy = 1.0f;
+        b->last_team = 0; b->last_kicker = 1; b->held_by = -1;
+        m.shot_live = 1;
+        int touch = 0;
+        for (int f = 0; f < 60 && m.state == STATE_PLAYING; f++) {
+            match_update(&m, NULL, 1.0f / 60.0f);
+            if (b->last_kicker == k) touch = 1;
+        }
+        touched += touch || b->held_by == k;
+        if (touch && m.state == STATE_GOAL) in_goal++;
+    }
+    printf("Gardien : %d contacts sur 200 frappes, %d relaches dans le but\n", touched, in_goal);
+    CHECK(touched > 100, "le gardien doit toucher les frappes sur lui");
+    CHECK(in_goal == 0, "une parade ne doit jamais finir dans le but");
+
+    Match m;
+    MatchSettings s;
+    settings_default(&s);
+    match_init(&m, &s, NULL, NULL, 3);
+    m.human = -1;
+    for (int i = 0; i < m.num_players; i++) { m.players[i].x = 0.0f; m.players[i].z = (i - 5) * 0.8f; }
+    Ball *b = &m.ball;
+    b->x = m.hl - 3.0f; b->z = m.goal_hw; b->y = 0.8f; b->vx = 15.0f; b->vz = 0.0f; b->vy = 0.0f;
+    b->last_team = 0; b->last_kicker = 1;
+    int post = 0;
+    for (int f = 0; f < 40 && m.state == STATE_PLAYING; f++) {
+        match_update(&m, NULL, 1.0f / 60.0f);
+        if (m.events & EV_POST) post = 1;
+    }
+    CHECK(post && m.state != STATE_GOAL, "le poteau doit renvoyer le ballon");
+}
+
+/* Faute grave : carton, exclusion temporaire, retour du joueur. */
+static void test_cards(void)
+{
+    int reds = 0, yellows = 0;
+    for (unsigned seed = 1; seed <= 80; seed++) {
+        Match m;
+        MatchSettings s;
+        settings_default(&s);
+        match_init(&m, &s, NULL, NULL, seed);
+        m.human = -1;
+        Player *att = &m.players[3], *def = &m.players[m.team_size + 2];
+        att->x = 0.0f; att->z = 0.0f; att->face = 1.5708f;
+        def->x = -0.6f; def->z = 0.0f; def->face = 1.5708f;
+        def->data.attr[ATTR_DEFENSE] = 10; att->data.attr[ATTR_BALANCE] = 95;
+        def->tackle_timer = 0.45f; def->tackle_kind = 1;
+        m.ball.x = 0.3f; m.ball.z = 0.0f; m.ball.y = BALL_RADIUS;
+        match_update(&m, NULL, 1.0f / 60.0f);
+        if (def->sinbin_timer > 0.0f) {
+            reds++;
+            /* l'exclu ne joue plus, puis revient */
+            for (int f = 0; f < 60 * 150 && def->sinbin_timer > 0.0f; f++) {
+                match_update(&m, NULL, 1.0f / 60.0f);
+                CHECK(m.ball.controller != m.team_size + 2, "joueur exclu au ballon");
+                if (m.state == STATE_ENDED) break;
+            }
+            CHECK(def->sinbin_timer <= 0.0f || m.state == STATE_ENDED, "l'exclusion doit se terminer");
+        } else if (def->yellow) yellows++;
+    }
+    printf("Glissades par derriere : %d cartons rouges (exclusion), %d jaunes sur 80\n", reds, yellows);
+    CHECK(reds + yellows > 10, "les fautes graves doivent etre sanctionnees");
+    CHECK(reds > 0, "exclusion temporaire jamais vue");
+}
+
+/* Une-deux (L + Croix) : le controle reste au passeur ; L + direction choisit le coequipier vise. */
+static void test_give_go_and_direction_switch(void)
+{
+    Match m;
+    solo_setup(&m, GOAL_SMALL, 31, 0.0f, 0.0f);
+    int mate = m.human == 0 ? 1 : 0;
+    m.players[mate].x = 4.0f; m.players[mate].z = 0.5f;
+    InputState in;
+    memset(&in, 0, sizeof in);
+    in.move_x = 1.0f;
+    match_update(&m, &in, 1.0f / 60.0f);
+    int passer = m.human;
+    in.pass = 1; in.switch_held = 1;
+    match_update(&m, &in, 1.0f / 60.0f);
+    memset(&in, 0, sizeof in);
+    in.move_x = 1.0f;
+    for (int f = 0; f < 50; f++) match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(m.human == passer, "une-deux : le passeur doit rester controle (%d)", m.human);
+
+    /* L + stick vers -z : le coequipier situe vers -z est choisi */
+    MatchSettings s;
+    settings_default(&s);
+    s.goal_type = GOAL_SMALL;
+    match_init(&m, &s, NULL, NULL, 32);
+    m.switch_mode = SWITCH_MANUAL;
+    Player *h = &m.players[m.human];
+    h->x = 0.0f; h->z = 0.0f;
+    int up = -1, down = -1;
+    for (int i = 0; i < m.team_size; i++) {
+        if (i == m.human) continue;
+        if (up < 0) { up = i; m.players[i].x = 1.0f; m.players[i].z = -5.0f; }
+        else if (down < 0) { down = i; m.players[i].x = 0.5f; m.players[i].z = 3.0f; }
+        else { m.players[i].x = -8.0f; m.players[i].z = 0.0f; }
+    }
+    m.ball.x = 10.0f; m.ball.z = 4.0f; m.ball.vx = m.ball.vz = 0.0f;
+    memset(&in, 0, sizeof in);
+    in.switch_player = 1; in.move_z = -1.0f;
+    match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(m.human == up, "L + direction : coequipier vise attendu (%d au lieu de %d)", m.human, up);
+    printf("Une-deux et changement directionnel verifies\n");
+}
+
+/* Gestes : le type depend de la direction du stick par rapport a la course. */
+static void test_skill_directions(void)
+{
+    static const float dirs[3][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 0.0f, 1.0f } };
+    static const int want[3] = { SKILL_FAKE, SKILL_KNOCK, SKILL_STEPOVER };
+    for (int k = 0; k < 3; k++) {
+        int ok = 0;
+        for (unsigned seed = 40; seed < 52 && !ok; seed++) {
+            Match m;
+            solo_setup(&m, GOAL_SMALL, seed, 0.0f, 0.0f);
+            m.players[m.human].data.attr[ATTR_TECHNIQUE] = 99;
+            InputState in;
+            memset(&in, 0, sizeof in);
+            match_update(&m, &in, 1.0f / 60.0f);
+            in.skill = 1; in.move_x = dirs[k][0]; in.move_z = dirs[k][1];
+            match_update(&m, &in, 1.0f / 60.0f);
+            if (m.players[m.human].skill_type == want[k] && m.players[m.human].skill_cooldown > 0.0f) ok = 1;
+        }
+        CHECK(ok, "geste %d : type attendu %d", k, want[k]);
+    }
+    printf("Gestes techniques selon la direction verifies\n");
+}
+
 int main(void)
 {
     database_generate(db);
@@ -342,6 +548,11 @@ int main(void)
     test_substitution();
     test_foul_penalty();
     test_switch_modes();
+    test_shot_types();
+    test_keeper_and_posts();
+    test_cards();
+    test_give_go_and_direction_switch();
+    test_skill_directions();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;

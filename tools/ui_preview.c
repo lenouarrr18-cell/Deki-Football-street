@@ -341,6 +341,10 @@ int main(int argc, char **argv)
     for (int k = 0; k < 5; k++) step(&in);
     snap(argv[1], "options");
     in.back = 1; step(&in);
+    cursor = MAIN_CONTROLS; in.confirm = 1; step(&in);
+    for (int k = 0; k < 5; k++) step(&in);
+    snap(argv[1], "commandes");
+    in.back = 1; step(&in);
     cursor = MAIN_EXHIBITION; in.confirm = 1; step(&in);
     in.start = 1; step(&in);                 /* lancer le match */
     int saved = 0, shot = 0;
