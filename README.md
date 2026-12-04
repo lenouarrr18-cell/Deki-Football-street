@@ -51,8 +51,8 @@ Préréglage B et détails : [`docs/commandes.md`](docs/commandes.md).
 
 ## Installer et jouer
 
-Chaque push compile l'EBOOT dans GitHub Actions : artefact **DekiFootballStreet-EBOOT**, à
-décompresser puis lancer `PSP/GAME/DekiFootballStreet/EBOOT.PBP` dans PPSSPP.
+Chaque push compile l'EBOOT dans GitHub Actions : artefact **DekiFootballStreet-EBOOT**.
+Décompresser dans `PSP/GAME` pour obtenir `PSP/GAME/DekiFootballStreet/EBOOT.PBP`, puis lancer dans PPSSPP.
 Détails : [`docs/installation.md`](docs/installation.md).
 
 ## Compiler

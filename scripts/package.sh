@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Prepare le paquet de distribution (§15) : dist/DekiFootballStreet-1.0.zip
-# contenant PSP/GAME/DekiFootballStreet/EBOOT.PBP, le manuel, les commandes et les licences.
+# Le zip contient un seul dossier DekiFootballStreet/ (EBOOT.PBP + docs) a decompresser
+# directement dans PSP/GAME : on evite ainsi les dossiers imbriques que PPSSPP ne lance pas.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=1.0
 [ -f build/EBOOT.PBP ] || ./scripts/build.sh
 rm -rf dist
-mkdir -p dist/pkg/PSP/GAME/DekiFootballStreet dist/pkg/docs
-cp build/EBOOT.PBP dist/pkg/PSP/GAME/DekiFootballStreet/
-cp README.md dist/pkg/LISEZMOI.md
-cp docs/manuel.md docs/commandes.md docs/regles.md docs/installation.md docs/credits-licences.md dist/pkg/docs/
+G=dist/pkg/DekiFootballStreet
+mkdir -p $G/docs
+cp build/EBOOT.PBP $G/
+cp README.md $G/LISEZMOI.md
+cp docs/manuel.md docs/commandes.md docs/regles.md docs/installation.md docs/credits-licences.md $G/docs/
 python3 - "$VERSION" <<'PY'
 import os, sys, zipfile
 version = sys.argv[1]

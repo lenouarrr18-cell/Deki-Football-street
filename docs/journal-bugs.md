@@ -10,6 +10,7 @@
 | 6 | 1.0 | Joueur poussé hors du terrain par une collision | les collisions étaient résolues après le recadrage | recadrage après les collisions | corrigé (1.0, trouvé par `sim_test`) |
 | 7 | 1.0 | Arrêts du gardien comptés deux fois | double incrément | un seul incrément, uniquement sur tir adverse | corrigé (1.0) |
 | 8 | 1.0 | Décalages d'entiers signés dans la macro de couleur | `255 << 24` en `int` | conversion en `unsigned` | corrigé (1.0, trouvé par UBSan) |
+| 10 | 1.0 | « Could not find executable » dans PPSSPP 1.20.4 | le zip contenait `PSP/GAME/...` ; décompressé dans `PSP/GAME`, le jeu se retrouvait dans un dossier imbriqué | le zip ne contient plus qu'un dossier `DekiFootballStreet/` à mettre dans `PSP/GAME` | corrigé |
 | 9 | 1.0 | Textes qui dépassaient l'écran (commandes, clavier, carrière) | lignes trop longues | textes raccourcis, vérification automatique dans `ui_smoke_test` | corrigé (1.0) |
 
 ## Signaler un bug
