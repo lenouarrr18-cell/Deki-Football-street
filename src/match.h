@@ -32,6 +32,10 @@ typedef struct {
     float home_x, home_z;   /* position de base dans la formation */
     float kick_cooldown;    /* empeche de retoucher le ballon juste apres une frappe */
     float tackle_timer;     /* > 0 pendant un tacle */
+    float skill_timer;      /* > 0 pendant un geste technique */
+    float skill_cooldown;
+    float skill_dx, skill_dz;
+    float stamina;          /* endurance 0..1 : sprint et gestes techniques (§6.1) */
     int team;               /* 0 = domicile (attaque vers +x), 1 = exterieur (attaque vers -x) */
     PlayerRole role;
 } Player;
@@ -47,6 +51,19 @@ typedef struct {
 } Ball;
 
 typedef enum { STATE_PLAYING, STATE_GOAL, STATE_ENDED } MatchState;
+
+/* Evenements de la derniere mise a jour, lus par l'interface pour le son. */
+enum {
+    EV_KICK    = 1 << 0,   /* frappe (ev_power, ev_x) */
+    EV_TOUCH   = 1 << 1,   /* prise de controle du ballon */
+    EV_BOUNCE  = 1 << 2,   /* rebond sur un muret */
+    EV_GOAL    = 1 << 3,
+    EV_CATCH   = 1 << 4,   /* arret du gardien */
+    EV_TACKLE  = 1 << 5,
+    EV_SKILL   = 1 << 6,   /* geste technique reussi */
+    EV_KICKOFF = 1 << 7,
+    EV_END     = 1 << 8
+};
 
 typedef struct {
     MatchSettings settings;
@@ -65,6 +82,9 @@ typedef struct {
     int kickoff_team;
     int last_scorer_team;
     unsigned int rng;
+    unsigned int events;
+    float ev_power, ev_x;
+    int last_controller;
 } Match;
 
 void match_init(Match *m, const MatchSettings *s, unsigned int seed);

@@ -12,6 +12,10 @@ add_executable(${PROJECT_NAME}
     src/match.c
     src/render.c
     src/ui.c
+    src/synth.c
+    src/audio.c
+    src/savefmt.c
+    src/save.c
 )
 
 target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -O2 -G0)
@@ -23,6 +27,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     pspdisplay
     pspge
     pspctrl
+    pspaudiolib
+    pspaudio
     psprtc
     m
 )
@@ -30,5 +36,5 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 create_pbp_file(
     TARGET ${PROJECT_NAME}
     TITLE "DEKI FOOTBALL STREET"
-    VERSION 00.02
+    VERSION 00.03
 )

@@ -3,33 +3,42 @@
 Jeu de football de rue en 3D pour PSP (homebrew `EBOOT.PBP`), jouable dans l'émulateur PPSSPP
 sur Android, Windows, etc. Cahier des charges : [`docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx`](docs/DEKI_FOOTBALL_STREET_Cahier_des_charges.docx).
 
-## État actuel : Phase 0 validée, Phases 1 à 3 en cours
+## État actuel : version 0.03
 
-Version 0.02 :
+Validé dans PPSSPP (Android, 60 fps) : menus, exhibition 2v2 à 6v6, petit poteau, terrains, score.
 
-- **Menu principal** avec un match de démonstration en fond ; carrières annoncées « bientôt ».
-- **Match exhibition** réglable (§3.1) : format **2v2 à 6v6**, buts **handball avec gardien** ou
-  **petit poteau sans gardien**, terrain **béton, terre battue ou synthétique**, durée 2/3/5/8 min,
-  difficulté facile/normal/difficile. Le fond du menu montre les réglages en direct.
-- Taille du terrain adaptée au format (24 m en 2v2, 44 m en 6v6).
-- IA : placement en attaque et en défense, passes, tirs, tacles, gardiens ; sans gardien,
-  le dernier défenseur protège le petit but.
-- Coup d'envoi par l'équipe qui vient d'encaisser, adversaires à distance.
-- Score, chronomètre, annonce des buts, pause (reprendre / recommencer / commandes / quitter), écran de résultat.
-- Texte affiché par le GPU (score, menus, fps), avec les accents français.
+Nouveau en 0.03 :
 
-Pas encore fait : audio, éditeurs, carrières, sauvegarde, remises en jeu (le ballon rebondit
-sur les murets en attendant le document de règles, §17).
+- **Son** entièrement synthétisé par le jeu (aucun fichier audio, donc aucun problème de licence, §9.1) :
+  frappes plus ou moins fortes, touches de balle, rebonds sur les murets, sifflet (coup d'envoi, but,
+  triple coup de fin), public qui s'anime près des buts et exulte sur les buts, sons de menu,
+  boucle de percussions originale façon afrobeat dans les menus. Le son suit la position du ballon (stéréo).
+- **Gestes techniques** (§6.3) : Triangle déclenche un crochet balle au pied qui déséquilibre
+  les adversaires proches. Limité par un temps de recharge et l'endurance ; il peut rater si le joueur est fatigué.
+  L'IA en utilise aussi quand elle est pressée.
+- **Endurance** (§6.1) : le sprint et les gestes la consomment, elle remonte au repos ; barre affichée en bas à gauche.
+- **Options** (§9.3) : volume général, musique et effets séparés, affichage des fps.
+- **Sauvegarde** (§11) des options et des derniers réglages d'exhibition : fichier versionné avec
+  somme de contrôle, écriture vérifiée qui ne détruit jamais la dernière sauvegarde valide, copie de secours.
+
+Déjà en place depuis 0.02 : menu principal avec match de démonstration, match exhibition réglable
+(format 2v2 à 6v6, buts handball ou petit poteau, béton / terre battue / synthétique, durée, difficulté),
+terrain dimensionné selon le format, IA (placement, passes, tirs, tacles, gardiens, couverture du petit but),
+coup d'envoi, pause, écran de résultat.
+
+Pas encore fait : éditeurs de joueurs et de clubs, carrières, remises en jeu (le ballon rebondit
+sur les murets en attendant le document de règles, §17), tutoriel.
 
 ## Commandes (préréglage provisoire)
 
 | Bouton | Action |
 |---|---|
 | Stick analogique / croix | Se déplacer |
-| R | Sprint |
+| R | Sprint (consomme l'endurance) |
 | X | Passe (vers le coéquipier dans votre direction) |
 | Carré | Tir · sans le ballon : tacle |
 | Rond | Passe lobée |
+| Triangle | Geste technique (crochet), dans la direction du stick |
 | L | Changer de joueur |
 | START | Pause |
 
@@ -52,6 +61,11 @@ Détails dans [`docs/phase0-compilation.md`](docs/phase0-compilation.md).
 | `src/input.c` | Lecture des commandes et traduction en actions (prépare le remappage) |
 | `src/match.c` | Règles, physique du ballon, joueurs, IA, score, chronomètre (sans dépendance PSP) |
 | `src/render.c` | Rendu 3D (libgu), caméra, texte et panneaux 2D |
-| `src/ui.c` | Menus, réglages d'exhibition, pause, résultat, affichage du score |
+| `src/ui.c` | Menus, réglages d'exhibition, options, pause, résultat, affichage du score, sons du match |
+| `src/synth.c` | Synthétiseur : effets sonores, public, musique (sans dépendance PSP) |
+| `src/audio.c` | Sortie audio PSP (appelle le synthétiseur) |
+| `src/savefmt.c` | Format de sauvegarde versionné avec CRC32 (sans dépendance PSP) |
+| `src/save.c` | Écriture sûre sur la carte mémoire |
 | `src/config.h` | Dimensions des buts, formats autorisés |
 | `tests/sim_test.c` | Simulation de matchs complets sur PC et vérification d'invariants |
+| `tests/unit_test.c` | Sauvegarde (corruption, troncature, versions) et synthétiseur |

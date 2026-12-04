@@ -2,6 +2,7 @@
  * Logique de match : formats 2v2 a 6v6, buts de handball (avec gardien) ou petit poteau (sans gardien).
  */
 #include <math.h>
+#include <stddef.h>
 #include "match.h"
 
 #define GRAVITY          20.0f
@@ -88,6 +89,8 @@ static void reset_positions(Match *m)
         p->face = p->team == 0 ? 1.5708f : -1.5708f;
         p->kick_cooldown = 0.0f;
         p->tackle_timer = 0.0f;
+        p->skill_timer = 0.0f;
+        p->skill_cooldown = 0.0f;
     }
     /* le dernier joueur de l'equipe qui engage se place derriere le ballon */
     Player *taker = &m->players[kt * m->team_size + m->team_size - 1];
@@ -142,6 +145,9 @@ void match_init(Match *m, const MatchSettings *s, unsigned int seed)
     m->kickoff_team = 0;
     m->last_scorer_team = -1;
     m->rng = seed ? seed : 1u;
+    m->events = 0;
+    m->last_controller = -1;
+    for (int i = 0; i < m->num_players; i++) m->players[i].stamina = 1.0f;
     reset_positions(m);
 }
 
@@ -163,6 +169,9 @@ static void kick(Match *m, int pi, float dx, float dz, float power, float loft)
     b->z = p->z + dz * 0.5f;
     if (b->y < BALL_RADIUS) b->y = BALL_RADIUS;
     p->kick_cooldown = 0.35f;
+    m->events |= EV_KICK;
+    m->ev_power = power / 19.0f;
+    m->ev_x = p->x;
 }
 
 static void pass_to_point(Match *m, int pi, float tx, float tz, float loft)
@@ -225,6 +234,70 @@ static void dribble(Match *m, int pi)
     b->last_team = p->team;
 }
 
+static int nearest_opponent(Match *m, int pi, float *dist)
+{
+    Player *p = &m->players[pi];
+    int best = -1;
+    float bd = 1e9f;
+    for (int j = 0; j < m->num_players; j++) {
+        Player *o = &m->players[j];
+        if (o->team == p->team) continue;
+        float d = dist2d(o->x, o->z, p->x, p->z);
+        if (d < bd) { bd = d; best = j; }
+    }
+    if (dist) *dist = bd;
+    return best;
+}
+
+/*
+ * Geste technique (crochet / feinte, §6.3) : changement de direction explosif balle au pied.
+ * Les adversaires proches sont desequilibres. Limite par l'endurance et un temps de recharge ;
+ * la reussite depend de l'endurance restante.
+ */
+#define SKILL_SPEED 9.0f
+static void do_skill(Match *m, int pi, float dx, float dz)
+{
+    Player *p = &m->players[pi];
+    float l = sqrtf(dx * dx + dz * dz);
+    if (l < 0.1f) {
+        /* sans direction : crochet a 90 degres, du cote oppose a l'adversaire le plus proche */
+        float px = -cosf(p->face), pz = sinf(p->face);
+        int o = nearest_opponent(m, pi, NULL);
+        if (o >= 0 && (m->players[o].x - p->x) * px + (m->players[o].z - p->z) * pz > 0.0f) {
+            px = -px; pz = -pz;
+        }
+        dx = px; dz = pz; l = 1.0f;
+    }
+    dx /= l; dz /= l;
+    float success = 0.45f + 0.5f * p->stamina;
+    p->skill_cooldown = 1.2f;
+    p->stamina = fmaxf(0.0f, p->stamina - 0.2f);
+    if (rnd(m) > success) {
+        /* rate : touche trop longue, le ballon s'echappe */
+        kick(m, pi, dx + (rnd(m) - 0.5f), dz + (rnd(m) - 0.5f), 4.5f, 0.2f);
+        p->kick_cooldown = 0.5f;
+        return;
+    }
+    p->skill_timer = 0.3f;
+    p->skill_dx = dx;
+    p->skill_dz = dz;
+    p->face = atan2f(dx, dz);
+    p->vx = dx * SKILL_SPEED;
+    p->vz = dz * SKILL_SPEED;
+    for (int j = 0; j < m->num_players; j++) {
+        Player *o = &m->players[j];
+        if (o->team == p->team || o->role == ROLE_GOALKEEPER) continue;
+        if (dist2d(o->x, o->z, p->x, p->z) < 1.8f) {
+            o->kick_cooldown = fmaxf(o->kick_cooldown, 0.6f);
+            o->tackle_timer = 0.0f;
+            o->vx *= 0.3f;
+            o->vz *= 0.3f;
+        }
+    }
+    m->events |= EV_SKILL;
+    m->ev_x = p->x;
+}
+
 /* ---------- IA ---------- */
 
 static void ai_shoot(Match *m, int pi)
@@ -233,7 +306,8 @@ static void ai_shoot(Match *m, int pi)
     float goal_x = attack_dir(p->team) * m->hl;
     float tz = (rnd(m) * 2.0f - 1.0f) * (m->goal_hw - 0.25f);
     /* imprecision : plus forte en facile, plus faible en difficile */
-    float err = (rnd(m) * 2.0f - 1.0f) * 0.09f / skill(m, p->team);
+    float spread = m->has_keeper ? 0.09f : 0.16f;   /* viser un petit but est plus dur */
+    float err = (rnd(m) * 2.0f - 1.0f) * spread / skill(m, p->team);
     float dx = goal_x - p->x, dz = tz - p->z;
     float c = cosf(err), s = sinf(err);
     float rx = dx * c - dz * s, rz = dx * s + dz * c;
@@ -251,6 +325,17 @@ static void ai_on_ball(Match *m, int pi)
 
     if (dg < shoot_range && fabsf(p->z) < m->hw * 0.65f) {
         ai_shoot(m, pi);
+        return;
+    }
+    /* geste technique pour eliminer un adversaire tout proche */
+    float od;
+    int o = nearest_opponent(m, pi, &od);
+    if (o >= 0 && od < 1.6f && p->skill_cooldown <= 0.0f && p->stamina > 0.35f &&
+        rnd(m) < 0.025f * skill(m, p->team)) {
+        Player *q = &m->players[o];
+        float ax = s - (q->x - p->x) / od * 0.8f;
+        float az = -(q->z - p->z) / od * 0.8f;
+        do_skill(m, pi, ax, az);
         return;
     }
     int pressured = opponent_within(m, pi, 2.0f);
@@ -315,7 +400,7 @@ static void ai_field_target(Match *m, int pi, float *tx, float *tz, float *speed
         return;
     }
     /* sans gardien, le dernier defenseur garde le petit but */
-    if (!m->has_keeper && defending && m->team_size > 2 && pi == last_defender(m, p->team)) {
+    if (!m->has_keeper && defending && pi == last_defender(m, p->team)) {
         float own_x = -s * m->hl;
         *tx = own_x + s * 2.0f;
         *tz = clampf(b->z * 0.3f, -1.5f, 1.5f);
@@ -357,6 +442,7 @@ static void keeper_update(Match *m, int pi, float *tx, float *tz, float *speed)
             float catch_p = (spd < 10.0f ? 0.95f : 0.55f) * skill(m, p->team);
             if (rnd(m) < catch_p) {
                 b->held_by = pi;
+                m->events |= EV_CATCH;
                 b->hold_timer = 1.0f;
                 b->vx = b->vy = b->vz = 0.0f;
                 b->last_team = p->team;
@@ -417,8 +503,9 @@ static void update_ball(Match *m, float dt)
     if (b->roll > 6.2832f) b->roll -= 6.2832f;
 
     /* murs lateraux */
-    if (b->z > hw - BALL_RADIUS)  { b->z = hw - BALL_RADIUS;  b->vz = -b->vz * 0.6f; }
-    if (b->z < -hw + BALL_RADIUS) { b->z = -hw + BALL_RADIUS; b->vz = -b->vz * 0.6f; }
+    float bounce = 0.0f;
+    if (b->z > hw - BALL_RADIUS)  { b->z = hw - BALL_RADIUS;  bounce = fabsf(b->vz); b->vz = -b->vz * 0.6f; }
+    if (b->z < -hw + BALL_RADIUS) { b->z = -hw + BALL_RADIUS; bounce = fabsf(b->vz); b->vz = -b->vz * 0.6f; }
 
     /* lignes de fond : but ou rebond */
     int in_mouth = fabsf(b->z) < m->goal_hw - BALL_RADIUS && b->y < m->goal_h;
@@ -431,13 +518,21 @@ static void update_ball(Match *m, float dt)
                 m->kickoff_team = 1 - scorer;
                 m->state = STATE_GOAL;
                 m->state_timer = 2.0f;
+                m->events |= EV_GOAL;
+                m->ev_x = b->x;
                 b->vx = b->vz = 0.0f;
             }
         } else {
             float sx = b->x > 0 ? 1.0f : -1.0f;
             b->x = sx * (hl - BALL_RADIUS);
+            bounce = fmaxf(bounce, fabsf(b->vx));
             b->vx = -b->vx * 0.6f;
         }
+    }
+    if (bounce > 2.0f) {
+        m->events |= EV_BOUNCE;
+        m->ev_power = bounce / 15.0f;
+        m->ev_x = b->x;
     }
 }
 
@@ -473,6 +568,8 @@ static void update_players(Match *m, const InputState *in, float dt)
             b->last_team = t->team;
             t->tackle_timer = 0.0f;
             b->controller = best_tackler;
+            m->events |= EV_TACKLE;
+            m->ev_x = t->x;
         }
         if (b->controller >= 0) {
             float spd = sqrtf(b->vx * b->vx + b->vz * b->vz);
@@ -484,6 +581,11 @@ static void update_players(Match *m, const InputState *in, float dt)
             }
         }
     }
+    if (b->controller >= 0 && b->controller != m->last_controller) {
+        m->events |= EV_TOUCH;
+        m->ev_x = b->x;
+    }
+    m->last_controller = b->controller;
 
     /* 2. intentions de chaque joueur */
     for (int i = 0; i < m->num_players; i++) {
@@ -493,6 +595,9 @@ static void update_players(Match *m, const InputState *in, float dt)
         int has_dir = 0;
 
         if (p->kick_cooldown > 0.0f) p->kick_cooldown -= dt;
+        if (p->skill_cooldown > 0.0f) p->skill_cooldown -= dt;
+        if (!(i == m->human && in && in->sprint))
+            p->stamina = fminf(1.0f, p->stamina + 0.07f * dt);
 
         if (p->tackle_timer > 0.0f) {
             p->tackle_timer -= dt;
@@ -500,10 +605,25 @@ static void update_players(Match *m, const InputState *in, float dt)
             p->vz *= (1.0f - 3.0f * dt);
             goto integrate;
         }
+        if (p->skill_timer > 0.0f) {
+            p->skill_timer -= dt;
+            p->vx = p->skill_dx * SKILL_SPEED;
+            p->vz = p->skill_dz * SKILL_SPEED;
+            if (b->controller == i) dribble(m, i);
+            goto integrate;
+        }
 
         if (i == m->human && in) {
             dirx = in->move_x; dirz = in->move_z;
-            speed = in->sprint ? PLAYER_SPRINT : PLAYER_SPEED;
+            speed = PLAYER_SPEED;
+            if (in->sprint && dirx * dirx + dirz * dirz > 0.04f && p->stamina > 0.0f) {
+                /* le sprint s'essouffle quand l'endurance est basse */
+                float f = p->stamina < 0.25f ? p->stamina / 0.25f : 1.0f;
+                speed = PLAYER_SPEED + (PLAYER_SPRINT - PLAYER_SPEED) * f;
+                p->stamina = fmaxf(0.0f, p->stamina - 0.12f * dt);
+            } else if (in->sprint) {
+                p->stamina = fminf(1.0f, p->stamina + 0.07f * dt);
+            }
             has_dir = 1;
             if (b->controller == i) {
                 if (in->shoot) {
@@ -520,6 +640,9 @@ static void update_players(Match *m, const InputState *in, float dt)
                     }
                 } else if (in->lob) {
                     kick(m, i, sinf(p->face), cosf(p->face), 11.0f, 7.0f);
+                } else if (in->skill && p->skill_cooldown <= 0.0f && p->stamina >= 0.15f) {
+                    do_skill(m, i, dirx, dirz);
+                    if (p->skill_timer > 0.0f) goto integrate;
                 } else {
                     dribble(m, i);
                 }
@@ -541,6 +664,7 @@ static void update_players(Match *m, const InputState *in, float dt)
             }
         } else {
             if (b->controller == i) ai_on_ball(m, i);
+            if (p->skill_timer > 0.0f) goto integrate;
             ai_field_target(m, i, &tx, &tz, &speed);
             if (b->controller >= 0 && m->players[b->controller].team != p->team) {
                 Player *c = &m->players[b->controller];
@@ -596,6 +720,7 @@ integrate:
 
 void match_update(Match *m, const InputState *in, float dt)
 {
+    m->events = 0;
     switch (m->state) {
     case STATE_PLAYING:
         if (in && in->switch_player && m->human >= 0) switch_to_nearest(m);
@@ -603,6 +728,7 @@ void match_update(Match *m, const InputState *in, float dt)
         if (m->time_left <= 0.0f) {
             m->time_left = 0.0f;
             m->state = STATE_ENDED;
+            m->events |= EV_END;
             return;
         }
         update_players(m, in, dt);
@@ -618,6 +744,7 @@ void match_update(Match *m, const InputState *in, float dt)
                 m->human = m->team_size - 1;
             }
             m->state = STATE_PLAYING;
+            m->events |= EV_KICKOFF;
         }
         break;
 

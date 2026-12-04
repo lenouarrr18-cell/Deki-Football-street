@@ -3,7 +3,7 @@
  * Prereglage par defaut :
  *   stick analogique / croix directionnelle : deplacement
  *   R : sprint            X : passe          Carre : tir
- *   Rond : passe lobee    L : changer de joueur
+ *   Rond : passe lobee    L : changer de joueur    Triangle : geste technique
  *   START : pause         SELECT : (dans la pause) recommencer
  */
 #include <pspctrl.h>
@@ -61,6 +61,7 @@ void input_poll(InputState *out)
     out->pass = (pressed & PSP_CTRL_CROSS) != 0;
     out->shoot = (pressed & PSP_CTRL_SQUARE) != 0;
     out->lob = (pressed & PSP_CTRL_CIRCLE) != 0;
+    out->skill = (pressed & PSP_CTRL_TRIANGLE) != 0;
     out->switch_player = (pressed & PSP_CTRL_LTRIGGER) != 0;
     out->start = (pressed & PSP_CTRL_START) != 0;
     out->select = (pressed & PSP_CTRL_SELECT) != 0;

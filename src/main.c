@@ -6,6 +6,7 @@
 #include <psprtc.h>
 #include "config.h"
 #include "input.h"
+#include "audio.h"
 #include "render.h"
 #include "ui.h"
 
@@ -47,6 +48,7 @@ int main(int argc, char *argv[])
     u64 tick_prev, tick_now;
     u32 tick_res = sceRtcGetTickResolution();
     sceRtcGetCurrentTick(&tick_prev);
+    audio_init((unsigned int)tick_prev);
     ui_init((unsigned int)tick_prev);
 
     float fps = 60.0f, fps_acc = 0.0f;
@@ -73,6 +75,7 @@ int main(int argc, char *argv[])
         ui_draw(dt, fps);
     }
 
+    audio_shutdown();
     render_shutdown();
     sceKernelExitGame();
     return 0;

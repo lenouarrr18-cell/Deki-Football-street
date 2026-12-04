@@ -234,13 +234,16 @@ static void draw_player(const Match *m, int i)
     float speed = sqrtf(p->vx * p->vx + p->vz * p->vz);
     float bob = speed > 0.5f ? fabsf(sinf(t * 12.0f + i)) * 0.06f : 0.0f;
     float lean = p->tackle_timer > 0.0f ? -0.5f : 0.0f;
+    float face = p->face;
+    if (p->skill_timer > 0.0f)   /* geste technique : rotation du buste */
+        face += sinf(p->skill_timer * 40.0f) * 0.8f;
 
     if (i == m->human) draw_disc(p->x, p->z, 0.55f, COL_MARKER);
     else draw_disc(p->x, p->z, 0.4f, COL_SHADOW);
 
     draw_box(p->x, 0.45f + lean * 0.3f, p->z, 0.5f, 0.9f + lean, 0.4f, p->face, COL_SHORTS);
-    draw_box(p->x, 1.2f + bob + lean, p->z, 0.6f, 0.65f, 0.4f, p->face, shirt);
-    draw_box(p->x, 1.72f + bob + lean, p->z, 0.32f, 0.34f, 0.32f, p->face, COL_SKIN);
+    draw_box(p->x, 1.2f + bob + lean, p->z, 0.6f, 0.65f, 0.4f, face, shirt);
+    draw_box(p->x, 1.72f + bob + lean, p->z, 0.32f, 0.34f, 0.32f, face, COL_SKIN);
     draw_box(p->x + sinf(p->face) * 0.25f, 0.06f, p->z + cosf(p->face) * 0.25f,
              0.18f, 0.12f, 0.3f, p->face, COL_SHORTS);
 

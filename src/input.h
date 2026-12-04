@@ -8,6 +8,7 @@ typedef struct {
     int pass;               /* appui (front montant) */
     int shoot;              /* appui */
     int lob;                /* appui */
+    int skill;              /* appui : geste technique */
     int switch_player;      /* appui */
     int start;              /* appui */
     int select;             /* appui */
