@@ -7,7 +7,10 @@
 #include <pspgu.h>
 #include <pspgum.h>
 #include <math.h>
+#include <string.h>
 #include "render.h"
+#include "anim.h"
+#include "mesh.h"
 
 typedef struct { float x, y, z; } Vtx;
 typedef struct { unsigned int color; float x, y, z; } CVtx;
@@ -38,7 +41,6 @@ static const Palette palettes[SURFACE_COUNT] = {
 #define COL_POST    RGBA(255, 255, 255, 255)
 #define COL_NET     RGBA(176, 176, 176, 255)
 #define COL_BOOT    RGBA(32, 32, 32, 255)
-#define COL_BALL    RGBA(250, 250, 250, 255)
 #define COL_SHADOW  RGBA(40, 40, 40, 160)
 #define COL_MARKER  RGBA(0, 230, 255, 255)   /* cyan : joueur controle */
 
@@ -257,73 +259,151 @@ static void draw_disc(float x, float z, float r, unsigned int color)
     sceGumDrawArray(GU_TRIANGLE_FAN, GU_VERTEX_32BITF | GU_TRANSFORM_3D, 10, 0, v);
 }
 
-/* Joueur low-poly : jambes (short), buste (maillot), bras, tete (peau), cheveux, accessoire. */
-static void draw_body(float x, float z, float face, float body_face, float bob, float lean, float arms_up,
-                      const PlayerData *d, unsigned int shirt, unsigned int shorts)
-{
-    unsigned int skin = render_rgb(skin_rgb(d->skin));
-    unsigned int hair = render_rgb(hair_rgb(d->hair));
-    float sx = cosf(body_face), sz = -sinf(body_face);   /* vecteur vers la droite du joueur */
-    float top = 1.72f + bob + lean;
+/* ---------- joueurs articules (squelette + maillages eclaires) ---------- */
 
-    draw_box(x, 0.45f + lean * 0.3f, z, 0.5f, 0.9f + lean, 0.4f, face, shorts);
-    draw_box(x, 1.2f + bob + lean, z, 0.6f, 0.65f, 0.4f, body_face, shirt);
-    /* bras : le long du corps, ou leves pour une celebration */
-    float ay = arms_up > 0.0f ? 1.55f + 0.35f * arms_up : 1.15f;
-    float ah = arms_up > 0.0f ? 0.6f : 0.55f;
-    for (int k = -1; k <= 1; k += 2)
-        draw_box(x + sx * 0.4f * k, ay + bob + lean, z + sz * 0.4f * k, 0.16f, ah, 0.18f, body_face, skin);
-    draw_box(x, top, z, 0.32f, 0.34f, 0.32f, body_face, skin);
-    switch (d->hair) {
-    case 0: draw_box(x, top + 0.19f, z, 0.34f, 0.06f, 0.34f, body_face, hair); break;   /* court */
-    case 2: draw_box(x, top + 0.2f, z, 0.44f, 0.22f, 0.44f, body_face, hair); break;    /* afro */
-    case 3: draw_box(x - sinf(body_face) * 0.12f, top + 0.05f, z - cosf(body_face) * 0.12f,
-                     0.36f, 0.42f, 0.2f, body_face, hair); break;                        /* tresses */
-    case 4: draw_box(x, top + 0.24f, z, 0.12f, 0.12f, 0.36f, body_face, hair); break;   /* crete */
-    default: break;                                                                     /* rase */
-    }
-    if (d->accessory == 1)        /* bandeau */
-        draw_box(x, top + 0.08f, z, 0.35f, 0.06f, 0.35f, body_face, RGBA(240, 240, 240, 255));
-    else if (d->accessory == 2)   /* brassard */
-        draw_box(x - sx * 0.4f, 1.3f + bob + lean, z - sz * 0.4f, 0.18f, 0.1f, 0.2f, body_face, RGBA(250, 200, 30, 255));
-    draw_box(x + sinf(face) * 0.25f, 0.06f, z + cosf(face) * 0.25f, 0.18f, 0.12f, 0.3f, face, COL_BOOT);
+#define COL_GLOVE  RGBA(190, 225, 40, 255)
+#define COL_BAND   RGBA(250, 200, 30, 255)
+#define COL_EYE    RGBA(18, 14, 12, 255)
+#define COL_WHITE  RGBA(240, 240, 240, 255)
+
+static float run_phase[MAX_PLAYERS];
+
+typedef struct { unsigned int c[C_BAND + 1]; } Kit;
+
+static void make_kit(Kit *k, const PlayerData *d, unsigned int shirt, unsigned int shorts)
+{
+    k->c[C_SHIRT] = shirt;
+    k->c[C_SHORTS] = shorts;
+    k->c[C_SKIN] = render_rgb(skin_rgb(d->skin));
+    k->c[C_HAIR] = render_rgb(hair_rgb(d->hair));
+    k->c[C_SOCK] = shirt;
+    k->c[C_BOOT] = COL_BOOT;
+    k->c[C_EYE] = COL_EYE;
+    k->c[C_WHITE] = COL_WHITE;
+    k->c[C_GLOVE] = COL_GLOVE;
+    k->c[C_TRIM] = shorts != shirt ? shorts : COL_WHITE;
+    k->c[C_BAND] = COL_BAND;
 }
 
-static void draw_player(const Match *m, int i, const uint32_t keepers[2])
+static void lighting(int on)
+{
+    if (on) {
+        sceGuEnable(GU_LIGHTING);
+        sceGuEnable(GU_LIGHT0);
+        sceGuShadeModel(GU_SMOOTH);
+    } else {
+        sceGuDisable(GU_LIGHT0);
+        sceGuDisable(GU_LIGHTING);
+        sceGuShadeModel(GU_FLAT);
+    }
+}
+
+static void load_model(const Mat4 *m)
+{
+    ScePspFMatrix4 g;
+    memcpy(&g, m->m, sizeof g);
+    sceGumMatrixMode(GU_MODEL);
+    sceGumLoadMatrix(&g);
+}
+
+/* Dessine un joueur complet a la position (x, z), oriente selon face. */
+static void draw_body(float x, float z, float face, const AnimInput *a, const PlayerData *d, int keeper,
+                      unsigned int shirt, unsigned int shorts)
+{
+    Skeleton sk;
+    BodyPart parts[40];
+    Kit kit;
+    Mat4 t, r, root, w;
+    anim_skeleton(a, &sk);
+    int n = mesh_body_parts(d->hair, d->accessory, keeper, parts, 40);
+    make_kit(&kit, d, shirt, shorts);
+    mat_translate(&t, x, 0.0f, z);
+    mat_rot_y(&r, face);
+    mat_mul(&root, &t, &r);
+    int bone = -1;
+    for (int i = 0; i < n; i++) {
+        if ((int)parts[i].bone != bone) {
+            bone = parts[i].bone;
+            mat_mul(&w, &root, &sk.bone[bone]);
+            load_model(&w);
+        }
+        const Mesh *me = mesh_get(parts[i].mesh);
+        sceGuColor(kit.c[parts[i].color]);
+        sceGumDrawArray(GU_TRIANGLE_STRIP, GU_NORMAL_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
+                        me->count, 0, me->v);
+    }
+}
+
+static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
+{
+    const Player *p = &m->players[i];
+    AnimInput a;
+    memset(&a, 0, sizeof a);
+    a.speed = sqrtf(p->vx * p->vx + p->vz * p->vz);
+    run_phase[i] += a.speed * dt * 6.2832f / anim_stride(a.speed);
+    if (run_phase[i] > 62.832f) run_phase[i] -= 62.832f;
+    a.phase = run_phase[i];
+    a.time = anim_time + i * 0.37f;
+    a.kick = p->kick_anim > 0.0f ? 1.0f - p->kick_anim / 0.3f : -1.0f;
+    a.kick_left = p->data.foot == 1;
+    a.tackle = p->tackle_timer > 0.0f ? 1.0f - p->tackle_timer / 0.3f : -1.0f;
+    a.skill = p->skill_timer > 0.0f ? 1.0f - p->skill_timer / 0.3f : -1.0f;
+    a.shielding = p->shielding;
+    a.keeper = p->role == ROLE_GOALKEEPER;
+    a.holding = m->ball.held_by == i && a.keeper;
+    a.dive = p->dive_timer > 0.0f ? 1.0f - p->dive_timer / 0.7f : -1.0f;
+    /* sens du plongeon dans le repere du joueur : +x local = (cos f, -sin f) en monde */
+    a.dive_side = p->dive_dir * -sinf(p->face) >= 0.0f ? 1.0f : -1.0f;
+    a.celebrate = -1;
+    *face = p->face;
+    if (m->state == STATE_GOAL && m->scorer >= 0 && p->team == m->players[m->scorer].team && p->role == ROLE_FIELD) {
+        a.celebrate = i == m->scorer ? m->celebration % 3 : 3;
+        a.celebrate_t = 2.8f - m->state_timer;
+        if (a.celebrate_t < 0.0f) a.celebrate_t = 0.0f;
+        if (a.celebrate == 1) *face = p->face + a.celebrate_t * 2.5f;   /* l'avion tourne */
+        a.speed = 0.0f;
+    }
+    return a;
+}
+
+static void draw_player(const Match *m, int i, const uint32_t keepers[2], float dt)
 {
     const Player *p = &m->players[i];
     const MatchTeam *t = &m->teams[p->team];
-    unsigned int shirt = render_rgb(p->role == ROLE_GOALKEEPER ? keepers[p->team] : t->shirt);
+    int keeper = p->role == ROLE_GOALKEEPER;
+    unsigned int shirt = render_rgb(keeper ? keepers[p->team] : t->shirt);
     unsigned int shorts = render_rgb(t->shorts);
-    float tm = anim_time;
-    float speed = sqrtf(p->vx * p->vx + p->vz * p->vz);
-    float bob = speed > 0.5f ? fabsf(sinf(tm * 12.0f + i)) * 0.06f : 0.0f;
-    float lean = p->tackle_timer > 0.0f ? -0.5f : 0.0f;
-    float face = p->face, body = p->face, arms = 0.0f;
-    if (p->skill_timer > 0.0f)   /* geste technique : rotation du buste */
-        body += sinf(p->skill_timer * 40.0f) * 0.8f;
-    if (p->shielding) lean = -0.15f;
+    float face;
+    AnimInput a = anim_from_match(m, i, dt, &face);
 
-    if (m->state == STATE_GOAL && m->scorer >= 0 && p->team == m->players[m->scorer].team && p->role == ROLE_FIELD) {
-        if (i == m->scorer) {
-            switch (m->celebration) {
-            case 0: arms = 1.0f; bob = fabsf(sinf(tm * 8.0f)) * 0.5f; break;          /* sauts, bras leves */
-            case 1: body = face = tm * 9.0f; arms = 0.6f; break;                       /* toupie */
-            default: lean = -0.35f; arms = 0.8f; break;                                /* glissade a genoux */
-            }
-        } else {
-            arms = 0.7f;
-        }
-    }
-
+    lighting(0);
     if (i == m->human) draw_disc(p->x, p->z, 0.55f, COL_MARKER);
     else draw_disc(p->x, p->z, 0.4f, COL_SHADOW);
-    draw_body(p->x, p->z, face, body, bob, lean, arms, &p->data, shirt, shorts);
+    lighting(1);
+    draw_body(p->x, p->z, face, &a, &p->data, keeper, shirt, shorts);
+    lighting(0);
 
     if (i == m->human) {
-        float y = 2.45f + sinf(tm * 5.0f) * 0.08f;
-        draw_box(p->x, y, p->z, 0.25f, 0.25f, 0.25f, tm * 3.0f, COL_MARKER);
+        float y = 2.45f + sinf(anim_time * 5.0f) * 0.08f;
+        draw_box(p->x, y, p->z, 0.25f, 0.25f, 0.25f, anim_time * 3.0f, COL_MARKER);
     }
+}
+
+static void draw_ball(const Ball *b)
+{
+    int count;
+    const CNVtx *v = mesh_ball(&count);
+    Mat4 t, r, w;
+    mat_translate(&t, b->x, b->y, b->z);
+    mat_rot_x(&r, b->roll);
+    mat_mul(&w, &t, &r);
+    lighting(1);
+    sceGuColorMaterial(GU_AMBIENT | GU_DIFFUSE);
+    load_model(&w);
+    sceGumDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_NORMAL_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
+                    count, 0, v);
+    sceGuColorMaterial(0);
+    lighting(0);
 }
 
 static void draw_goal(const Match *m, float gx)
@@ -420,6 +500,7 @@ static void begin_2d(int textured);
 void render_init(void)
 {
     build_cube();
+    mesh_build_all();
     build_font();
     sceKernelDcacheWritebackAll();
 
@@ -442,6 +523,12 @@ void render_init(void)
     sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
     sceGuTexFilter(GU_NEAREST, GU_NEAREST);
     sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+    /* eclairage des joueurs et du ballon : soleil oblique + lumiere ambiante */
+    ScePspFVector3 sun = { -0.338f, 0.845f, 0.507f };
+    sceGuLight(0, GU_DIRECTIONAL, GU_DIFFUSE, &sun);
+    sceGuLightColor(0, GU_DIFFUSE, RGBA(200, 195, 185, 255));
+    sceGuAmbient(RGBA(105, 105, 115, 255));
+    sceGuColorMaterial(0);
     sceGuFinish();
     sceGuSync(0, 0);
     sceDisplayWaitVblankStart();
@@ -489,11 +576,11 @@ void render_scene(const Match *m, float dt)
     uint32_t keepers[2];
     keeper_colors(m, keepers);
     for (int i = 0; i < m->num_players; i++)
-        draw_player(m, i, keepers);
+        draw_player(m, i, keepers, dt);
 
     const Ball *b = &m->ball;
     draw_disc(b->x, b->z, fmaxf(0.1f, 0.22f - b->y * 0.04f), COL_SHADOW);
-    draw_box(b->x, b->y, b->z, BALL_RADIUS * 2.0f, BALL_RADIUS * 2.0f, BALL_RADIUS * 2.0f, b->roll, COL_BALL);
+    draw_ball(b);
 }
 
 void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle)
@@ -510,7 +597,15 @@ void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts,
     ScePspFVector3 eye = { 0.0f, 1.4f, 4.6f }, at = { -1.6f, 1.05f, 0.0f }, up = { 0.0f, 1.0f, 0.0f };
     sceGumLookAt(&eye, &at, &up);
     draw_disc(0.0f, 0.0f, 0.6f, COL_SHADOW);
-    draw_body(0.0f, 0.0f, angle, angle, 0.0f, 0.0f, 0.0f, d, render_rgb(shirt), render_rgb(shorts));
+    AnimInput a;
+    memset(&a, 0, sizeof a);
+    a.kick = a.tackle = a.skill = a.dive = -1.0f;
+    a.celebrate = -1;
+    a.time = anim_time;
+    anim_time += 1.0f / 60.0f;
+    lighting(1);
+    draw_body(0.0f, 0.0f, angle, &a, d, 0, render_rgb(shirt), render_rgb(shorts));
+    lighting(0);
 }
 
 /* Logo de club (§8.2) : forme pleine couleur 1, motif central couleur 2. */

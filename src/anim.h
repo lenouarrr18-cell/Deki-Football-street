@@ -1,0 +1,61 @@
+/*
+ * Squelette et animations des joueurs (sans dependance PSP, verifiable sur PC avec tools/preview.c).
+ * Repere du joueur : origine au sol, +y vers le haut, +z vers l'avant, +x a gauche du joueur.
+ * Chaque os est une matrice 4x4 (colonnes) relative a l'origine du joueur.
+ */
+#ifndef DEKI_ANIM_H
+#define DEKI_ANIM_H
+
+typedef struct { float m[16]; } Mat4;   /* colonnes : m[0..3] = axe X, m[4..7] = Y, m[8..11] = Z, m[12..15] = position */
+
+void mat_identity(Mat4 *o);
+void mat_mul(Mat4 *o, const Mat4 *a, const Mat4 *b);      /* o = a * b */
+void mat_translate(Mat4 *o, float x, float y, float z);
+void mat_rot_x(Mat4 *o, float a);
+void mat_rot_y(Mat4 *o, float a);
+void mat_rot_z(Mat4 *o, float a);
+void mat_apply(const Mat4 *m, const float in[3], float out[3], int is_dir);
+
+typedef enum {
+    B_PELVIS, B_TORSO, B_HEAD,
+    B_UARM_L, B_FARM_L, B_UARM_R, B_FARM_R,
+    B_THIGH_L, B_SHIN_L, B_FOOT_L, B_THIGH_R, B_SHIN_R, B_FOOT_R,
+    B_COUNT
+} Bone;
+
+/* Etat d'animation d'un joueur, rempli par le rendu a partir du match. */
+typedef struct {
+    float speed;        /* m/s */
+    float phase;        /* phase de la foulee (radians), avancee par le rendu */
+    float time;         /* temps global (s) */
+    float kick;         /* progression d'une frappe 0..1, < 0 si aucune */
+    int kick_left;      /* frappe du pied gauche */
+    float tackle;       /* progression d'un tacle glisse 0..1, < 0 si aucun */
+    float skill;        /* progression d'un geste technique 0..1, < 0 si aucun */
+    int shielding;      /* protection du ballon */
+    int keeper;         /* posture de gardien */
+    int holding;        /* le gardien tient le ballon */
+    float dive;         /* progression d'un plongeon 0..1, < 0 si aucun */
+    float dive_side;    /* +1 vers la gauche du joueur, -1 vers sa droite */
+    int celebrate;      /* -1 aucune, 0 sauts, 1 avion, 2 genoux, 3 joie d'un coequipier */
+    float celebrate_t;  /* temps depuis le debut de la celebration */
+} AnimInput;
+
+typedef struct { Mat4 bone[B_COUNT]; } Skeleton;
+
+/* Longueurs des segments (m), partagees avec les maillages. */
+#define SK_THIGH 0.44f
+#define SK_SHIN 0.44f
+#define SK_UARM 0.29f
+#define SK_FARM 0.27f
+#define SK_TORSO 0.50f
+#define SK_HIP_X 0.10f
+#define SK_SHOULDER_X 0.19f
+#define SK_SHOULDER_Y 0.44f
+#define SK_PELVIS_Y 0.94f
+
+void anim_skeleton(const AnimInput *in, Skeleton *out);
+/* Longueur d'une foulee complete (m) a une vitesse donnee : sert a avancer la phase. */
+float anim_stride(float speed);
+
+#endif

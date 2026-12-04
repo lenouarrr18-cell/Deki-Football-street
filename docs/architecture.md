@@ -17,7 +17,9 @@ et testée sur PC ; seules quelques couches minces parlent au matériel.
 |---|---|---|
 | `main.c` | point d'entrée, callbacks de sortie, boucle, mesure du temps et des fps | oui |
 | `input.c` | lecture des boutons, zone morte du stick, préréglages A/B, fronts montants | oui |
-| `render.c` | terrain, décor, joueurs low-poly, caméra réglable, texte (police GPU), logos, aperçu 3D | oui |
+| `render.c` | terrain, décor, joueurs articulés éclairés, ballon, caméra réglable, texte (police GPU), logos, aperçu 3D | oui |
+| `anim.c` | squelette de 13 os, poses (course, frappe, tacle, geste, protection, gardien, plongeon, célébrations), mélange et cinématique directe | non |
+| `mesh.c` | maillages arrondis générés au démarrage (ellipsoïdes, capsules effilées, normales analytiques), ballon à pentagones | non |
 | `audio.c` | canal audio PSP qui appelle le synthétiseur | oui |
 | `save.c` | écriture sûre sur Memory Stick (TMP → vérification → BAK → BIN) | oui |
 | `match.c` | règles, physique du ballon, IA, gardiens, fautes, remises en jeu, remplacements, notes | non |
@@ -52,17 +54,30 @@ refusé : une sauvegarde abîmée ne peut pas faire planter le jeu.
 Les textes de l'interface passent par `TR(id)` (`lang.h`). Ajouter une langue : copier `lang_fr.c`,
 traduire, et l'enregistrer dans `lang_set`. Les noms générés (joueurs, clubs) sont neutres.
 
+## Joueurs en 3D
+
+Chaque joueur est un squelette de 13 os (bassin, buste, tête, bras, avant-bras, cuisses, tibias,
+pieds). `anim.c` calcule les angles des articulations à partir de l'état du joueur (vitesse et phase
+de la foulée, frappe, tacle, geste, protection, gardien, plongeon, célébration), puis les matrices
+de chaque os. `mesh.c` génère au démarrage environ 30 pièces arrondies (maillot, short, peau,
+chaussettes, chaussures, cheveux selon la coiffure, bandeau, brassard, gants du gardien) dans le
+repère de leur os. `render.c` charge la matrice de l'os, choisit la couleur de la pièce et laisse le
+GPU éclairer (soleil directionnel et lumière ambiante, ombrage de Gouraud). Aucun fichier de modèle :
+tout est du code, vérifiable sur PC avec `tools/preview.c`, qui rend une planche de poses en image.
+
 ## Performances
 
 Géométrie sans texture (cubes ombrés par face), sol découpé en tuiles de 2 m (évite les défauts de
 découpage du GE), lignes en segments de 1 m, police 8×8 dans une texture 128×128.
-Un joueur = 8 boîtes environ (la face du dessous n'est jamais dessinée, ni la face arrière du décor fixe) ;
-en 6v6 avec le décor urbain, une frame compte de l'ordre de 800 appels de dessin, à surveiller dans PPSSPP (fps affiché).
+Un joueur = environ 2 300 sommets en bandes de triangles et 13 matrices ; en 6v6, une frame compte
+de l'ordre de 30 000 sommets éclairés, à surveiller dans PPSSPP (fps affiché). Le décor reste en boîtes
+ombrées par face, sans éclairage.
 
 ## Tests
 
 `scripts/test.sh` (aussi lancé par l'intégration continue) :
 `sim_test` (matchs complets dans tous les formats, remises en jeu, fautes, remplacements, élimination),
 `career_test` (calendriers, montée, marché, avatar), `unit_test` (sauvegardes, corruption, versions,
-synthétiseur), `ui_smoke_test` (parcours de tous les écrans avec des bouchons de rendu, détection des
+synthétiseur), `anim_test` (toutes les poses : valeurs finies, os sans déformation, pieds au-dessus
+du sol, budget de sommets), `ui_smoke_test` (parcours de tous les écrans avec des bouchons de rendu, détection des
 textes hors écran, sous AddressSanitizer et UBSan).

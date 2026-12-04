@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include "match.h"
 
+#define KICK_ANIM 0.3f      /* duree de l'animation de frappe (s) */
+#define DIVE_TIME 0.7f      /* duree d'un plongeon du gardien (s) */
 #define GRAVITY          20.0f
 #define PLAYER_SPEED     6.0f
 #define PLAYER_SPRINT    8.5f
@@ -211,6 +213,7 @@ static void reset_positions(Match *m)
         p->face = p->team == 0 ? 1.5708f : -1.5708f;
         p->kick_cooldown = 0.0f;
         p->tackle_timer = 0.0f;
+        p->kick_anim = p->dive_timer = 0.0f;
         p->skill_timer = 0.0f;
         p->skill_cooldown = 0.0f;
         p->shielding = 0;
@@ -287,6 +290,7 @@ static void kick(Match *m, int pi, float dx, float dz, float power, float loft)
     b->last_was_pass = 0;
     b->receiver = -1;
     p->kick_cooldown = 0.35f;
+    p->kick_anim = KICK_ANIM;
     m->events |= EV_KICK;
     m->ev_power = power / 19.0f;
     m->ev_x = p->x;
@@ -602,6 +606,7 @@ static void end_restart(Match *m)
         p->vx = p->vz = 0.0f;
         p->tackle_timer = 0.0f;
         p->kick_cooldown = 0.0f;
+        p->kick_anim = p->dive_timer = 0.0f;
     }
     m->state = STATE_PLAYING;
     m->protect_timer = 1.0f;
@@ -786,8 +791,25 @@ static void keeper_update(Match *m, int pi, float *tx, float *tz, float *speed)
     *speed = run_speed(m, p, AI_SPEED);
 
     if (b->held_by == pi) return;
+
+    /* plongeon : tir rapide vers le but qui passera hors de portee immediate */
+    float to_goal = -b->vx * attack_dir(p->team);   /* vitesse du ballon vers notre but */
+    if (p->dive_timer <= 0.0f && b->held_by < 0 && to_goal > 8.0f && fabsf(b->x - own_goal_x) < 7.0f) {
+        float t = fabsf(b->x - p->x) / to_goal;
+        float zc = b->z + b->vz * t;
+        if (fabsf(zc - p->z) > 0.45f && fabsf(zc) < m->goal_hw + 0.5f) {
+            p->dive_timer = DIVE_TIME;
+            p->dive_dir = zc > p->z ? 1.0f : -1.0f;
+        }
+    }
+    if (p->dive_timer > 0.0f) {
+        *tz = p->z + p->dive_dir * 3.0f;
+        *tx = p->x;
+        *speed = 6.5f;
+    }
+
     if (b->held_by < 0 && p->kick_cooldown <= 0.0f) {
-        float reach = KEEPER_REACH * (0.9f + 0.3f * A(p, ATTR_BALANCE));
+        float reach = KEEPER_REACH * (0.9f + 0.3f * A(p, ATTR_BALANCE)) + (p->dive_timer > 0.0f ? 0.4f : 0.0f);
         float d = dist2d(p->x, p->z, b->x, b->z);
         if (d < reach && b->y < m->goal_h + 0.3f) {
             float spd = sqrtf(b->vx * b->vx + b->vz * b->vz);
@@ -1122,6 +1144,8 @@ static void update_players(Match *m, const InputState *in, float dt)
 
         if (p->kick_cooldown > 0.0f) p->kick_cooldown -= dt;
         if (p->skill_cooldown > 0.0f) p->skill_cooldown -= dt;
+        if (p->kick_anim > 0.0f) p->kick_anim -= dt;
+        if (p->dive_timer > 0.0f) p->dive_timer -= dt;
 
         if (p->tackle_timer > 0.0f) {
             p->tackle_timer -= dt;

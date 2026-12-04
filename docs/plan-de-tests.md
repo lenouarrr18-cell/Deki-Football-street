@@ -2,16 +2,17 @@
 
 ## 1. Tests automatiques (PC et intégration continue)
 
-`./scripts/test.sh` — doit afficher `OK` pour les quatre suites.
+`./scripts/test.sh` — doit afficher `OK` pour les cinq suites.
 
 | Suite | Vérifie |
 |---|---|
 | `sim_test` | 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
 | `career_test` | carrière invaincue jusqu'à la coupe africaine (5 trophées) ; 30 carrières simulées ; chaque équipe d'une ligue rencontrée une fois ; un seul vainqueur en coupe ; marché (prix, budget, doublons) ; avatar (titulaire, points, plafonds, transfert) |
 | `unit_test` | options (v1 et v2), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation |
+| `anim_test` | 252 poses (course, frappe des deux pieds, tacle, geste, protection, gardien, plongeon des deux côtés, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
 | `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (12 matchs, abandon, marché, échanges), carrière joueur ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 1.0)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 1.1)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -20,6 +21,15 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Menu principal : 8 entrées, musique, match de démonstration derrière
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
+
+### Joueurs en 3D (nouveau en 1.1)
+- [ ] Joueurs arrondis et éclairés, sans pièces détachées ; coiffures, bandeau, brassard, gants du gardien
+- [ ] Course : bras et jambes en opposition, foulée plus ample au sprint
+- [ ] Frappe (jambe armée puis accompagnement), tacle glissé, geste technique, protection
+- [ ] Gardien : posture d'attente, ballon tenu, plongeon sur les tirs rapides
+- [ ] Célébrations : sauts, avion, glissade à genoux, coéquipiers qui lèvent les bras
+- [ ] Ballon rond avec pentagones noirs, qui roule
+- [ ] Aperçu du joueur dans l'éditeur
 
 ### Match exhibition
 - [ ] Choix des équipes (équipe de rue, clubs de la base, club créé), couleurs des maillots

@@ -12,6 +12,8 @@
 | 8 | 1.0 | Décalages d'entiers signés dans la macro de couleur | `255 << 24` en `int` | conversion en `unsigned` | corrigé (1.0, trouvé par UBSan) |
 | 10 | 1.0 | « Could not find executable » dans PPSSPP 1.20.4 | le zip contenait `PSP/GAME/...` ; décompressé dans `PSP/GAME`, le jeu se retrouvait dans un dossier imbriqué | le zip ne contient plus qu'un dossier `DekiFootballStreet/` à mettre dans `PSP/GAME` | corrigé |
 | 9 | 1.0 | Textes qui dépassaient l'écran (commandes, clavier, carrière) | lignes trop longues | textes raccourcis, vérification automatique dans `ui_smoke_test` | corrigé (1.0) |
+| 11 | 1.0 | Animations « éclatées » : joueurs en boîtes séparées | modèle en cubes sans articulations | vrais modèles 3D articulés (squelette, maillages arrondis, éclairage) et animations de course, frappe, tacle, plongeon, célébrations | corrigé (1.1), à valider dans PPSSPP |
+| 12 | 1.1 | Pied sous le sol pendant le tacle et le plongeon | angles des articulations | angles corrigés, contrôle automatique dans `anim_test` | corrigé (1.1, trouvé par `anim_test`) |
 
 ## Signaler un bug
 

@@ -4,7 +4,7 @@
 
 1. Récupérer le paquet : onglet **Actions** du dépôt GitHub → dernière exécution « Build EBOOT »
    → artefact **DekiFootballStreet-EBOOT**, ou `./scripts/package.sh` en local
-   (produit `dist/DekiFootballStreet-1.0.zip`).
+   (produit `dist/DekiFootballStreet-1.1.zip`).
 2. Décompresser le zip **directement dans le dossier `PSP/GAME`** de PPSSPP. On doit obtenir
    exactement `PSP/GAME/DekiFootballStreet/EBOOT.PBP`.
    Sur Android, le dossier `PSP` se trouve en général à la racine du stockage interne

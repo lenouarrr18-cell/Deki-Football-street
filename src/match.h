@@ -59,6 +59,9 @@ typedef struct {
     float skill_dx, skill_dz;
     float stamina;
     int shielding;          /* protection du ballon (§6.2) */
+    float kick_anim;        /* temps restant de l'animation de frappe (rendu) */
+    float dive_timer;       /* plongeon du gardien en cours */
+    float dive_dir;         /* sens du plongeon sur l'axe z (+1 / -1) */
     int team;
     PlayerRole role;
     int squad_index;        /* index dans le club, -1 si equipe generique */

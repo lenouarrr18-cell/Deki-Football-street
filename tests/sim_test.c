@@ -14,6 +14,7 @@ static int failures = 0;
 static int finite3(float a, float b, float c) { return isfinite(a) && isfinite(b) && isfinite(c); }
 
 static ClubData db[DB_CLUBS];
+static int dives;
 
 static void run_match_teams(const MatchSettings *s, const TeamSetup *h, const TeamSetup *a, unsigned int seed,
                             int *goals, int *catches, Match *out)
@@ -35,6 +36,7 @@ static void run_match_teams(const MatchSettings *s, const TeamSetup *h, const Te
         CHECK(b->y >= BALL_RADIUS - 0.001f, "seed %u : ballon sous le sol", seed);
         for (int i = 0; i < m.num_players; i++) {
             Player *p = &m.players[i];
+            if (p->dive_timer > 0.69f) dives++;
             CHECK(finite3(p->x, p->z, p->face), "seed %u : joueur %d non fini", seed, i);
             CHECK(fabsf(p->x) <= m.hl + ext && fabsf(p->z) <= m.hw + ext, "seed %u : joueur %d hors terrain", seed, i);
         }
@@ -266,6 +268,8 @@ int main(void)
 {
     database_generate(db);
     test_formats();
+    printf("Plongeons des gardiens : %d\n", dives);
+    CHECK(dives > 20, "les gardiens ne plongent jamais");
     test_human_shot(GOAL_HANDBALL);
     test_human_shot(GOAL_SMALL);
     test_kickoff_after_goal();
