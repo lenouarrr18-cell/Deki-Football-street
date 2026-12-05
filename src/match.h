@@ -136,6 +136,7 @@ typedef struct {
     float target_x, target_z;
     float receiver_timer;
     float kick_x;                   /* abscisse de la derniere frappe (buts de loin) */
+    unsigned int inter_mask;        /* defenseurs qui ont deja tente d'intercepter cette passe (un essai chacun) */
 } Ball;
 
 typedef enum { STATE_PLAYING, STATE_GOAL, STATE_RESTART, STATE_ENDED } MatchState;
@@ -249,6 +250,9 @@ typedef struct {
     int highlight_player;
     int post_hit;           /* le ballon vient de toucher un poteau */
     int shot_live;          /* un tir est en cours (pour poteau, a cote, arret) */
+    int shot_taker;         /* auteur du tir en cours (tirs cadres comptes sur but ou arret) */
+    int press_mate[2];      /* coequipier envoye au pressing par l'humain (Rond maintenu), par equipe */
+    int press_next[2];      /* demande de l'image en cours, appliquee a l'image suivante */
     float call_flash;       /* carriere joueur : demande de passe affichee au-dessus de l'avatar */
 
     /* balle arretee : apres une remise en jeu, le ballon reste immobile jusqu'a la premiere touche ;

@@ -13,7 +13,6 @@
 /* ---------- utilitaires ---------- */
 
 const InputState *cur_in;            /* commandes de l'image en cours (volee du joueur humain) */
-static int press_mate = -1;          /* coequipier envoye au pressing (Rond maintenu) */
 static int nearest_opponent(Match *m, int pi, float *dist);
 
 PlayerStats *stats_of(Match *m, int slot)
@@ -283,6 +282,8 @@ void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const T
     m->passive_team = -1;
     m->scorer = -1;
     m->last_scorer_team = -1;
+    m->shot_taker = -1;
+    m->press_mate[0] = m->press_mate[1] = m->press_next[0] = m->press_next[1] = -1;
     m->rng = seed ? seed : 1u;
     reset_positions(m);
 }
@@ -327,10 +328,12 @@ void kick(Match *m, int pi, float dx, float dz, float power, float loft)
     b->vz = dz * power;
     b->vy = loft;
     b->curl = 0.0f;
+    int was_held = b->held_by >= 0;
     b->held_by = -1;
     b->last_team = p->team;
-    /* le ballon part de la ou il est (au pied) ; s'il est trop loin, il est ramene devant le joueur */
-    if (dist2d(b->x, b->z, p->x, p->z) > 0.8f || b->held_by >= 0) {
+    b->inter_mask = 0;
+    /* le ballon part de la ou il est (au pied) ; s'il est trop loin ou dans les mains, il est ramene devant */
+    if (dist2d(b->x, b->z, p->x, p->z) > 0.8f || was_held) {
         b->x = p->x + dx * 0.4f;
         b->z = p->z + dz * 0.4f;
     }
@@ -452,9 +455,8 @@ void shoot_aimed(Match *m, int pi, float aim_z, float charge, int mode)
     }
     p->kick_type = mode == 2 ? KICK_CHIP : KICK_FOOT;
     m->shot_live = 1;
-    PlayerStats *st = stats_of(m, pi);
-    st->shots++;
-    if (fabsf(tz + uz * 0.0f) < ghw && err < 0.08f) st->shots_on++;
+    m->shot_taker = pi;
+    stats_of(m, pi)->shots++;   /* le tir cadre est compte a l'arrivee : but ou arret du gardien */
     m->events |= EV_CHANCE;
     highlight(m, mode == 2 ? HL_CHIP : HL_SHOT, pi);
 }
@@ -477,7 +479,44 @@ static float pass_rate_factor(const Match *m, const Player *p)
     return f;
 }
 
+/* Ligne de passe vers (tx, tz) : penalite pour chaque adversaire capable de couper le ballon avant
+ * qu'il arrive (sa distance a la trajectoire comparee au temps de vol du ballon), et pour le marquage
+ * serre du receveur. 0 = ligne libre, environ -6 par adversaire dans la ligne. */
+static float pass_lane(Match *m, int pi, float tx, float tz)
+{
+    Player *p = &m->players[pi];
+    float dx = tx - p->x, dz = tz - p->z, d = sqrtf(dx * dx + dz * dz) + 0.01f;
+    float v = 0.85f * clampf(d * 1.3f + 4.0f, 7.0f, 17.0f);    /* vitesse moyenne du ballon (pass_to_point) */
+    float pen = 0.0f;
+    for (int j = 0; j < m->num_players; j++) {
+        Player *o = &m->players[j];
+        if (o->team == p->team || !active(o) || o->stumble_timer > 0.3f) continue;
+        float ox = o->x - p->x, oz = o->z - p->z;
+        float along = (ox * dx + oz * dz) / d;
+        if (along < -0.3f || along > d + 0.8f) continue;     /* un adversaire colle devant le passeur compte */
+        float lat = along > d ? dist2d(o->x, o->z, tx, tz) : fabsf(ox * dz - oz * dx) / d;
+        float t = fmaxf(0.0f, fminf(along, d)) / v;
+        float reach = 0.95f + (o->role == ROLE_GOALKEEPER ? 0.4f : 0.0f) + 4.5f * fminf(t, 0.7f) * 0.55f;
+        if (along < 1.2f && lat < 0.8f) pen -= 10.0f;           /* adversaire colle dans l'axe : passe contree */
+        else if (lat < reach) pen -= 6.0f * (1.0f - 0.6f * lat / reach);
+        else if (lat < reach + 1.0f) pen -= 1.0f;
+    }
+    return pen;
+}
+
+/* Point de passe vers un coequipier en mouvement : sa position au moment ou le ballon arrive. */
+static void pass_lead(const Match *m, int pi, int r, float *tx, float *tz)
+{
+    const Player *p = &m->players[pi], *q = &m->players[r];
+    float d = dist2d(p->x, p->z, q->x, q->z);
+    float t = clampf(d / (0.85f * clampf(d * 1.3f + 4.0f, 7.0f, 17.0f)), 0.2f, 0.9f);
+    *tx = clampf(q->x + q->vx * t, -m->hl + 0.8f, m->hl - 0.8f);
+    *tz = clampf(q->z + q->vz * t, -m->hw + 0.8f, m->hw - 0.8f);
+}
+
 /* Meilleur coequipier pour une passe : dans la direction donnee (humain) ou selon l'IA. */
+static float last_receiver_score;   /* score du dernier choix (ligne de passe et demarquage) */
+
 int choose_receiver(Match *m, int pi, float dirx, float dirz, int use_cone)
 {
     Player *p = &m->players[pi];
@@ -504,20 +543,11 @@ int choose_receiver(Match *m, int pi, float dirx, float dirz, int use_cone)
             if (q->run_timer > 0.0f) score += 2.5f;              /* appel en profondeur */
             if (i == m->give_go_from && m->give_go_timer > 0.0f) score += 6.0f;
         }
-        for (int j = 0; j < m->num_players; j++) {
-            Player *o = &m->players[j];
-            if (o->team == p->team || !active(o)) continue;
-            if (dist2d(o->x, o->z, q->x, q->z) < 1.5f) score -= 4.0f;
-            /* adversaire sur la trajectoire de la passe */
-            float ox = o->x - p->x, oz = o->z - p->z;
-            float along = (ox * dx + oz * dz) / d;
-            if (along > 0.5f && along < d - 0.5f) {
-                float lat = fabsf(ox * dz - oz * dx) / d;
-                if (lat < 0.9f) score -= 3.0f;
-            }
-        }
+        /* adversaires dans la ligne de passe ou au marquage du receveur (point vise : course anticipee) */
+        score += pass_lane(m, pi, q->x + q->vx * 0.4f, q->z + q->vz * 0.4f) * (use_cone ? 0.5f : 1.0f);
         if (score > best_score) { best_score = score; best = i; }
     }
+    last_receiver_score = best_score;
     return best;
 }
 
@@ -722,7 +752,7 @@ static void commit_foul_sev(Match *m, int tackler, int victim, int severity)
     m->events |= EV_FOUL;
     int card = 0;   /* 1 jaune, 2 rouge */
     if (severity >= 2) card = rnd(m) < 0.22f ? 2 : 1;
-    else if (severity == 1 && rnd(m) < 0.45f) card = 1;
+    else if (severity == 1 && rnd(m) < 0.4f) card = 1;
     int accumulated = 0;
     if (!card && stats_of(m, tackler)->fouls >= 3 && stats_of(m, tackler)->fouls % 3 == 0) { card = 1; accumulated = 1; }
     if (card == 1 && t->yellow >= 1) card = 2;
@@ -821,11 +851,13 @@ static void ai_on_ball(Match *m, int pi)
     /* une-deux : remise immediate dans la course du joueur qui a fait l'appel */
     if (m->give_go_timer > 0.0f && m->give_go_from >= 0 && m->give_go_from != pi &&
         m->players[m->give_go_from].team == p->team && p->kick_cooldown <= 0.0f) {
-        Player *q = &m->players[m->give_go_from];
-        float lead = 0.6f;
-        pass_to_point(m, pi, m->give_go_from, q->x + q->vx * lead, q->z + q->vz * lead, 0.3f);
+        float px, pz;
+        pass_lead(m, pi, m->give_go_from, &px, &pz);
         m->give_go_timer = 0.0f;
-        return;
+        if (pass_lane(m, pi, px, pz) > -3.0f) {          /* remise seulement si la ligne est ouverte */
+            pass_to_point(m, pi, m->give_go_from, px, pz, 0.3f);
+            return;
+        }
     }
 
     /* tir : angle ouvert et pas de defenseur sur la trajectoire, ou tres pres du but */
@@ -864,13 +896,30 @@ static void ai_on_ball(Match *m, int pi)
         if ((q->x - p->x) * s < 1.0f) continue;
         if (rnd(m) < 0.08f * pass_rate_factor(m, p)) {
             float tx = clampf(q->run_x, -m->hl + 1.0f, m->hl - 1.0f), tz = q->run_z;
-            pass_to_point(m, pi, j, (tx + q->x) * 0.5f + q->vx * 0.5f, (tz + q->z) * 0.5f + q->vz * 0.5f, 0.3f);
-            return;
+            float px = clampf((tx + q->x) * 0.5f + q->vx * 0.5f, -m->hl + 0.8f, m->hl - 0.8f);
+            float pz = clampf((tz + q->z) * 0.5f + q->vz * 0.5f, -m->hw + 0.8f, m->hw - 0.8f);
+            if (pass_lane(m, pi, px, pz) > -3.0f) {
+                pass_to_point(m, pi, j, px, pz, 0.3f);
+                return;
+            }
         }
     }
     /* centre depuis le couloir */
     if (fabsf(p->z) > m->hw * 0.55f && p->x * s > m->hl * 0.55f && rnd(m) < 0.04f && try_cross(m, pi)) return;
     int r = choose_receiver(m, pi, 0, 0, 0);
+    /* ligne fermee : on garde le ballon (sauf sous pression, ou on tente la moins mauvaise passe) */
+    if (r >= 0 && last_receiver_score - (m->players[r].x - p->x) * s < (pressured ? -7.0f : -4.0f)) r = -1;
+    /* passe en retrait au gardien (4.1) : presse dans son camp sans solution, on remet au gardien qui relance
+     * (avant, le gardien n'etait jamais une option : le defenseur s'enfermait et perdait le ballon) */
+    if (r < 0 && pressured && m->has_keeper && p->x * s < -m->hl * 0.15f && rnd(m) < 0.05f) {
+        int k = keeper_of(m, p->team);
+        Player *g = &m->players[k];
+        float kd = dist2d(p->x, p->z, g->x, g->z);
+        if (active(g) && kd > 3.0f && kd < 14.0f && b->held_by < 0 && pass_lane(m, pi, g->x, g->z) > -2.0f) {
+            pass_to_point(m, pi, k, g->x + attack_dir(p->team) * 0.3f, g->z, 0.3f);
+            return;
+        }
+    }
     if (r >= 0) {
         Player *q = &m->players[r];
         float gain = (q->x - p->x) * s;
@@ -881,7 +930,9 @@ static void ai_on_ball(Match *m, int pi)
         rate *= pass_rate_factor(m, p);
         if (rnd(m) < rate) {
             float loft = style_of(m, p->team) == STYLE_DIRECT && gain > 8.0f ? 3.5f : 0.5f;
-            pass_to_point(m, pi, r, q->x + q->vx * 0.4f, q->z + q->vz * 0.4f, loft);
+            float px, pz;
+            pass_lead(m, pi, r, &px, &pz);
+            pass_to_point(m, pi, r, px, pz, loft);
             /* passe et va : appel apres la passe */
             if (gain > 0.0f && rnd(m) < 0.3f) {
                 m->give_go_from = pi;
@@ -914,7 +965,18 @@ float run_speed(const Match *m, const Player *p, float base)
 {
     float v = base * (0.85f + 0.3f * A(p, ATTR_SPEED)) * ((p->traits & TRAIT_ROCKET) ? 1.04f : 1.0f);
     if (p->stamina < 0.35f) v *= 0.75f + 0.25f * (p->stamina / 0.35f);
-    return v * skill(m, p->team);
+    /* la difficulte joue aux trois quarts sur la vitesse (Legende : +15 %, au lieu de +20 % qui, avec le sprint, donnait 10 m/s) */
+    return v * (1.0f + 0.75f * (skill(m, p->team) - 1.0f));
+}
+
+/* Sprint de l'IA (4.1) : comme un joueur humain, elle accelere quand l'action le demande et le paie en
+ * endurance ; sans reserve, elle trottine. Avant, l'IA ne depassait jamais 6,5 m/s contre 8,5 m/s pour
+ * un humain qui sprinte : impossible de rattraper un porteur humain. */
+static float ai_sprint(const Match *m, const Player *p, float trot)
+{
+    if (p->stamina < 0.4f) return run_speed(m, p, trot);
+    float f = clampf((p->stamina - 0.4f) / 0.2f, 0.0f, 1.0f);
+    return run_speed(m, p, trot + (PLAYER_SPRINT * 0.96f - trot) * f);
 }
 
 /* Phase de jeu de chaque equipe : contre-attaque apres une recuperation quand l'adversaire est monte,
@@ -969,12 +1031,19 @@ static void ai_field_target_raw(Match *m, int pi, float *tx, float *tz, float *s
     float k = field_scale(m);
     int st = style_of(m, p->team);
 
-    /* destinataire d'une passe : va au ballon */
+    /* destinataire d'une passe : vient au-devant du ballon, au premier point de sa trajectoire qu'il peut
+     * atteindre (avant : milieu entre le point vise et le ballon, souvent coupe par le marqueur) */
     if (pi == b->receiver && b->receiver_timer > 0.0f && b->controller < 0) {
-        float bt = 0.35f;
-        *tx = (b->target_x + b->x + b->vx * bt) * 0.5f;
-        *tz = (b->target_z + b->z + b->vz * bt) * 0.5f;
-        *speed = run_speed(m, p, AI_SPEED * 1.15f);
+        float sp = ai_sprint(m, p, AI_SPEED * 1.15f);
+        float fr = 1.0f;
+        *tx = b->target_x; *tz = b->target_z;
+        for (float t = 0.1f; t < 1.6f; t += 0.1f) {
+            fr *= 1.0f - 1.4f * 0.1f;   /* frottement moyen du ballon au sol */
+            float px = b->x + b->vx * t * (1.0f + fr) * 0.5f, pz = b->z + b->vz * t * (1.0f + fr) * 0.5f;
+            if (fabsf(px) > m->hl || fabsf(pz) > m->hw) break;
+            if (dist2d(p->x, p->z, px, pz) < sp * t + 0.4f) { *tx = px; *tz = pz; break; }
+        }
+        *speed = sp;
         return;
     }
 
@@ -995,24 +1064,52 @@ static void ai_field_target_raw(Match *m, int pi, float *tx, float *tz, float *s
     if ((st == STYLE_PRESSING || mt->phase == TP_PRESS) && pi == second && defending) chaser = 1;
     if (pers_of(p) == PERS_AGGRESSIVE && defending && dist2d(p->x, p->z, b->x, b->z) < 4.0f) chaser = 1;
 
-    if (pi == press_mate) chaser = 1;
+    if (pi == m->press_mate[p->team]) chaser = 1;
     /* appel en profondeur (une-deux, course demandee) */
     if (p->run_timer > 0.0f && team_has_ball && pi != b->controller) {
         *tx = p->run_x; *tz = p->run_z;
-        *speed = run_speed(m, p, AI_SPEED * 1.25f);
+        *speed = ai_sprint(m, p, AI_SPEED * 1.25f);
         return;
     }
     if (chaser && !team_has_ball) {
-        *tx = b->x + b->vx * 0.3f;
-        *tz = b->z + b->vz * 0.3f;
-        *speed = run_speed(m, p, AI_SPEED * (mt->phase == TP_PRESS ? 1.14f : 1.1f));
+        float trot = AI_SPEED * (mt->phase == TP_PRESS ? 1.14f : 1.1f);
+        float bd = dist2d(p->x, p->z, b->x, b->z);
+        if (b->controller >= 0) {
+            /* porteur adverse : on va au contact, cote but, au lieu de courir a cote de lui */
+            Player *c = &m->players[b->controller];
+            float own_x = -s * m->hl;
+            float gx = own_x - c->x, gz = -c->z, gl = sqrtf(gx * gx + gz * gz) + 0.01f;
+            float off = bd > 2.0f ? 0.6f : 0.25f;
+            *tx = c->x + c->vx * 0.2f + gx / gl * off;
+            *tz = c->z + c->vz * 0.2f + gz / gl * off;
+        } else {
+            *tx = b->x + b->vx * 0.3f;
+            *tz = b->z + b->vz * 0.3f;
+        }
+        /* sprint pour une course qui compte : ballon dans notre moitie, pressing, ou ballon libre proche */
+        int urgent = b->x * s < 0.0f || mt->phase == TP_PRESS || (b->controller < 0 && bd < 8.0f);
+        *speed = urgent && bd > 1.2f ? ai_sprint(m, p, trot) : run_speed(m, p, trot);
         return;
     }
     if (pi == b->controller) {
         *tx = s * m->hl;
         *tz = p->z * 0.7f;
+        /* adversaire juste devant : le porteur l'evite par le cote le plus libre au lieu de lui foncer dessus
+         * (avant, il conduisait droit dans le defenseur et perdait le ballon) */
+        float od;
+        int o = nearest_opponent(m, pi, &od);
+        if (o >= 0 && od < 2.6f && m->players[o].role == ROLE_FIELD) {
+            Player *q = &m->players[o];
+            float ox = (q->x - p->x) / (od + 0.01f), oz = (q->z - p->z) / (od + 0.01f);
+            if (ox * s > 0.35f) {
+                float side = oz > 0.0f ? -1.0f : 1.0f;
+                if (fabsf(p->z + side * 2.0f) > m->hw - 1.0f) side = -side;   /* pas contre le muret */
+                *tx = p->x + s * 1.2f;
+                *tz = p->z + side * 2.2f;
+            }
+        }
         /* contre-attaque : le porteur file vers le but */
-        *speed = run_speed(m, p, AI_SPEED * (mt->phase == TP_COUNTER ? 1.05f : 0.85f));
+        *speed = mt->phase == TP_COUNTER ? ai_sprint(m, p, AI_SPEED) * 0.88f : run_speed(m, p, AI_SPEED * 0.85f);
         return;
     }
     if (!m->has_keeper && defending && pi == last_defender(m, p->team)) {
@@ -1029,6 +1126,30 @@ static void ai_field_target_raw(Match *m, int pi, float *tx, float *tz, float *s
             p->run_timer = 1.6f;
             p->run_x = clampf(p->x + s * (5.0f + 3.0f * rnd(m)), -m->hl + 2.0f, m->hl - 2.0f);
             p->run_z = clampf(p->z * 0.6f + (rnd(m) - 0.5f) * 4.0f, -m->hw + 1.0f, m->hw - 1.0f);
+        }
+    }
+    /* couverture (4.1) : porteur adverse dans notre moitie, ce joueur est le dernier defenseur de champ (hors
+     * presseur) : il se place entre le porteur et le but, a distance de tacle, et recule avec lui. Avant, il
+     * cherchait un autre attaquant a marquer et laissait le porteur filer seul vers le gardien. */
+    if (defending && b->controller >= 0 && m->players[b->controller].team != p->team && b->x * s < m->hl * 0.15f) {
+        int cover = -1;
+        float cx_best = 1e9f;
+        for (int i = 0; i < m->num_players; i++) {
+            const Player *q = &m->players[i];
+            if (q->team != p->team || q->role != ROLE_FIELD || i == first || i == m->human || i == m->human2 || !active(q))
+                continue;
+            float x = q->x * s;
+            if (x < cx_best) { cx_best = x; cover = i; }
+        }
+        if (cover == pi) {
+            Player *c = &m->players[b->controller];
+            float own_x = -s * m->hl;
+            float gx = own_x - c->x, gz = -c->z, gl = sqrtf(gx * gx + gz * gz) + 0.01f;
+            float gap = clampf(gl * 0.3f, 1.4f, 3.0f);
+            *tx = clampf(c->x + gx / gl * gap, -m->hl + 1.0f, m->hl - 1.0f);
+            *tz = clampf(c->z + gz / gl * gap, -m->hw + 1.0f, m->hw - 1.0f);
+            *speed = (p->x - c->x) * s > -0.5f ? ai_sprint(m, p, AI_SPEED) : run_speed(m, p, AI_SPEED);
+            return;
         }
     }
     /* defense : marquage de l'attaquant adverse le plus proche de sa zone, cote but */
@@ -1048,7 +1169,8 @@ static void ai_field_target_raw(Match *m, int pi, float *tx, float *tz, float *s
             float gx = own_x - o->x, gz = -o->z, gl = sqrtf(gx * gx + gz * gz) + 0.01f;
             *tx = clampf(o->x + gx / gl * 1.2f + (b->x - o->x) * 0.08f, -m->hl + 1.5f, m->hl - 1.5f);
             *tz = clampf(o->z + gz / gl * 1.2f + (b->z - o->z) * 0.08f, -m->hw + 1.0f, m->hw - 1.0f);
-            *speed = run_speed(m, p, AI_SPEED * 0.95f);
+            /* depasse par l'action (le ballon est plus pres de notre but que lui) : repli au sprint */
+            *speed = (p->x - b->x) * s > 1.5f ? ai_sprint(m, p, AI_SPEED * 0.95f) : run_speed(m, p, AI_SPEED * 0.95f);
             return;
         }
     }
@@ -1075,7 +1197,8 @@ static void ai_field_target_raw(Match *m, int pi, float *tx, float *tz, float *s
     }
     *tx = clampf(*tx, -m->hl + 1.5f, m->hl - 1.5f);
     *tz = clampf(*tz, -m->hw + 1.0f, m->hw - 1.0f);
-    *speed = run_speed(m, p, AI_SPEED * pace);
+    int beaten = defending && (p->x - b->x) * s > 1.5f;
+    *speed = beaten ? ai_sprint(m, p, AI_SPEED * pace) : run_speed(m, p, AI_SPEED * pace);
 }
 
 /* Le gardien adverse a le ballon en main : on s'ecarte d'au moins 5 m pour le laisser relancer. */
@@ -1225,6 +1348,7 @@ static void score_goal(Match *m, int scorer_team)
     if (k >= 0 && m->players[k].team == scorer_team) {
         m->scorer = k;
         stats_of(m, k)->goals++;
+        if (m->shot_live && m->shot_taker == k) stats_of(m, k)->shots_on++;
         int a = b->prev_kicker;
         if (a >= 0 && a != k && m->players[a].team == scorer_team) stats_of(m, a)->assists++;
     } else {
@@ -1447,6 +1571,7 @@ static void aerial_duel(Match *m)
         float vy = (m->goal_h * (0.15f + 0.5f * rnd(m)) - b->y) / t + 0.5f * GRAVITY * t;
         kick(m, best, dx, dz, power, clampf(vy, -4.0f, 6.0f));
         m->shot_live = 1;
+        m->shot_taker = best;
         stats_of(m, best)->shots++;
         m->events |= EV_CHANCE;
     } else {
@@ -1536,19 +1661,37 @@ static void resolve_control(Match *m)
             continue;
         }
         float radius = CONTROL_RADIUS * (0.85f + 0.3f * A(p, ATTR_CONTROL));
-        /* interception : sur une passe adverse, un defenseur attentif allonge la jambe */
-        if (b->last_was_pass && b->last_team != p->team && b->y < 0.6f) {
+        /* ballon frappe qui s'eloigne deja du joueur : il ne peut plus l'attraper (avant, un adversaire place a
+         * cote du passeur captait le ballon des la premiere image) */
+        {
+            float bvx = b->vx, bvz = b->vz, bs = bvx * bvx + bvz * bvz;
+            if (i != m->last_controller && bs > 36.0f && d > 0.25f && ((p->x - b->x) * bvx + (p->z - b->z) * bvz) < -0.15f * sqrtf(bs) * d)
+                continue;
+        }
+        /* interception : sur une passe adverse, un defenseur attentif allonge la jambe ; un seul essai par
+         * defenseur et par passe (avant : un tirage a chaque image, soit 60 essais par seconde) */
+        if (b->last_was_pass && b->last_team != p->team && b->y < 0.6f && !(b->inter_mask & (1u << i))) {
             float ir = radius * (1.25f + 0.45f * A(p, ATTR_DEFENSE)) * (p->jockey ? 1.15f : 1.0f);
-            if (d < ir && d >= radius) { if (interceptor < 0) interceptor = i; continue; }
+            if (d < ir && d >= radius) {
+                if (interceptor < 0 || d < dist2d(m->players[interceptor].x, m->players[interceptor].z, b->x, b->z))
+                    interceptor = i;
+                continue;
+            }
         }
         if (d < radius && d < best) { best = d; b->controller = i; }
     }
 
     if (b->controller < 0 && interceptor >= 0) {
         Player *p = &m->players[interceptor];
+        b->inter_mask |= 1u << interceptor;
         float spd = sqrtf(b->vx * b->vx + b->vz * b->vz);
         float clean = clampf(0.25f + 0.55f * A(p, ATTR_DEFENSE) + 0.2f * A(p, ATTR_CONTROL) - spd * 0.02f, 0.1f, 0.9f);
-        float chance = (0.35f + 0.45f * A(p, ATTR_DEFENSE)) * skill(m, p->team);
+        /* essai unique a l'entree dans la zone : la chance depend de l'ecart entre la trajectoire et le joueur */
+        float vl = spd + 0.01f;
+        float lat = fabsf((p->x - b->x) * b->vz - (p->z - b->z) * b->vx) / vl;
+        float ir = CONTROL_RADIUS * (0.85f + 0.3f * A(p, ATTR_CONTROL)) * (1.25f + 0.45f * A(p, ATTR_DEFENSE));
+        float closeness = clampf(1.15f - lat / (ir + 0.01f), 0.25f, 1.0f);
+        float chance = (0.35f + 0.45f * A(p, ATTR_DEFENSE)) * skill(m, p->team) * closeness;
         if (rnd(m) < chance) {
             stats_of(m, interceptor)->interceptions++;
             highlight(m, HL_INTERCEPT, interceptor);
@@ -1579,13 +1722,17 @@ static void resolve_control(Match *m)
                 if (v->skill_timer > 0.0f) p_ok -= 0.2f;
                 if (t->traits & TRAIT_WALL) p_ok += 0.1f;
                 won = rnd(m) < clampf(p_ok, 0.15f, 0.92f);
-                float dot = sinf(t->face) * sinf(v->face) + cosf(t->face) * cosf(v->face);
+                /* tacle par derriere : le tacleur est dans le dos du porteur (position, et non plus simple regard
+                 * parallele, qui comptait aussi les duels cote a cote) */
+                float tvx = t->x - v->x, tvz = t->z - v->z, tvd = sqrtf(tvx * tvx + tvz * tvz) + 0.01f;
+                float dot = -(tvx * sinf(v->face) + tvz * cosf(v->face)) / tvd;
                 if (!won) {
                     t->tackle_timer = 0.0f;
                     t->kick_cooldown = slide ? 0.9f : 0.5f;  /* tacle rate : le defenseur est hors du coup */
                     if (slide) { t->stumble_timer = 0.5f; t->stumble_dir = -1.0f; }
                     if (m->settings.fouls) {
-                        float p_foul = dot > 0.4f ? 0.8f : (slide ? 0.4f : 0.2f);   /* tacle par derriere */
+                        /* par derriere : souvent faute ; de face, un tacle debout rate est rarement siffle */
+                        float p_foul = dot > 0.4f ? 0.65f : (slide ? 0.3f : 0.1f);
                         if (rnd(m) < p_foul) {
                             commit_foul_sev(m, tackler, c, dot > 0.4f ? (slide ? 2 : 1) : (slide ? 1 : 0));
                             return;
@@ -1761,7 +1908,9 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
             int r = choose_receiver(m, i, ax, az, 1);
             if (r >= 0) {
                 Player *q = &m->players[r];
-                pass_to_point(m, i, r, q->x + q->vx * 0.4f, q->z + q->vz * 0.4f, 0.5f);
+                float px, pz;
+                pass_lead(m, i, r, &px, &pz);
+                pass_to_point(m, i, r, px, pz, 0.5f);
                 if (in->switch_held) {
                     /* L + Croix : une-deux, on garde le passeur qui part dans l'espace */
                     float s = attack_dir(p->team);
@@ -1831,12 +1980,11 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
         /* Rond maintenu : le coequipier le plus proche du porteur va presser */
         Player *c = &m->players[b->controller];
         float bd = 1e9f;
-        press_mate = -1;
         for (int j = 0; j < m->num_players; j++) {
             Player *q = &m->players[j];
-            if (j == i || q->team != p->team || q->role != ROLE_FIELD || !active(q)) continue;
+            if (j == i || j == m->human2 || q->team != p->team || q->role != ROLE_FIELD || !active(q)) continue;
             float d = dist2d(q->x, q->z, c->x, c->z);
-            if (d < bd) { bd = d; press_mate = j; }
+            if (d < bd) { bd = d; m->press_next[p->team] = j; }
         }
     }
 }
@@ -2009,11 +2157,13 @@ static int update_player(Match *m, int i, const InputState *in, float dt)
                         if (d < od) od = d;
                     }
                 if (r >= 0 && rd < 16.0f && od > 3.0f) {
+                    /* lancer a la main, a ras du sol et tendu, dans la course du partenaire */
                     p->keeper_action = GK_THROW;
                     p->action_timer = 0.4f;
-                    pass_to_point(m, i, r, m->players[r].x + m->players[r].vx * 0.3f,
-                                  m->players[r].z + m->players[r].vz * 0.3f, rd > 9.0f ? 3.0f : 0.6f);
-                    b->vx *= 1.25f; b->vz *= 1.25f;   /* lancer a la main : tendu */
+                    float px, pz;
+                    pass_lead(m, i, r, &px, &pz);
+                    pass_to_point(m, i, r, px, pz, 0.6f);
+                    b->vx *= 1.1f; b->vz *= 1.1f;
                 } else if (r >= 0) {
                     pass_to_point(m, i, r, m->players[r].x, m->players[r].z, 4.0f);
                 } else {
@@ -2029,12 +2179,17 @@ static int update_player(Match *m, int i, const InputState *in, float dt)
         if (b->controller >= 0 && m->players[b->controller].team != p->team && m->protect_timer <= 0.0f &&
             !m->setpiece) {
             Player *c = &m->players[b->controller];
-            float rate = 0.5f * (0.6f + 0.8f * A(p, ATTR_DEFENSE));
-            if (pers_of(p) == PERS_AGGRESSIVE) rate *= 1.8f;
-            if (style_of(m, p->team) == STYLE_PRESSING) rate *= 1.3f;
+            /* tacles par seconde au contact ; plus decide pres de son but (avant : 0,6 par seconde, le
+             * defenseur accompagnait le porteur sur 10 m sans intervenir) */
+            float rate = 1.1f * (0.6f + 0.8f * A(p, ATTR_DEFENSE));
+            if (pers_of(p) == PERS_AGGRESSIVE) rate *= 1.5f;
+            if (style_of(m, p->team) == STYLE_PRESSING) rate *= 1.2f;
+            if (c->x * attack_dir(p->team) < 0.0f) rate *= 1.3f;
             float cd = dist2d(p->x, p->z, c->x, c->z);
-            int close_tackle = cd < 1.0f || rnd(m) < 0.6f;
-            if (cd < (close_tackle ? 1.1f : 1.6f) && rnd(m) < rate * skill(m, p->team) * dt) {
+            int close_tackle = cd < 1.05f || rnd(m) < 0.8f;
+            /* dans le dos du porteur, on ne tacle qu'en dernier recours (faute probable) */
+            if ((p->x - c->x) * sinf(c->face) + (p->z - c->z) * cosf(c->face) < -0.3f * cd) rate *= 0.45f;
+            if (cd < (close_tackle ? 1.15f : 1.6f) && rnd(m) < rate * skill(m, p->team) * dt) {
                 p->face = atan2f(b->x - p->x, b->z - p->z);
                 start_tackle(p, 8.0f + 2.0f * A(p, ATTR_ACCEL), close_tackle ? 0 : 1);
                 goto integrate;
@@ -2090,6 +2245,8 @@ integrate:
         float eff = (1.3f - 0.6f * A(p, ATTR_STAMINA)) * ((p->traits & TRAIT_ENGINE) ? 0.7f : 1.0f);
         if (is_human && in->sprint && v > 6.2f)
             p->stamina = fmaxf(0.0f, p->stamina - 0.12f * eff * dt);
+        else if (!is_human && v > 6.6f)
+            p->stamina = fmaxf(0.0f, p->stamina - 0.08f * eff * dt);       /* sprint de l'IA */
         else if (!is_human && v > 5.0f)
             p->stamina = fmaxf(0.0f, p->stamina - 0.02f * eff * (v / 6.0f) * dt);
         else
@@ -2185,7 +2342,7 @@ static void ai_substitutions(Match *m, float dt)
         MatchTeam *mt = &m->teams[t];
         if (!mt->ai_subs || mt->subs_left <= 0 || mt->bench_count == 0) continue;
         int worst = -1;
-        float ws = 0.35f;
+        float ws = 0.3f;
         for (int k = 0; k < m->team_size; k++) {
             int slot = t * m->team_size + k;
             Player *p = &m->players[slot];
@@ -2270,7 +2427,9 @@ static void match_step(Match *m, const InputState *in, const InputState *in2, fl
     m->highlight = HL_NONE;
     m->frame_dt = dt;
     cur_in = in;
-    press_mate = -1;
+    /* pressing demande par un humain a l'image precedente (tous les coequipiers le voient, quel que soit
+     * leur ordre de mise a jour) */
+    for (int t = 0; t < 2; t++) { m->press_mate[t] = m->press_next[t]; m->press_next[t] = -1; }
     if (m->human >= 0 && m->ball.controller != m->human) m->shot_charge = -1.0f;
     if (m->human2 >= 0 && m->ball.controller != m->human2) m->shot_charge2 = -1.0f;
     if (m->call_flash > 0.0f) m->call_flash -= dt;

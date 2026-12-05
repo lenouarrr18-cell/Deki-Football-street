@@ -10,6 +10,11 @@ static void keeper_catch(Match *m, int pi, float hold, int was_shot)
     Player *p = &m->players[pi];
     Ball *b = &m->ball;
     float spd = sqrtf(b->vx * b->vx + b->vz * b->vz);
+    if (was_shot && m->shot_live && m->shot_taker >= 0) stats_of(m, m->shot_taker)->shots_on++;
+    /* passe en retrait captee : passe reussie pour le passeur */
+    if (b->last_was_pass && b->last_kicker >= 0 && b->last_kicker != pi && m->players[b->last_kicker].team == p->team)
+        stats_of(m, b->last_kicker)->passes_ok++;
+    b->last_was_pass = 0;
     if (was_shot && spd >= 6.0f) {
         stats_of(m, pi)->saves++;
         m->events |= EV_SAVE;
@@ -36,6 +41,7 @@ static void keeper_deflect(Match *m, int pi, int kind, float side)
     float s = attack_dir(p->team);            /* sens qui eloigne du but */
     float spd = sqrtf(b->vx * b->vx + b->vz * b->vz);
     int was_shot = m->shot_live && b->last_team != p->team;
+    if (was_shot && m->shot_taker >= 0) stats_of(m, m->shot_taker)->shots_on++;
     if (side == 0.0f) side = b->z >= p->z ? 1.0f : -1.0f;
     switch (kind) {
     case 1:     /* par-dessus : vers la ligne de but mais au-dessus de la barre */
