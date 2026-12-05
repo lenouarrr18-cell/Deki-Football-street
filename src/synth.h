@@ -20,13 +20,15 @@ typedef enum {
     SFX_SKILL,         /* geste technique (souffle) */
     SFX_MENU_MOVE,
     SFX_MENU_OK,
+    SFX_CHANT_CLAP,    /* tribune : clap-clap, clap-clap-clap (4.0) */
+    SFX_CHANT_SING,    /* tribune : chant "o-le, o-le" a plusieurs voix (4.0) */
     SFX_COUNT
 } SfxId;
 
 void synth_init(unsigned int seed);
 /* strength 0..1, pan -1 (gauche) .. +1 (droite) */
 void synth_play(SfxId id, float strength, float pan);
-void synth_set_music(int on);
+void synth_set_music(int on);                         /* 0 coupee, 1 menus, 2 match (plus discrete) */
 void synth_set_crowd(float level);                    /* ambiance du public 0..1 (0 = coupee) */
 void synth_set_volumes(int master, int music, int sfx); /* 0..10 chacun */
 /* Remplit frames echantillons stereo 16 bits entrelaces (gauche, droite). */

@@ -44,6 +44,7 @@ static void apply_settings(void)
 {
     synth_set_volumes(options.vol_master, options.vol_music, options.vol_sfx);
     render_set_camera(options.cam_distance, options.cam_height, options.cam_speed);
+    render_set_ambience(options.stadium, options.crowd, kit_rgb(options.banner));
     input_set_preset(options.control_preset);
 }
 
@@ -104,7 +105,7 @@ void go(Screen s)
     if (s != screen && in_menus(s) && in_menus(screen)) wipe_t = WIPE_TIME;
     screen = s;
     cursor = 0;
-    synth_set_music(in_menus(s) && s != SCREEN_RESULT ? 1 : 0);
+    synth_set_music(in_menus(s) && s != SCREEN_RESULT ? 1 : (s == SCREEN_MATCH && options.match_music ? 2 : 0));
     if (s == SCREEN_RESULT) synth_set_music(1);
     if (s == SCREEN_PAUSE || s == SCREEN_SUBS) synth_set_crowd(0.05f);
     else if (s != SCREEN_MATCH) synth_set_crowd(0.0f);
@@ -423,7 +424,28 @@ static void update_crowd(const Match *m)
     float d = m->hl - fabsf(m->ball.x);
     float close = 1.0f - d / (m->hl * 0.6f);
     if (close < 0.0f) close = 0.0f;
-    synth_set_crowd(fminf(0.7f, 0.10f + 0.25f * close + crowd_boost));
+    static const float density[3] = { 0.6f, 1.0f, 1.3f };
+    float k = density[clampi(options.crowd, 0, 2)];
+    synth_set_crowd(fminf(0.8f, (0.10f + 0.25f * close + crowd_boost) * k));
+}
+
+/* Chants de tribune (4.0) : claps reguliers, chant "o-le" quand l'equipe mene ou vient de marquer. */
+static float chant_timer = 12.0f;
+static int chant_after_goal;
+static void crowd_chants(const Match *m, float dt)
+{
+    if (options.crowd <= 0 && chant_timer > 30.0f) chant_timer = 30.0f;
+    if (m->events & EV_GOAL) { chant_after_goal = 1; chant_timer = 3.5f; }
+    if (m->state != STATE_PLAYING && !chant_after_goal) return;
+    chant_timer -= dt;
+    if (chant_timer > 0.0f) return;
+    float strength = 0.45f + 0.25f * (float)clampi(options.crowd, 0, 2);
+    int leading = m->score[0] != m->score[1];
+    synth_play(chant_after_goal || (leading && (seed_counter + (unsigned)m->time_left) % 2) ? SFX_CHANT_SING : SFX_CHANT_CLAP,
+               strength, 0.0f);
+    chant_after_goal = 0;
+    static const float gap[3] = { 45.0f, 26.0f, 16.0f };
+    chant_timer = gap[clampi(options.crowd, 0, 2)] + (float)((seed_counter * 7u + (unsigned)(m->time_left * 10.0f)) % 9u);
 }
 
 /* ---------- match de demonstration ---------- */
@@ -433,6 +455,7 @@ static void restart_demo(void)
     TeamSetup h, a;
     MatchSettings s = options.exhibition;
     s.knockout = 0;
+    s.modifiers = 0;
     const ClubData *ch = club_by_index(options.home_club), *ca = club_by_index(options.away_club);
     team_setup_from_club(&h, ch, s.team_size, s.goal_type == GOAL_HANDBALL);
     team_setup_from_club(&a, ca, s.team_size, s.goal_type == GOAL_HANDBALL);
@@ -624,6 +647,7 @@ static void start_exhibition(void)
     persist_options();
     MatchSettings s = options.exhibition;
     s.knockout = 0;
+    s.modifiers = 0;            /* les themes sont reserves au mode "Match a theme" */
     int keeper = s.goal_type == GOAL_HANDBALL;
     TeamSetup h, a;
     team_setup_from_club(&h, club_by_index(options.home_club), s.team_size, keeper);
@@ -636,7 +660,8 @@ static void start_exhibition(void)
 /* ---------- reglages d'exhibition ---------- */
 
 enum { ROW_HOME, ROW_AWAY, ROW_FORMAT, ROW_GOALS, ROW_SURFACE, ROW_DURATION, ROW_DIFFICULTY,
-       ROW_BOUNDS, ROW_FOULS, ROW_START, ROW_COUNT };
+       ROW_BOUNDS, ROW_FOULS, ROW_WEATHER, ROW_START, ROW_COUNT };
+static const char *const weather_labels[WEATHER_COUNT] = { "Temps clair", "Pluie", "Vent de poussière", "Soirée" };
 static const int durations[] = { 2, 3, 5, 8 };
 #define DURATION_COUNT 4
 
@@ -668,6 +693,7 @@ static void change_setting(int row, int delta)
     case ROW_DIFFICULTY: s->difficulty = (Difficulty)wrap(s->difficulty + delta, DIFF_COUNT); break;
     case ROW_BOUNDS:     s->bounds = (Bounds)wrap(s->bounds + delta, 2); break;
     case ROW_FOULS:      s->fouls = !s->fouls; break;
+    case ROW_WEATHER:    s->weather = wrap(s->weather + delta, WEATHER_COUNT); break;
     default: return;
     }
     sfx(SFX_MENU_MOVE);
@@ -732,6 +758,7 @@ static const char *setting_label(int row, char *buf, int n)
     case ROW_DIFFICULTY: return TR(diffs[s->difficulty]);
     case ROW_BOUNDS:     return TR(s->bounds == BOUNDS_WALLS ? S_WALLS : S_OUTS);
     case ROW_FOULS:      return TR(s->fouls ? S_YES : S_NO);
+    case ROW_WEATHER:    return weather_labels[clampi(s->weather, 0, WEATHER_COUNT - 1)];
     default:             return "";
     }
 }
@@ -739,7 +766,9 @@ static const char *setting_label(int row, char *buf, int n)
 /* ---------- options ---------- */
 
 enum { OPT_MASTER, OPT_MUSIC, OPT_SFX, OPT_FPS, OPT_CAM_DIST, OPT_CAM_HEIGHT, OPT_CAM_SPEED, OPT_PRESET,
-       OPT_SWITCH, OPT_RADAR, OPT_REPLAY, OPT_TV, OPT_BACK, OPT_COUNT };
+       OPT_SWITCH, OPT_RADAR, OPT_REPLAY, OPT_TV, OPT_STADIUM, OPT_CROWD, OPT_BANNER, OPT_MMUSIC, OPT_BACK, OPT_COUNT };
+static const char *const stadium_names[STADIUM_THEMES] = { "Quartier", "Marché", "Front de mer", "Cité" };
+static const char *const crowd_names[3] = { "Clairsemé", "Normal", "Plein à craquer" };
 
 static const char *const switch_names[3] = { "Manuel", "Semi-assisté", "Assisté" };
 
@@ -758,6 +787,10 @@ static void change_option(int row, int delta)
     case OPT_RADAR:      options.show_radar = !options.show_radar; break;
     case OPT_REPLAY:     options.replays = !options.replays; break;
     case OPT_TV:         options.tv = !options.tv; break;
+    case OPT_STADIUM:    options.stadium = wrap(options.stadium + delta, STADIUM_THEMES); break;
+    case OPT_CROWD:      options.crowd = clampi(options.crowd + delta, 0, 2); break;
+    case OPT_BANNER:     options.banner = wrap(options.banner + delta, KIT_COLORS); break;
+    case OPT_MMUSIC:     options.match_music = !options.match_music; break;
     default: return;
     }
     apply_settings();
@@ -769,20 +802,32 @@ static void draw_options(void)
     static const StrId names[OPT_SWITCH] = { S_VOL_MASTER, S_VOL_MUSIC, S_VOL_SFX, S_SHOW_FPS, S_CAM_DISTANCE,
                                              S_CAM_HEIGHT, S_CAM_SPEED, S_PRESET };
     const int vals[OPT_COUNT] = { options.vol_master, options.vol_music, options.vol_sfx, 0,
-                                  options.cam_distance, options.cam_height, options.cam_speed, 0, 0, 0, 0, 0, 0 };
+                                  options.cam_distance, options.cam_height, options.cam_speed, 0, 0, 0, 0, 0,
+                                  0, 0, 0, 0, 0 };
     char buf[16];
-    draw_panel(40, 22, 400, 228);
-    draw_heading(30, TR(S_OPTIONS));
+    draw_panel(40, 14, 400, 244);
+    draw_heading(20, TR(S_OPTIONS));
     for (int i = 0; i < OPT_COUNT; i++) {
-        int y = 54 + i * 15;
+        int y = 42 + i * 12;
         int sel = i == cursor;
-        if (sel) draw_select(50, y - 3, 380, 14);
+        if (sel) draw_select(50, y - 2, 380, 12);
         if (i == OPT_BACK) { render_text_centered(y, 1, sel ? ACCENT : WHITE, TR(S_BACK)); continue; }
         const char *label = i == OPT_SWITCH ? "Changement de joueur" : i == OPT_RADAR ? "Radar du terrain"
                           : i == OPT_REPLAY ? "Ralenti après un but" : i == OPT_TV ? "Présentation télé"
+                          : i == OPT_STADIUM ? "Décor du stade" : i == OPT_CROWD ? "Public"
+                          : i == OPT_BANNER ? "Couleur des banderoles" : i == OPT_MMUSIC ? "Musique pendant le match"
                           : TR(names[i]);
         render_text(62, y, 1, sel ? WHITE : GREY, label);
-        if (i == OPT_RADAR || i == OPT_REPLAY || i == OPT_TV) {
+        if (i == OPT_STADIUM) {
+            render_text(330, y, 1, WHITE, stadium_names[clampi(options.stadium, 0, STADIUM_THEMES - 1)]);
+        } else if (i == OPT_CROWD) {
+            render_text(330, y, 1, WHITE, crowd_names[clampi(options.crowd, 0, 2)]);
+        } else if (i == OPT_BANNER) {
+            render_rect(312, y - 1, 12, 10, render_rgb(kit_rgb(options.banner)));
+            render_text(330, y, 1, WHITE, kit_color_names[clampi(options.banner, 0, KIT_COLORS - 1)]);
+        } else if (i == OPT_MMUSIC) {
+            render_text(330, y, 1, WHITE, TR(options.match_music ? S_YES : S_NO));
+        } else if (i == OPT_RADAR || i == OPT_REPLAY || i == OPT_TV) {
             int on = i == OPT_RADAR ? options.show_radar : i == OPT_REPLAY ? options.replays : options.tv;
             render_text(330, y, 1, WHITE, TR(on ? S_YES : S_NO));
         } else if (i == OPT_SWITCH) {
@@ -832,7 +877,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 3.1",
+        "DEKI FOOTBALL STREET - version 4.0",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
@@ -1603,7 +1648,8 @@ void ui_update(const InputState *in, float dt)
         if (in->left) change_option(cursor, -1);
         if (in->right) change_option(cursor, +1);
         if (in->confirm && (cursor == OPT_FPS || cursor == OPT_PRESET || cursor == OPT_SWITCH ||
-                             cursor == OPT_RADAR || cursor == OPT_REPLAY || cursor == OPT_TV)) change_option(cursor, 1);
+                             cursor == OPT_RADAR || cursor == OPT_REPLAY || cursor == OPT_TV || cursor == OPT_STADIUM ||
+                             cursor == OPT_CROWD || cursor == OPT_BANNER || cursor == OPT_MMUSIC)) change_option(cursor, 1);
         if (in->back || in->start || (in->confirm && cursor == OPT_BACK)) {
             sfx(SFX_MENU_OK);
             persist_options();
@@ -1657,6 +1703,7 @@ void ui_update(const InputState *in, float dt)
         }
         play_match_sounds(&game);
         update_crowd(&game);
+        crowd_chants(&game, dt);
         if (match_ctx == CTX_TUTORIAL) update_tutorial(in, dt);
         else if (game.state == STATE_ENDED && !tv_fulltime_pending()) finish_match();
         break;
@@ -1740,20 +1787,20 @@ void ui_draw(float dt, float fps)
 
     case SCREEN_EXHIBITION: {
         static const StrId names[ROW_COUNT] = { S_HOME, S_AWAY, S_FORMAT, S_GOALS, S_SURFACE, S_DURATION,
-                                                S_DIFFICULTY, S_BOUNDS, S_FOULS, S_START_MATCH };
+                                                S_DIFFICULTY, S_BOUNDS, S_FOULS, S_FOULS, S_START_MATCH };
         char buf[48];
         draw_backdrop(dt);
         /* fenetre des reglages a gauche */
         draw_panel(8, 10, 316, 238);
         render_text(20, 18, 2, ACCENT, TR(S_EXHIBITION));
         for (int i = 0; i < ROW_COUNT; i++) {
-            int y = 44 + i * 19;
+            int y = 42 + i * 18;
             int sel = i == cursor;
             if (i == ROW_START) {
                 if (sel) draw_select(16, y - 2, 300, 20);
                 render_text(166 - render_text_width(TR(names[i]), 2) / 2, y, 2, sel ? ACCENT : WHITE, TR(names[i]));
             } else {
-                draw_row(y, sel, TR(names[i]), setting_label(i, buf, sizeof buf), 24, 308);
+                draw_row(y, sel, i == ROW_WEATHER ? "Météo" : TR(names[i]), setting_label(i, buf, sizeof buf), 24, 308);
             }
         }
         draw_versus(330, 10, 142, 238);

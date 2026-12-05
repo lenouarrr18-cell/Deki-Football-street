@@ -39,6 +39,10 @@
 | 35 | 3.1 (dév.) | Coupe dorée avec des reflets verts, bouclier creux | éclaircissement des couleurs sans plafond (débordement des composantes) ; disque dessiné comme un tube ouvert | éclaircissement borné, disque plein en deux cônes plats, fond de coupe | corrigé (vu sur les captures) |
 | 36 | 3.1 (dév.) | Textes des bandeaux tele dessinés hors de l'écran pendant leur entrée | glissement depuis l'extérieur de l'écran | glissements courts, bandeau masqué tant qu'il est presque transparent | corrigé (trouvé par `ui_smoke_test`) |
 | 37 | 3.1 (dév.) | Commentaire plus large que son bandeau avec un nom de club très long | nom complet dans les phrases de contexte | abréviation du club si le nom est trop long | corrigé (trouvé par `ui_smoke_test`) |
+| 38 | 4.0 (dév.) | Gardien crédité d'un but contre son camp après qu'un adversaire a amorti le ballon de la poitrine | l'amorti de la poitrine ne changeait pas le dernier joueur à avoir touché le ballon | l'amorti compte comme une touche du joueur | corrigé (trouvé par `sim_test`) |
+| 39 | 4.0 (dév.) | En duo, les deux humains finissaient sur le même joueur | le changement automatique (et celui après un carton rouge) ignorait le second humain | le second humain est exclu des candidats | corrigé (trouvé par `sim_test`) |
+| 40 | 4.0 (dév.) | Environ 25 % de buts en plus avec l'IA tactique | contre-attaques déclenchées trop souvent, projection trop forte | contre seulement si les deux tiers des adversaires sont devant le ballon, depuis son camp ; poussée réduite | corrigé (moyennes de buts revenues à celles de la 3.1) |
+| 41 | 4.0 (dév.) | Effets de pluie à peine visibles | voile et gouttes trop transparents | gouttes plus nombreuses, plus longues et plus opaques | corrigé (vu sur les captures) |
 
 Liste complète des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md).
 

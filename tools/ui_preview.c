@@ -31,6 +31,7 @@ void render_begin(void) {}
 void render_end(void) {}
 void render_clear(unsigned int c) { for (int y = 0; y < SCR_HEIGHT; y++) for (int x = 0; x < SCR_WIDTH; x++) blend_px(x, y, c | 0xFF000000u); }
 void render_set_camera(int a, int b, int c) { (void)a; (void)b; (void)c; }
+void render_set_ambience(int a, int b, uint32_t c) { (void)a; (void)b; (void)c; }
 void render_set_replay_camera(int on) { (void)on; }
 void render_set_cine(const RenderCine *c) { (void)c; }
 void input_set_preset(int p) { (void)p; }

@@ -209,6 +209,85 @@ static void tv_scenes(void)
     for (int k = 0; k < 3; k++) step(&in);
 }
 
+/* Nouveautes 4.0 : modes de jeu, match a deux, meteo et decors de stade */
+static void v4_scenes(void)
+{
+    InputState in;
+    memset(&in, 0, sizeof in);
+    ui_set_date(2026, 12, 5);
+    /* meteo et decors : exhibition 5v5 */
+    static const struct { int surface, weather, stadium, crowd; const char *name; } looks[] = {
+        { SURFACE_CONCRETE, WEATHER_RAIN, 0, 1, "v4_pluie_quartier" },
+        { SURFACE_DIRT, WEATHER_DUST, 1, 2, "v4_poussiere_marche" },
+        { SURFACE_SYNTHETIC, WEATHER_CLEAR, 2, 2, "v4_front_de_mer" },
+        { SURFACE_URBAN, WEATHER_EVENING, 3, 2, "v4_soiree_cite" },
+    };
+    for (int k = 0; k < 4; k++) {
+        options.exhibition.weather = looks[k].weather;
+        options.stadium = looks[k].stadium;
+        options.crowd = looks[k].crowd;
+        options.banner = 3 + k * 3;
+        render_set_ambience(options.stadium, options.crowd, kit_rgb(options.banner));
+        play(looks[k].surface, k == 1 ? BOUNDS_OUTS : BOUNDS_WALLS, looks[k].name, 0);
+        go(SCREEN_MAIN);
+        for (int f = 0; f < 3; f++) step(&in);
+    }
+    options.exhibition.weather = WEATHER_CLEAR;
+    options.stadium = 0;
+    options.crowd = 1;
+    render_set_ambience(0, 1, kit_rgb(3));
+
+    /* menu principal avec la tuile des modes, puis menu des modes */
+    cursor = MAIN_MODES; step(&in);
+    for (int f = 0; f < 20; f++) { cursor = MAIN_MODES; step(&in); }
+    snap("v4_menu_principal");
+    modes_open();
+    for (int f = 0; f < 30; f++) step(&in);
+    snap("v4_modes");
+    /* match a deux : reglages puis match face a face */
+    in.confirm = 1; step(&in);
+    for (int f = 0; f < 20; f++) step(&in);
+    snap("v4_match_a_deux_reglages");
+    options.exhibition.team_size = 4;
+    in.start = 1; step(&in);
+    in.confirm = 1; step(&in);
+    for (int f = 0; f < 200; f++) {
+        in.pad = PAD_CIRCLE | (f % 50 < 10 ? PAD_R : 0);
+        in.stick_x = -0.8f; in.stick_z = 0.3f;
+        step(&in);
+    }
+    snap("v4_match_a_deux");
+    in.start = 1; step(&in);
+    cursor = 0; in.up = 1; step(&in);
+    in.confirm = 1; step(&in);
+    /* ad hoc */
+    go(SCREEN_MODES); cursor = 1; in.confirm = 1; step(&in);
+    for (int f = 0; f < 10; f++) step(&in);
+    snap("v4_adhoc_reglages");
+    /* tournoi */
+    go(SCREEN_MODES); cursor = 2; in.confirm = 1; step(&in);
+    in.start = 1; step(&in);
+    for (int f = 0; f < 20; f++) step(&in);
+    snap("v4_tournoi");
+    /* roi du terrain */
+    go(SCREEN_MODES); cursor = 3; in.confirm = 1; step(&in);
+    in.start = 1; step(&in);
+    for (int f = 0; f < 20; f++) step(&in);
+    snap("v4_roi_du_terrain");
+    /* defis du jour */
+    go(SCREEN_MODES); cursor = 4; in.confirm = 1; step(&in);
+    for (int f = 0; f < 20; f++) step(&in);
+    snap("v4_defis_du_jour");
+    /* match a theme */
+    go(SCREEN_MODES); cursor = 5; in.confirm = 1; step(&in);
+    for (int f = 0; f < 20; f++) step(&in);
+    snap("v4_match_a_theme");
+    go(SCREEN_OPTIONS);
+    for (int f = 0; f < 20; f++) step(&in);
+    snap("v4_options");
+    go(SCREEN_MAIN);
+}
+
 int main(int argc, char **argv)
 {
     dir = argc > 1 ? argv[1] : ".";
@@ -220,6 +299,7 @@ int main(int argc, char **argv)
     for (int k = 0; k < 90; k++) step(&in);
     if (argc > 2 && strcmp(argv[2], "balles") == 0) { set_pieces(); return 0; }   /* balles arretees seules */
     if (argc > 2 && strcmp(argv[2], "tele") == 0) { tv_scenes(); return 0; }       /* presentation tele seule */
+    if (argc > 2 && strcmp(argv[2], "quatre") == 0) { v4_scenes(); return 0; }     /* nouveautes 4.0 */
     snap("scene_menu");
     play(SURFACE_DIRT, BOUNDS_WALLS, "scene_terre", 1);
     play(SURFACE_CONCRETE, BOUNDS_OUTS, "scene_beton", 0);

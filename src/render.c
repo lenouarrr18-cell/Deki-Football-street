@@ -81,8 +81,65 @@ static unsigned int __attribute__((aligned(16))) font_clut[16];   /* blanc, alph
 
 /* terrain actuellement construit */
 static float built_hl = -1.0f, built_hw = -1.0f;
-static int built_surface = -1, built_keeper = -1, built_bounds = -1;
+static int built_surface = -1, built_keeper = -1, built_bounds = -1, built_weather = -1;
 static const Palette *pal = &palettes[0];
+static Palette weather_pal;                 /* palette du terrain modifiee par la meteo */
+static int cur_weather;
+/* ambiance du stade (4.0) */
+static int amb_stadium, amb_crowd = 1;
+static unsigned int amb_banner = 0xFFD020;
+
+void render_set_ambience(int stadium, int crowd, uint32_t banner)
+{
+    amb_stadium = stadium < 0 || stadium > 3 ? 0 : stadium;
+    amb_crowd = crowd < 0 || crowd > 2 ? 1 : crowd;
+    amb_banner = banner & 0xFFFFFFu;
+}
+
+static unsigned int mix_col(unsigned int a, unsigned int b, float t)
+{
+    unsigned int out = 0xFF000000u;
+    for (int sh = 0; sh < 24; sh += 8) {
+        float ca = (float)((a >> sh) & 255), cb = (float)((b >> sh) & 255);
+        out |= (unsigned int)(ca + (cb - ca) * t) << sh;
+    }
+    return out;
+}
+
+/* Pluie : ciel gris, sol plus sombre (mouille) ; poussiere : brume ocre ; soiree : projecteurs. */
+static void build_weather_palette(int surf, int weather)
+{
+    weather_pal = palettes[surf];
+    Palette *p = &weather_pal;
+    switch (weather) {
+    case WEATHER_RAIN:
+        p->sky = RGBA(92, 98, 110, 255);
+        p->horizon = RGBA(150, 156, 164, 255);
+        p->tile_a = mix_col(p->tile_a, RGBA(40, 44, 52, 255), 0.32f);
+        p->tile_b = mix_col(p->tile_b, RGBA(40, 44, 52, 255), 0.38f);
+        p->outside = mix_col(p->outside, RGBA(40, 44, 52, 255), 0.3f);
+        break;
+    case WEATHER_DUST:
+        p->sky = RGBA(196, 150, 96, 255);
+        p->horizon = RGBA(232, 196, 140, 255);
+        p->tile_a = mix_col(p->tile_a, RGBA(214, 170, 110, 255), 0.25f);
+        p->tile_b = mix_col(p->tile_b, RGBA(214, 170, 110, 255), 0.25f);
+        p->outside = mix_col(p->outside, RGBA(214, 170, 110, 255), 0.35f);
+        break;
+    case WEATHER_EVENING:
+        p->sky = RGBA(18, 20, 58, 255);
+        p->horizon = RGBA(196, 96, 80, 255);
+        p->tile_a = mix_col(p->tile_a, RGBA(30, 30, 70, 255), 0.35f);
+        p->tile_b = mix_col(p->tile_b, RGBA(30, 30, 70, 255), 0.35f);
+        p->outside = mix_col(p->outside, RGBA(30, 30, 70, 255), 0.4f);
+        p->wall = mix_col(p->wall, RGBA(30, 30, 70, 255), 0.3f);
+        p->night = 1;
+        break;
+    default:
+        break;
+    }
+    pal = p;
+}
 
 static void *draw_buffer = (void *)0;
 static ScePspFVector3 cam_eye = { 0.0f, 14.0f, 18.0f };
@@ -226,15 +283,19 @@ static void ensure_field(const Match *m)
 {
     int surf = m->settings.surface;
     if (surf < 0 || surf >= SURFACE_COUNT) surf = 0;
+    int weather = m->settings.weather;
+    if (weather < 0 || weather >= WEATHER_COUNT) weather = WEATHER_CLEAR;
+    cur_weather = weather;
     if (m->hl == built_hl && m->hw == built_hw && surf == built_surface && m->has_keeper == built_keeper &&
-        (int)m->settings.bounds == built_bounds)
+        (int)m->settings.bounds == built_bounds && weather == built_weather)
         return;
-    pal = &palettes[surf];
+    build_weather_palette(surf, weather);
     if (surf != built_surface) scenery_ground(ground_tex, surf);
     build_ground(m->hl, m->hw, m->settings.bounds == BOUNDS_WALLS);
     build_lines(m->hl, m->hw, m->has_keeper);
     built_hl = m->hl; built_hw = m->hw; built_surface = surf; built_keeper = m->has_keeper;
     built_bounds = m->settings.bounds;
+    built_weather = weather;
     sceKernelDcacheWritebackAll();
 }
 
@@ -971,17 +1032,65 @@ static void draw_decor(const Match *m)
         RGBA(214, 180, 128, 255), RGBA(190, 120, 86, 255), RGBA(228, 218, 196, 255), RGBA(128, 150, 172, 255),
         RGBA(210, 150, 160, 255), RGBA(160, 190, 140, 255)
     };
+    static const unsigned int towers[3] = { RGBA(150, 150, 156, 255), RGBA(176, 170, 160, 255), RGBA(120, 126, 136, 255) };
+    static const unsigned int awnings[5] = { RGBA(220, 50, 40, 255), RGBA(40, 120, 210, 255), RGBA(250, 190, 30, 255),
+                                             RGBA(40, 160, 80, 255), RGBA(230, 110, 30, 255) };
     float hl = m->hl, hw = m->hw;
     int urban = m->settings.surface == SURFACE_URBAN;
     if (m->settings.bounds == BOUNDS_OUTS) draw_ad_boards(m);
     float zs = m->settings.bounds == BOUNDS_OUTS ? -hw - 2.6f : -hw - 0.5f;
-    draw_stand(m, zs, hl * 0.8f);
-    /* immeubles derriere la tribune */
+    /* public : tribune plus ou moins longue */
+    static const float stand_len[3] = { 0.45f, 0.8f, 1.0f };
+    draw_stand(m, zs, hl * stand_len[amb_crowd]);
+    /* banderoles accrochees devant la tribune */
+    {
+        unsigned int bc = render_rgb(amb_banner);
+        int nb = amb_crowd + 2;
+        for (int k = 0; k < nb; k++) {
+            float bx = (k - (nb - 1) * 0.5f) * hl * stand_len[amb_crowd] * 1.6f / nb;
+            float sway = 0.04f * sinf(anim_time * 2.0f + k);
+            draw_box(bx, 1.35f, zs - 0.62f + sway, 2.2f, 0.55f, 0.05f, 0.0f, (k & 1) ? bc : shade(bc, 0.75f));
+            draw_box(bx, 1.35f, zs - 0.6f + sway, 1.4f, 0.14f, 0.06f, 0.0f, RGBA(250, 250, 250, 255));
+        }
+    }
+    /* supporters debout derriere les buts quand le stade est plein */
+    if (amb_crowd == 2) {
+        for (int side = -1; side <= 1; side += 2)
+            for (int k = 0; k < 9; k++) {
+                float fz = (k - 4) * 0.9f, fx = side * (hl + (m->settings.bounds == BOUNDS_OUTS ? 2.6f : 1.4f) + (k & 1) * 0.5f);
+                float hop = m->state == STATE_GOAL ? fabsf(sinf(anim_time * 9.0f + k)) * 0.25f : 0.03f * sinf(anim_time * 3.0f + k);
+                unsigned int shirt = (k % 3 == 0) ? render_rgb(amb_banner) : awnings[(k * 3 + (side > 0)) % 5];
+                draw_box(fx, 0.75f + hop, fz, 0.35f, 0.9f, 0.3f, 0.0f, shirt);
+                draw_box(fx, 1.32f + hop, fz, 0.22f, 0.24f, 0.22f, 0.0f, RGBA(96, 62, 40, 255));
+            }
+    }
     int n = (int)(hl / 4.0f) + 2;
-    for (int k = -n; k <= n; k++) {
-        float x = k * 7.5f;
-        float h = 7.0f + (float)((k * 7 + 11) % 5) * (urban ? 2.6f : 1.4f);
-        draw_building(x, zs - 9.5f, 6.6f, h, 4.0f, building[(k + 12) % 6], k + 12);
+    if (amb_stadium == 2) {
+        /* front de mer : la mer et une digue a la place des immeubles */
+        draw_box(0.0f, 0.05f, zs - 30.0f, 200.0f, 0.1f, 40.0f, 0.0f, pal->night ? RGBA(16, 30, 70, 255) : RGBA(40, 120, 190, 255));
+        draw_box(0.0f, 0.5f, zs - 9.0f, hl * 2.0f + 30.0f, 1.0f, 1.2f, 0.0f, RGBA(206, 196, 170, 255));
+        for (int k = -n; k <= n; k++) draw_palm(k * 6.0f + 2.0f, zs - 8.0f, (k & 1) ? 0.7f : -0.6f, 5.0f + (k & 3) * 0.5f);
+    } else {
+        /* immeubles derriere la tribune (plus hauts et gris dans la cite) */
+        for (int k = -n; k <= n; k++) {
+            float x = k * 7.5f;
+            float h = 7.0f + (float)((k * 7 + 11) % 5) * (urban ? 2.6f : 1.4f);
+            unsigned int col = building[(k + 12) % 6];
+            if (amb_stadium == 3) { h = h * 1.9f + 6.0f; col = towers[(k + 12) % 3]; }
+            if (amb_stadium == 1) h *= 0.8f;
+            draw_building(x, zs - 9.5f, 6.6f, h, 4.0f, col, k + 12);
+        }
+    }
+    if (amb_stadium == 1) {
+        /* marche : etals couverts de baches colorees entre la tribune et les immeubles */
+        for (int k = -n; k <= n; k++) {
+            float x = k * 4.0f + 1.0f;
+            unsigned int c = awnings[(k + 20) % 5];
+            draw_box(x, 0.5f, zs - 6.0f, 3.0f, 1.0f, 1.6f, 0.0f, RGBA(150, 110, 70, 255));
+            draw_box(x, 2.1f, zs - 6.0f, 3.4f, 0.12f, 2.2f, 0.0f, c);
+            draw_box(x - 1.6f, 1.05f, zs - 5.0f, 0.08f, 2.1f, 0.08f, 0.0f, RGBA(90, 70, 50, 255));
+            draw_box(x + 1.6f, 1.05f, zs - 5.0f, 0.08f, 2.1f, 0.08f, 0.0f, RGBA(90, 70, 50, 255));
+        }
     }
     /* palmiers aux coins, plus nombreux en urbain */
     for (int sx = -1; sx <= 1; sx += 2) {
@@ -994,6 +1103,75 @@ static void draw_decor(const Match *m)
             draw_floodlight(sx * (hl + 4.0f), zs - 2.0f);
             draw_floodlight(sx * (hl + 4.0f), hw + 6.0f);
         }
+}
+
+/* Meteo par-dessus la scene : rideau de pluie, brume de poussiere qui derive, voile du soir. */
+static void begin_2d(int textured);
+static float weather_t;
+static void draw_weather(float dt)
+{
+    weather_t += dt;
+    if (cur_weather == WEATHER_CLEAR) return;
+    begin_2d(0);
+    sceGuShadeModel(GU_SMOOTH);
+    if (cur_weather == WEATHER_RAIN) {
+        /* voile gris puis gouttes : traits obliques qui tombent vite */
+        CVtx *q = (CVtx *)sceGuGetMemory(4 * sizeof(CVtx));
+        q[0] = (CVtx){ RGBA(110, 120, 138, 90), 0.0f, 0.0f, 0.0f };
+        q[1] = (CVtx){ RGBA(110, 120, 138, 90), (float)SCR_WIDTH, 0.0f, 0.0f };
+        q[2] = (CVtx){ RGBA(80, 90, 108, 40), 0.0f, (float)SCR_HEIGHT, 0.0f };
+        q[3] = (CVtx){ RGBA(80, 90, 108, 40), (float)SCR_WIDTH, (float)SCR_HEIGHT, 0.0f };
+        sceGuDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 4, 0, q);
+        const int drops = 150;
+        CVtx *v = (CVtx *)sceGuGetMemory((size_t)drops * 2 * sizeof(CVtx));
+        for (int k = 0; k < drops; k++) {
+            unsigned int h = (unsigned int)k * 2654435761u;
+            float speed = 380.0f + (float)(h % 160u);
+            float x0 = (float)((h >> 8) % (unsigned int)(SCR_WIDTH + 80));
+            float y = fmodf((float)((h >> 16) % 272u) + weather_t * speed, (float)SCR_HEIGHT + 30.0f) - 15.0f;
+            float x = x0 - (y + 15.0f) * 0.25f;
+            float len = 14.0f + (float)(h % 9u);
+            v[k * 2] = (CVtx){ RGBA(210, 220, 240, 0), x, y, 0.0f };
+            v[k * 2 + 1] = (CVtx){ RGBA(230, 238, 255, 210), x - len * 0.25f, y + len, 0.0f };
+        }
+        sceGuDrawArray(GU_LINES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, drops * 2, 0, v);
+    } else if (cur_weather == WEATHER_DUST) {
+        /* brume ocre plus dense en haut, et volutes qui traversent l'ecran */
+        CVtx *q = (CVtx *)sceGuGetMemory(4 * sizeof(CVtx));
+        q[0] = (CVtx){ RGBA(214, 168, 108, 150), 0.0f, 0.0f, 0.0f };
+        q[1] = (CVtx){ RGBA(214, 168, 108, 150), (float)SCR_WIDTH, 0.0f, 0.0f };
+        q[2] = (CVtx){ RGBA(200, 150, 90, 70), 0.0f, (float)SCR_HEIGHT, 0.0f };
+        q[3] = (CVtx){ RGBA(200, 150, 90, 70), (float)SCR_WIDTH, (float)SCR_HEIGHT, 0.0f };
+        sceGuDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 4, 0, q);
+        for (int k = 0; k < 5; k++) {
+            float w = 160.0f + k * 30.0f;
+            float x = fmodf(weather_t * (40.0f + k * 12.0f) + k * 137.0f, (float)SCR_WIDTH + w) - w;
+            float y = 40.0f + k * 44.0f + 8.0f * sinf(weather_t * 0.7f + k);
+            CVtx *s2 = (CVtx *)sceGuGetMemory(4 * sizeof(CVtx));
+            unsigned int c0 = RGBA(236, 196, 136, 0), c1 = RGBA(236, 196, 136, 95);
+            s2[0] = (CVtx){ c0, x, y, 0.0f };
+            s2[1] = (CVtx){ c1, x + w * 0.5f, y - 10.0f, 0.0f };
+            s2[2] = (CVtx){ c0, x + 10.0f, y + 26.0f, 0.0f };
+            s2[3] = (CVtx){ c0, x + w, y + 14.0f, 0.0f };
+            sceGuDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 4, 0, s2);
+        }
+    } else if (cur_weather == WEATHER_EVENING) {
+        /* vignettage bleute sur les bords */
+        CVtx *q = (CVtx *)sceGuGetMemory(8 * sizeof(CVtx));
+        unsigned int e = RGBA(8, 10, 40, 180), c = RGBA(20, 18, 60, 70);
+        q[0] = (CVtx){ e, 0.0f, 0.0f, 0.0f };
+        q[1] = (CVtx){ e, (float)SCR_WIDTH, 0.0f, 0.0f };
+        q[2] = (CVtx){ c, 0.0f, 60.0f, 0.0f };
+        q[3] = (CVtx){ c, (float)SCR_WIDTH, 60.0f, 0.0f };
+        q[4] = (CVtx){ c, 0.0f, (float)SCR_HEIGHT - 50.0f, 0.0f };
+        q[5] = (CVtx){ c, (float)SCR_WIDTH, (float)SCR_HEIGHT - 50.0f, 0.0f };
+        q[6] = (CVtx){ e, 0.0f, (float)SCR_HEIGHT, 0.0f };
+        q[7] = (CVtx){ e, (float)SCR_WIDTH, (float)SCR_HEIGHT, 0.0f };
+        sceGuDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 4, 0, q);
+        sceGuDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 4, 0, q + 4);
+    }
+    sceGuShadeModel(GU_FLAT);
+    sceGuEnable(GU_DEPTH_TEST);
 }
 
 static int replay_cam, replay_cut;
@@ -1250,6 +1428,7 @@ void render_scene(const Match *m, float dt)
     draw_trail();
     update_ball_rotation(b, dt);
     draw_ball(b);
+    draw_weather(dt);
 }
 
 void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle, int pose,

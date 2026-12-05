@@ -35,9 +35,14 @@ et testée sur PC ; seules quelques couches minces parlent au matériel.
 | `career_internal.h` | outils partagés par les trois modules de carrière (privé) | non |
 | `data.c` | attributs, postes, personnalités, styles, génération des 40 clubs fictifs | non |
 | `savefmt.c` | formats versionnés avec CRC32 (options, clubs, carrières), validation des valeurs | non |
-| `synth.c` | effets, ambiance de public, boucle musicale, mixage 16 voix | non |
+| `synth.c` | effets, ambiance de public, chants de tribune, boucles musicales (menus, match), mixage 16 voix | non |
+| `coop.c` | partage de la manette entre deux joueurs : directions, action contextuelle (passe / tir chargé / tacle), sprint | non |
+| `net.c` | match ad hoc en lockstep : paquets de commandes redondants, retard de 4 images, poignée de main (réglages, graine, clubs), somme de contrôle de l'état | non |
+| `net_psp.c` | liaison ad hoc PSP : modules réseau, groupe ad hoc, datagrammes PDP vers l'autre console | oui |
+| `net_loop.c` | liaison sur PC : boucle locale en mémoire avec pertes et retard (tests du lockstep) | non |
+| `modes.c` | tournoi de quartier (poules, phase finale, simulation), roi du terrain (challengers), défis du jour (générés depuis la date) | non |
 | `lang.h`, `lang_fr.c` | table des textes de l'interface (localisation) | non |
-| `ui*.c` | écrans ; `ui_home.c` menu principal en tuiles ; `ui_career.c` (emplacements, tableau de bord, avant / après match, classements, messages, événements, fin de saison, palmarès, lancement des matchs), `ui_career_team.c` (effectif, tactique, transferts, offres, club, recrutement), `ui_career_player.c` (progression, boutique, ateliers), `ui_tv.c` (présentation télé : avant-match, mi-temps, fin de match, bandeau de but, cérémonie du trophée) ; `ui_internal.h` et `ui_career_internal.h` partagent l'état | via render/save |
+| `ui*.c` | écrans ; `ui_home.c` menu principal en tuiles ; `ui_career.c` (emplacements, tableau de bord, avant / après match, classements, messages, événements, fin de saison, palmarès, lancement des matchs), `ui_career_team.c` (effectif, tactique, transferts, offres, club, recrutement), `ui_career_player.c` (progression, boutique, ateliers), `ui_tv.c` (présentation télé : avant-match, mi-temps, fin de match, bandeau de but, cérémonie du trophée), `ui_modes.c` (modes de jeu 4.0 : menu, réglages, salle d'attente ad hoc, tournoi, roi du terrain, défis, pilotage des matchs à deux et en réseau) ; `ui_internal.h` et `ui_career_internal.h` partagent l'état | via render/save |
 
 ## Boucle de jeu
 
@@ -147,9 +152,9 @@ ombrées par face, sans éclairage.
 ## Tests
 
 `scripts/test.sh` (aussi lancé par l'intégration continue) :
-`sim_test` (matchs complets dans tous les formats, remises en jeu, fautes, remplacements, élimination),
+`sim_test` (matchs complets dans tous les formats, remises en jeu, fautes, remplacements, élimination, deux joueurs humains, matchs à thème, météo),
 `career_test` (calendriers, montée, marché, avatar), `unit_test` (sauvegardes, corruption, versions,
-synthétiseur), `anim_test` (toutes les poses : valeurs finies, os sans déformation, pieds au-dessus
+synthétiseur), `net_test` (manette partagée, lockstep avec pertes, modes), `anim_test` (toutes les poses : valeurs finies, os sans déformation, pieds au-dessus
 du sol, budget de sommets), `ui_smoke_test` (parcours de tous les écrans avec des bouchons de rendu, détection des
 textes hors écran, sous AddressSanitizer et UBSan).
 
@@ -180,3 +185,38 @@ la moitié du chrono, `tv_fulltime_pending` retarde `finish_match` jusqu'à la f
 est décidé à la première image (après les réglages de `launch_match` : atelier, entrée à la mi-temps).
 La cérémonie du trophée est l'écran `SCREEN_CAREER_TROPHY` (scène construite avec `match_init` pour le
 club, seulement ses joueurs). Les transitions de menu sont un volet dessiné par `ui_draw` après `go()`.
+
+## Multijoueur, modes et ambiance (4.0)
+
+**Deux humains** : `Match.human2` est un second joueur contrôlé (équipe 0 en duo, équipe 1 en face à
+face). `match_update2(m, in, in2, dt)` fait jouer `human2` avec `in2` en échangeant temporairement les
+champs du premier humain (`swap_humans`) : tout le code de contrôle existant sert aux deux. Les deux
+humains ne prennent jamais le même joueur.
+
+**Une PSP, deux joueurs** : `input_poll` remplit aussi l'état brut (`pad`, `stick_x/z`) ; `coop_split`
+en tire deux `InputState` (J1 : stick/croix + L ; J2 : Triangle/X/Carré/Rond + R) selon que l'équipe de
+chacun a le ballon.
+
+**Ad hoc** : les deux consoles exécutent la même simulation déterministe (même graine, mêmes réglages,
+mêmes clubs envoyés dans la poignée de main) et n'échangent que les commandes (4 octets par image).
+Chaque paquet répète les 8 dernières commandes ; la commande locale est appliquée 4 images plus tard,
+ce qui laisse le temps de recevoir celle de l'autre console ; si elle manque, le match attend
+(« En attente de l'autre PSP »). Toutes les 60 images, une somme de contrôle (graine, score, ballon,
+positions) est échangée : une différence arrête le match (« Désynchronisation »). Le match avance par
+pas fixes de 1/60 s (au plus 4 par image affichée) ; pas de ralenti, de pause ni de séquences télé, qui
+dépendent du temps local. `net_psp.c` : `sceNetAdhocctlConnect` sur un groupe fixe, puis datagrammes
+PDP vers la première console trouvée dans le groupe.
+
+**IA tactique** : `team_tactics` donne chaque image une phase à chaque équipe (construction,
+contre-attaque, défense, pressing, bloc bas) et une urgence (menée en fin de match) ; les cibles de
+placement, les courses et les choix de passe/tir en dépendent. L'arbitre applique l'avantage (faute
+légère hors de la surface, équipe fautée en attaque avec le ballon à portée) et le cumul de fautes.
+
+**Météo** : `MatchSettings.weather` agit sur la physique (frottement, rebond, accélération) et sur le
+rendu : palette du terrain recalculée (`build_weather_palette`), puis voile, rideau de pluie, volutes
+de poussière ou vignettage du soir dessinés en 2D après la scène (`draw_weather`). Décor du stade,
+densité du public et banderoles : `render_set_ambience`. Chants : `SFX_CHANT_CLAP` / `SFX_CHANT_SING`
+jouent une séquence rythmée dans le fil audio ; `synth_set_music(2)` choisit la boucle de match.
+
+**Sauvegarde** : options v6 (records des modes, défis du jour, décor, public, banderoles, musique,
+météo et thèmes de l'exhibition).

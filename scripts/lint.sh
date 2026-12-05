@@ -9,7 +9,7 @@ if ! command -v clang-tidy >/dev/null 2>&1; then
 fi
 CHECKS='-*,clang-analyzer-*,-clang-analyzer-security.insecureAPI.*,bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-bugprone-implicit-widening-of-multiplication-result,-bugprone-branch-clone,-bugprone-switch-missing-default-case,-bugprone-incorrect-roundings,-bugprone-reserved-identifier,-bugprone-multi-level-implicit-pointer-conversion'
 FILES="$*"
-[ -n "$FILES" ] || FILES=$(ls src/*.c | grep -v -e font_data.c -e main.c -e audio.c -e input.c -e save.c)
+[ -n "$FILES" ] || FILES=$(ls src/*.c | grep -v -e font_data.c -e main.c -e audio.c -e input.c -e save.c -e net_psp.c)
 OUT=$(clang-tidy -quiet --checks="$CHECKS" $FILES -- -std=c99 -Isrc -Itools/gushim -DHOST_BUILD 2>/dev/null | grep -E "warning:|error:" || true)
 if [ -n "$OUT" ]; then
     echo "$OUT"

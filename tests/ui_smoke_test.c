@@ -40,6 +40,7 @@ void render_text_centered(int y, int scale, unsigned int c, const char *s)
 void render_end(void) {}
 unsigned int render_rgb(uint32_t rgb) { return rgb; }
 void render_set_camera(int a, int b, int c) { (void)a; (void)b; (void)c; }
+void render_set_ambience(int a, int b, uint32_t c) { (void)a; (void)b; (void)c; }
 void render_set_replay_camera(int on) { (void)on; }
 void render_set_cine(const RenderCine *c) { (void)c; }
 void render_player_preview(const PlayerData *d, uint32_t a, uint32_t b, float r) { (void)d; (void)a; (void)b; (void)r; }

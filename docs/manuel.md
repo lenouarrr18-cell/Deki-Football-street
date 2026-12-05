@@ -1,4 +1,4 @@
-# Manuel du joueur — DEKI FOOTBALL STREET 3.1
+# Manuel du joueur — DEKI FOOTBALL STREET 4.0
 
 Football de rue africain en 3D pour PSP et PPSSPP. Du 2 contre 2 au 6 contre 6, sur béton,
 terre battue, synthétique ou terrain urbain, avec des buts de handball ou des petits poteaux.
@@ -13,6 +13,8 @@ bas fait défiler des astuces.
 - **Match exhibition** : choisissez les deux équipes (équipe de rue, l'un des 40 clubs fictifs ou
   vos clubs créés), le format, les buts, le terrain, la durée, la difficulté, les limites
   (murets ou sorties) et les fautes. START lance directement le match.
+- **Modes de jeu** (nouveau en 4.0) : match à deux, ad hoc, tournoi de quartier, roi du terrain,
+  défis du jour, match à thème (voir plus bas).
 - **Carrière équipe** : prenez un club de quartier (ou votre club créé) et menez-le jusqu'à la
   coupe africaine.
 - **Carrière joueur** : créez votre joueur, signez dans un petit club et progressez.
@@ -20,7 +22,9 @@ bas fait défiler des astuces.
 - **Éditeur de clubs** : jusqu'à 8 clubs personnalisés.
 - **Options** : volumes séparés (général, musique, effets), fps, caméra, préréglage des commandes,
   changement de joueur (manuel, semi-assisté, assisté), radar du terrain, ralenti après un but,
-  présentation télé (avant-match, mi-temps, fin de match, trophées).
+  présentation télé (avant-match, mi-temps, fin de match, trophées), décor du stade (quartier,
+  marché, front de mer, cité), public (clairsemé, normal, plein à craquer), couleur des banderoles,
+  musique pendant le match.
 - **Commandes** et **Crédits**.
 
 Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/regles.md`.
@@ -38,6 +42,44 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   lentement depuis un autre angle. Gauche/Droite change d'angle (bord du terrain, derrière le but,
   plan large, gros plan), X passe ; désactivable dans les Options. À la reprise, un bandeau rappelle
   la minute, le buteur et son total (doublé, coup du chapeau).
+
+## Modes de jeu (4.0)
+
+- **Match à deux** : deux joueurs sur la même PSP. Formule « Face à face » (J1 contre J2) ou
+  « Duo contre l'IA » (même équipe). Le **J1** (anneau cyan) court avec le stick ou la croix et
+  agit avec **L** ; le **J2** (anneau orange) court avec Triangle / X / Carré / Rond (haut, bas,
+  gauche, droite) et agit avec **R**. Action contextuelle : avec le ballon, appui bref = passe,
+  appui long = tir chargé (relâcher pour frapper) ; sans le ballon, appui = tacle, maintien =
+  défense placée. Sprint : stick poussé à fond, ou même direction gardée un instant. Le changement
+  de joueur est automatique.
+- **Ad hoc : deux PSP** : chaque joueur sur sa console (Wi-Fi local ; dans PPSSPP, activer le
+  réseau ad hoc). L'un choisit « Créer la partie », l'autre « Rejoindre une partie ». L'hôte fixe
+  les réglages et joue à domicile, l'invité amène son club. START ouvre la fenêtre « Quitter le
+  match ? » (le match continue). Pas de pause, de ralenti ni de présentation télé en réseau. Si la
+  liaison est coupée plus de 5 secondes, ou si les deux consoles divergent, le match s'arrête.
+- **Tournoi de quartier** : votre club et 7 clubs de son niveau, 2 poules de 4 (3 journées), puis
+  demi-finales (A1-B2, B1-A2) et finale en soirée, à élimination directe. Les autres matchs sont
+  simulés. Une victoire finale ouvre la cérémonie du trophée. Triangle abandonne le tournoi.
+- **Roi du terrain** : le gagnant reste. Matchs de 2 minutes sans nul (but en or puis tirs au
+  but) ; chaque victoire amène un challenger plus fort (niveau du club et de l'IA). Meilleure série
+  enregistrée.
+- **Défis du jour** : 3 défis nouveaux chaque jour (date de la console) : large victoire, mur
+  infranchissable, festival offensif, remontada (mené au coup d'envoi), match à thème, David contre
+  Goliath. Chaque défi réussi rapporte une étoile.
+- **Match à thème** : combinez « Sans gardien », « But de loin x2 » (but marqué de loin = 2 points),
+  « Mort subite » (premier but gagnant) et « Ballon fou » (plus léger, rebondit davantage), avec la
+  météo de votre choix.
+
+## Météo et ambiance (4.0)
+
+- **Pluie** : sol glissant, le ballon file et rebondit moins, les joueurs accélèrent moins vite.
+- **Vent de poussière** : brume ocre, le ballon freine davantage.
+- **Soirée** : ciel couchant, terrain sous les projecteurs.
+- **Tribunes** : chants (claps rythmés, « o-lé » après un but ou quand l'équipe mène), plus
+  fréquents quand le public est plein ; supporters debout derrière les buts au maximum.
+- **IA** : l'adversaire contre-attaque après une récupération, presse haut, recule en bloc quand il
+  mène en fin de match et pousse quand il est mené. L'arbitre laisse l'avantage et sanctionne le
+  cumul de fautes (jaune à la 3e). Niveau **Légende** au-dessus de Difficile.
 
 ## Présentation télé
 

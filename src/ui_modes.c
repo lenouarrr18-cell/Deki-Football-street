@@ -457,15 +457,15 @@ void modes_draw_hud(void)
             ui_slant(SCR_WIDTH / 2 - 110, 40, 220, 16, 5, RGBA(10, 16, 36, 220), RGBA(4, 6, 16, 230));
             render_text_centered(44, 1, ACCENT, "En attente de l'autre PSP...");
         }
-        render_text(8, SCR_HEIGHT - 13, 1, DIM, net_host ? "Ad hoc : tu joues à domicile" : "Ad hoc : tu joues à l'extérieur");
+        render_text(8, SCR_HEIGHT - 13, 1, DIM, net_host ? "Ad hoc : domicile" : "Ad hoc : extérieur");
         if (quit_dialog) {
             draw_window(110, 90, 260, 76, "QUITTER LE MATCH ?");
             render_text_centered(118, 1, WHITE, "Le match continue en attendant.");
             render_text_centered(140, 1, GREY, "X : quitter     Rond : reprendre");
         }
     } else if (active_mode == MODE_LOCAL) {
-        render_text(8, SCR_HEIGHT - 13, 1, DIM, local_versus ? "J1 (cyan) : stick + L    J2 (orange) : boutons + R"
-                                                             : "Duo : J1 stick + L, J2 boutons + R");
+        render_text(8, SCR_HEIGHT - 25, 1, RGBA(0, 230, 255, 220), "J1 : stick + L");
+        render_text(8, SCR_HEIGHT - 13, 1, RGBA(255, 140, 30, 220), "J2 : boutons + R");
     } else if (active_mode == MODE_KOTH) {
         snprintf(buf, sizeof buf, "Série : %d", koth_streak);
         render_text(8, SCR_HEIGHT - 13, 1, ACCENT, buf);

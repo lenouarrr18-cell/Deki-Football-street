@@ -27,6 +27,9 @@ void render_end(void);
 unsigned int render_rgb(uint32_t rgb);
 /* Reglages de camera (§6.5), valeurs 0..4. */
 void render_set_camera(int distance, int height, int speed);
+/* Ambiance du stade (4.0) : decor (0 quartier, 1 marche, 2 front de mer, 3 cite), public (0..2),
+ * couleur des banderoles (0xRRGGBB). */
+void render_set_ambience(int stadium, int crowd, uint32_t banner);
 /* Camera de ralenti : 0 = camera du match, sinon un angle REPLAY_CAM_*. */
 enum { REPLAY_CAM_OFF, REPLAY_CAM_SIDE, REPLAY_CAM_GOAL, REPLAY_CAM_HIGH, REPLAY_CAM_CLOSE, REPLAY_CAM_COUNT };
 void render_set_replay_camera(int mode);

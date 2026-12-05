@@ -97,3 +97,16 @@ Carrières (3.0) :
 | Classements, palmarès | Gauche/Droite : onglet ; Haut/Bas : division / défilement |
 | Pause en match (équipe) | ligne Tactique : X change la mentalité, Gauche/Droite le style |
 | Match (joueur) | L : demander la passe (bulle « Passe ! ») ; la note en direct est en bas à droite |
+
+Modes de jeu (4.0) :
+
+| Situation | Commandes |
+|---|---|
+| Match à deux : J1 (anneau cyan) | stick ou croix : courir (stick à fond = sprint) ; L : action |
+| Match à deux : J2 (anneau orange) | Triangle / X / Carré / Rond : haut / bas / gauche / droite (direction gardée = sprint) ; R : action |
+| Action (avec le ballon) | appui bref : passe ; appui long : tir chargé, relâcher pour frapper |
+| Action (sans le ballon) | appui : tacle ; maintien : défense placée |
+| Match ad hoc | commandes habituelles ; START : « Quitter le match ? » (X quitter, Rond reprendre) |
+| Tournoi | X : jouer le prochain match ; Triangle : abandonner ; Rond : retour |
+| Roi du terrain | X : affronter le challenger ; Rond : arrêter la série |
+| Défis du jour | Haut/Bas : choisir ; X : relever le défi |

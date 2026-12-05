@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Captures du vrai moteur de rendu 3D sur PC (libgu emulee en logiciel, voir tools/gushim).
 # Usage : ./scripts/scene-preview.sh [dossier] [balles]   (par defaut build-tests/scenes, PNG si PIL est installe ;
-#         balles = seulement les balles arretees et les tirs au but ; tele = presentation tele)
+#         balles = seulement les balles arretees et les tirs au but ; tele = presentation tele ; quatre = nouveautes 4.0)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=${1:-build-tests/scenes}

@@ -190,6 +190,27 @@ static void test_synth(void)
     for (int i = 0; i < 2048; i++) if (abs(pcm[i]) > quiet) quiet = abs(pcm[i]);
     CHECK(quiet < 50, "volume general a 0 mais crete %d", quiet);
 
+    /* chants de tribune et musique de match (4.0) : sons audibles, seuls */
+    synth_set_volumes(10, 10, 10);
+    for (int k = 0; k < 80; k++) synth_render(pcm, 1024);
+    synth_set_music(0);
+    synth_set_crowd(0.0f);
+    for (int k = 0; k < 400; k++) synth_render(pcm, 1024);      /* laisse retomber le public */
+    for (int kind = 0; kind < 3; kind++) {
+        if (kind == 0) synth_play(SFX_CHANT_CLAP, 1.0f, 0.0f);
+        else if (kind == 1) synth_play(SFX_CHANT_SING, 1.0f, 0.0f);
+        else synth_set_music(2);
+        int cpeak = 0;
+        for (int k = 0; k < 90; k++) {
+            synth_render(pcm, 1024);
+            for (int i = 0; i < 2048; i++) if (abs(pcm[i]) > cpeak) cpeak = abs(pcm[i]);
+        }
+        CHECK(cpeak > 1500, "son de tribune %d inaudible (crete %d)", kind, cpeak);
+        CHECK(cpeak < 32767, "son de tribune %d sature", kind);
+        synth_set_music(0);
+        for (int k = 0; k < 60; k++) synth_render(pcm, 1024);
+    }
+
     /* file d'evenements pleine : ne doit pas planter ni bloquer */
     for (int k = 0; k < 500; k++) synth_play(SFX_KICK, 1.0f, 0.0f);
     synth_render(pcm, 1024);

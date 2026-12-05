@@ -10,7 +10,9 @@ typedef enum {
     V_OFF = 0,
     V_KICK, V_TOUCH, V_BOUNCE, V_WHISTLE, V_SKILL, V_BLIP,
     /* instruments de la boucle musicale */
-    V_DRUM, V_SHAKER, V_BELL, V_CONGA, V_BASS
+    V_DRUM, V_SHAKER, V_BELL, V_CONGA, V_BASS,
+    /* tribunes (4.0) */
+    V_CLAP, V_SING
 } VoiceType;
 
 typedef struct {
@@ -42,6 +44,9 @@ static volatile float vol_master = 0.8f, vol_music = 0.6f, vol_sfx = 0.8f;
 static float crowd_level = 0.0f, crowd_boost = 0.0f;
 static float crowd_lp1 = 0.0f, crowd_lp2 = 0.0f, crowd_mod = 0.0f;
 static int music_sample = 0, music_step = 0;
+/* chants de tribune : sequence de pas (doubles croches a 120 bpm) */
+static int chant_kind = 0, chant_step = -1, chant_sample = 0;
+static float chant_amp = 1.0f;
 static float master_smooth = 0.0f;
 
 /* ---------- utilitaires ---------- */
@@ -141,6 +146,8 @@ static void handle_event(const Event *e)
     case SFX_SKILL:   start_voice(V_SKILL, 0, 0.22f, 0.35f, 0.0f, 0.0f, 0.0f, e->pan, 0); break;
     case SFX_MENU_MOVE: start_voice(V_BLIP, 0, 0.05f, 0.18f, 50.0f, 880.0f, 880.0f, 0.0f, 0); break;
     case SFX_MENU_OK: start_voice(V_BLIP, 0, 0.14f, 0.22f, 18.0f, 660.0f, 1320.0f, 0.0f, 0); break;
+    case SFX_CHANT_CLAP: chant_kind = 1; chant_step = 0; chant_sample = 0; chant_amp = 0.5f + 0.5f * s; break;
+    case SFX_CHANT_SING: chant_kind = 2; chant_step = 0; chant_sample = 0; chant_amp = 0.5f + 0.5f * s; break;
     default: break;
     }
 }
@@ -168,6 +175,43 @@ static void music_tick(void)
     if (bass_notes[bar][st] > 0.0f)
         start_voice(V_BASS, 1, 0.3f, 0.32f, 7.0f, bass_notes[bar][st], bass_notes[bar][st], 0.0f, 0);
     music_step++;
+}
+
+/* Musique de match : percussions seules, plus calmes que le menu (djembe, claves, shaker). */
+static void match_music_tick(void)
+{
+    static const unsigned char djembe[16] = { 1,0,0,1, 0,0,1,0, 1,0,1,0, 0,0,1,0 };
+    static const unsigned char clave[16]  = { 1,0,0,1, 0,0,1,0, 0,0,1,0, 1,0,0,0 };
+    int st = music_step % 16;
+    if (djembe[st]) start_voice(V_CONGA, 1, 0.18f, (st % 8 == 0) ? 0.26f : 0.16f, 20.0f, st % 8 == 0 ? 150.0f : 240.0f, 130.0f, -0.4f, 0);
+    if (clave[st]) start_voice(V_BELL, 1, 0.08f, 0.07f, 40.0f, 1900.0f, 1900.0f, 0.4f, 0);
+    if (st % 2 == 0) start_voice(V_SHAKER, 1, 0.05f, 0.04f, 70.0f, 0, 0, 0.2f, 0);
+    if (st == 0) start_voice(V_DRUM, 1, 0.3f, 0.35f, 12.0f, 90.0f, 40.0f, 0.0f, 0);
+    music_step++;
+}
+
+/* Chants de tribune, un pas par double croche (2 mesures). */
+static void chant_tick(void)
+{
+    /* 1 : clap-clap . clap-clap . clap-clap-clap, deux fois */
+    static const unsigned char claps[32] = { 1,0,1,0, 0,0,1,0, 1,0,0,0, 1,0,1,0, 1,0,0,0, 0,0,0,0,
+                                             1,0,1,0, 1,0,0,0 };
+    /* 2 : o-le, o-le-le, o-le : notes de la melodie (0 = silence) */
+    static const float sing[32] = { 330.0f,0,0,0, 392.0f,0,0,0, 330.0f,0,0,0, 392.0f,0,440.0f,0,
+                                    392.0f,0,0,0, 330.0f,0,0,0, 294.0f,0,0,0, 330.0f,0,0,0 };
+    if (chant_step < 0) return;
+    int st = chant_step;
+    if (chant_kind == 1 && claps[st]) {
+        for (int k = 0; k < 3; k++)    /* plusieurs mains, legerement decalees */
+            start_voice(V_CLAP, 0, 0.09f, 0.20f * chant_amp, 45.0f, 1200.0f + 300.0f * k, 900.0f, -0.6f + 0.6f * k, k);
+    } else if (chant_kind == 2 && sing[st] > 0.0f) {
+        float f = sing[st];
+        start_voice(V_SING, 0, 0.5f, 0.11f * chant_amp, 2.5f, f, f * 0.99f, -0.4f, 0);
+        start_voice(V_SING, 0, 0.5f, 0.09f * chant_amp, 2.5f, f * 1.006f, f * 0.995f, 0.4f, 1);
+        start_voice(V_SING, 0, 0.5f, 0.07f * chant_amp, 2.5f, f * 0.5f, f * 0.497f, 0.0f, 2);
+    }
+    chant_step++;
+    if (chant_step >= 32) chant_step = -1;
 }
 
 static float voice_sample(Voice *v)
@@ -225,6 +269,27 @@ static float voice_sample(Voice *v)
         v->phase2 += f * 1.48f * dt;
         out = sine(v->phase) * 0.6f + sine(v->phase2) * 0.4f;
         break;
+    case V_CLAP: {
+        /* claquement : bruit filtre passe-bande tres court, avec petits rebonds */
+        float n = noise();
+        v->lp += (n - v->lp) * 0.35f;
+        float bp = n - v->lp;
+        float tail = v->t < 0.01f ? 1.0f : (v->t < 0.02f ? 0.4f : 0.7f);
+        out = bp * tail;
+        break;
+    }
+    case V_SING: {
+        /* voix de foule : dent de scie douce, filtree comme une voyelle "o" puis "e" */
+        v->phase += f * dt;
+        float ph = v->phase - floorf(v->phase);
+        float saw = ph * 2.0f - 1.0f;
+        float k = v->t < v->dur * 0.45f ? 0.06f : 0.16f;   /* o -> e : plus brillant */
+        v->lp += (saw - v->lp) * k;
+        v->phase2 += 5.5f * dt;                              /* vibrato */
+        float edge = fminf(1.0f, v->t * 20.0f);
+        out = v->lp * edge * (0.9f + 0.1f * sine(v->phase2)) * 1.6f;
+        break;
+    }
     case V_BASS: {
         v->phase += f * dt;
         float s1 = sine(v->phase);
@@ -264,10 +329,17 @@ void synth_render(short *stereo, int frames)
 
     for (int n = 0; n < frames; n++) {
         if (music_on) {
-            if (music_sample <= 0) { music_tick(); music_sample = step_samples; }
+            if (music_sample <= 0) {
+                if (music_on == 2) { match_music_tick(); music_sample = SYNTH_RATE * 60 / 118 / 4; }
+                else { music_tick(); music_sample = step_samples; }
+            }
             music_sample--;
         } else {
             music_sample = 0;
+        }
+        if (chant_step >= 0) {
+            if (chant_sample <= 0) { chant_tick(); chant_sample = SYNTH_RATE * 60 / 120 / 4; }
+            chant_sample--;
         }
 
         float l = 0.0f, r = 0.0f;
