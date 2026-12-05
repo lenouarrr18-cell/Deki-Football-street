@@ -586,6 +586,9 @@ void draw_help(const char *text)
     render_text_centered(SCR_HEIGHT - 13, 1, GREY, text);
 }
 
+/* Provisoire : remplace par l'ecran des modes (ui_modes.c) quand il sera branche. */
+int modes_net_active(void) { return 0; }
+
 /* ---------- lancement d'un match ---------- */
 
 static void replay_reset(void);
@@ -1142,9 +1145,9 @@ static void draw_radar(const Match *m)
         if (p->sinbin_timer > 0.0f) continue;
         int px = (int)(cx + p->x / m->hl * (rw * 0.5f)), py = (int)(cy + p->z / m->hw * (rh * 0.5f));
         unsigned int c = render_rgb(p->role == ROLE_GOALKEEPER ? kc[p->team] : m->teams[p->team].shirt);
-        if (i == m->human) {
+        if (i == m->human || i == m->human2) {
             int a = 180 + (int)(75 * sinf(m->time_left * 8.0f));
-            render_rect(px - 4, py - 4, 8, 8, RGBA(255, 255, 255, a));
+            render_rect(px - 4, py - 4, 8, 8, i == m->human ? RGBA(255, 255, 255, a) : RGBA(255, 140, 30, a));
         }
         render_rect(px - 3, py - 3, 6, 6, RGBA(0, 0, 0, 200));
         render_rect(px - 2, py - 2, 4, 4, c);
@@ -1154,23 +1157,24 @@ static void draw_radar(const Match *m)
     render_rect(bx - 1, by - 1, 2 + (m->ball.y > 1.0f), 2 + (m->ball.y > 1.0f), WHITE);
 }
 
-/* Etiquette au-dessus du joueur controle : numero, nom et endurance. */
-static void draw_name_tag(const Match *m)
+/* Etiquette au-dessus du joueur controle : numero, nom et endurance (tag : "J1"/"J2" a deux). */
+static void draw_name_tag_of(const Match *m, int who, const char *tag, float flash_t)
 {
-    if (m->human < 0 || m->state == STATE_GOAL) return;
-    const Player *h = &m->players[m->human];
+    if (who < 0 || m->state == STATE_GOAL) return;
+    const Player *h = &m->players[who];
     float sx, sy;
     if (!render_project(h->x, 2.05f, h->z, &sx, &sy)) return;
-    char buf[40];
-    snprintf(buf, sizeof buf, "%d  %s", h->data.number, h->data.name);
+    char buf[48];
+    if (tag) snprintf(buf, sizeof buf, "%s  %d %s", tag, h->data.number, h->data.name);
+    else snprintf(buf, sizeof buf, "%d  %s", h->data.number, h->data.name);
     int tw = render_text_width(buf, 1);
     int w = tw + 14, bh = 13;
     int x = (int)sx - w / 2, y = (int)sy - bh - 8;
     if (x < 2) x = 2;
     if (x + w > SCR_WIDTH - 2) x = SCR_WIDTH - 2 - w;
     if (y < 30) y = 30;
-    float flash = m->switch_flash < 0.3f ? (0.3f - m->switch_flash) / 0.3f : 0.0f;
-    unsigned int team = render_rgb(m->teams[h->team].shirt);
+    float flash = flash_t < 0.3f ? (0.3f - flash_t) / 0.3f : 0.0f;
+    unsigned int team = tag && who == m->human2 ? RGBA(255, 140, 30, 255) : render_rgb(m->teams[h->team].shirt);
     ui_grad(x, y, w, bh, RGBA(20, 30, 60, 220), RGBA(6, 10, 24, 230));
     if (flash > 0.0f) render_rect(x, y, w, bh, RGBA(255, 255, 255, (int)(160 * flash)));
     render_rect(x, y, 3, bh, team);
@@ -1185,7 +1189,7 @@ static void draw_name_tag(const Match *m)
     unsigned int tc[4] = { ACCENT, ACCENT, ACCENT, ACCENT };
     if (sx > x + 4 && sx < x + w - 4) render_quad(tip, tc);
     /* carriere joueur : demande de passe (L) */
-    if (m->call_flash > 0.0f) {
+    if (who == m->human && m->call_flash > 0.0f) {
         const char *call = "Passe !";
         int cw = render_text_width(call, 1) + 12;
         int cx = (int)sx - cw / 2, cy = y - 17;
@@ -1195,6 +1199,13 @@ static void draw_name_tag(const Match *m)
         render_rect(cx, cy, cw, 13, RGBA(255, 255, 255, a));
         render_text(cx + 6, cy + 3, 1, RGBA(20, 20, 20, 255), call);
     }
+}
+
+static void draw_name_tag(const Match *m)
+{
+    int two = m->human2 >= 0;
+    draw_name_tag_of(m, m->human, two ? "J1" : NULL, m->switch_flash);
+    if (two) draw_name_tag_of(m, m->human2, "J2", m->switch_flash2);
 }
 
 static void draw_hud(const Match *m, float fps)
@@ -1233,6 +1244,14 @@ static void draw_hud(const Match *m, float fps)
         ui_slant(bx - 6, by - 3, 152, 14, 4, RGBA(10, 16, 36, 220), RGBA(4, 6, 16, 230));
         render_text(bx, by, 1, WHITE, "TIR");
         draw_bar(bx + 28, by, 112, 8, c, col);
+    }
+    if (m->shot_charge2 >= 0.0f && m->human2 >= 0) {   /* jauge du joueur 2, a droite */
+        float c = m->shot_charge2;
+        int by = radar_top - 32;
+        int bx = SCR_WIDTH / 2 - 70;
+        ui_slant(bx - 6, by - 3, 152, 14, 4, RGBA(40, 20, 6, 220), RGBA(16, 8, 2, 230));
+        render_text(bx, by, 1, RGBA(255, 140, 30, 255), "J2");
+        draw_bar(bx + 28, by, 112, 8, c, c < 0.5f ? GOOD : c < 0.85f ? ACCENT : BAD);
     }
 
     if (options.show_fps) {

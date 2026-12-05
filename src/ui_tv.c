@@ -62,6 +62,9 @@ static void freeze_copy(const Match *m)
     freeze_players();
 }
 
+/* Pas de sequences tele en reseau : les deux consoles doivent avancer ensemble. */
+static int tv_on(void) { return options.tv && !modes_net_active(); }
+
 void tv_set_title(const char *t) { snprintf(title, sizeof title, "%s", t); }
 
 void tv_match_start(MatchContext ctx)
@@ -204,7 +207,7 @@ static void build_cine(RenderCine *c)
 void tv_halftime_check(const Match *m)
 {
     float half = m->settings.duration_min * 30.0f;
-    if (!options.tv || half_done || seq != TV_NONE || match_ctx == CTX_TUTORIAL || career_in_drill()) {
+    if (!tv_on() || half_done || seq != TV_NONE || match_ctx == CTX_TUTORIAL || career_in_drill()) {
         prev_time = m->time_left;
         return;
     }
@@ -219,7 +222,7 @@ void tv_halftime_check(const Match *m)
 
 int tv_fulltime_pending(void)
 {
-    if (full_done || !options.tv || match_ctx == CTX_TUTORIAL || career_in_drill()) return 0;
+    if (full_done || !tv_on() || match_ctx == CTX_TUTORIAL || career_in_drill()) return 0;
     full_done = 1;
     full_setup();
     begin(TV_FULL);
@@ -255,7 +258,7 @@ int tv_update(const InputState *in, float dt)
         pending = 0;
         prev_time = game.time_left;
         half_done = game.time_left <= game.settings.duration_min * 30.0f;   /* entree en jeu a la mi-temps */
-        if (options.tv && match_ctx != CTX_TUTORIAL && !career_in_drill() &&
+        if (tv_on() && match_ctx != CTX_TUTORIAL && !career_in_drill() &&
             game.time_left >= game.settings.duration_min * 60.0f - 0.5f) {
             intro_setup();
             begin(TV_INTRO);

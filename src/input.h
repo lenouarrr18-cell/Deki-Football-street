@@ -22,7 +22,16 @@ typedef struct {
     int confirm;            /* X */
     int back;               /* Rond */
     int square, triangle;   /* boutons bruts pour les menus (clavier virtuel) */
+    /* etat brut de la manette (4.0) : partage de la console a deux joueurs (coop.c) */
+    unsigned int pad;       /* PAD_* maintenus */
+    float stick_x, stick_z; /* stick analogique, zone morte appliquee */
 } InputState;
+
+enum {
+    PAD_UP = 1, PAD_DOWN = 2, PAD_LEFT = 4, PAD_RIGHT = 8,
+    PAD_CROSS = 16, PAD_CIRCLE = 32, PAD_SQUARE = 64, PAD_TRIANGLE = 128,
+    PAD_L = 256, PAD_R = 512, PAD_START = 1024, PAD_SELECT = 2048
+};
 
 void input_init(void);
 /* 0 = prereglage A, 1 = prereglage B (voir ui : ecran Commandes). */

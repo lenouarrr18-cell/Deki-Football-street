@@ -49,6 +49,7 @@ static const Palette palettes[SURFACE_COUNT] = {
 #define COL_BOOT    RGBA(32, 32, 32, 255)
 #define COL_SHADOW  RGBA(40, 40, 40, 160)
 #define COL_MARKER  RGBA(0, 230, 255, 255)   /* cyan : joueur controle */
+#define COL_MARKER2 RGBA(255, 140, 30, 255)  /* orange : second joueur humain (4.0) */
 
 unsigned int render_rgb(uint32_t rgb)
 {
@@ -626,6 +627,9 @@ static void draw_player(const Match *m, int i, const uint32_t keepers[2], float 
     if (i == m->human && !cine_on) {
         float pop = m->switch_flash < 0.3f ? (0.3f - m->switch_flash) * 3.0f : 0.0f;
         draw_marker_ring(p->x, p->z, p->face, pop + 0.5f + 0.5f * sinf(anim_time * 6.0f), COL_MARKER);
+    } else if (i == m->human2 && !cine_on) {
+        float pop = m->switch_flash2 < 0.3f ? (0.3f - m->switch_flash2) * 3.0f : 0.0f;
+        draw_marker_ring(p->x, p->z, p->face, pop + 0.5f + 0.5f * sinf(anim_time * 6.0f), COL_MARKER2);
     }
     KitInfo ki;
     ki.shirt = keeper ? keepers[p->team] : t->shirt;

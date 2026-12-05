@@ -47,6 +47,9 @@ void input_poll(InputState *out)
         az = az / len * scaled;
     }
 
+    out->stick_x = ax;
+    out->stick_z = az;
+
     /* La croix directionnelle a priorite sur le stick. */
     float dx = 0.0f, dz = 0.0f;
     if (b & PSP_CTRL_LEFT)  dx -= 1.0f;
@@ -58,6 +61,16 @@ void input_poll(InputState *out)
         ax = dx / l;
         az = dz / l;
     }
+
+    out->pad = 0;
+    static const struct { unsigned int psp, pad; } map[] = {
+        { PSP_CTRL_UP, PAD_UP }, { PSP_CTRL_DOWN, PAD_DOWN }, { PSP_CTRL_LEFT, PAD_LEFT }, { PSP_CTRL_RIGHT, PAD_RIGHT },
+        { PSP_CTRL_CROSS, PAD_CROSS }, { PSP_CTRL_CIRCLE, PAD_CIRCLE }, { PSP_CTRL_SQUARE, PAD_SQUARE },
+        { PSP_CTRL_TRIANGLE, PAD_TRIANGLE }, { PSP_CTRL_LTRIGGER, PAD_L }, { PSP_CTRL_RTRIGGER, PAD_R },
+        { PSP_CTRL_START, PAD_START }, { PSP_CTRL_SELECT, PAD_SELECT },
+    };
+    for (unsigned int k = 0; k < sizeof map / sizeof map[0]; k++)
+        if (b & map[k].psp) out->pad |= map[k].pad;
 
     out->move_x = ax;
     out->move_z = az;   /* bas de l'ecran = vers la camera = +z */
