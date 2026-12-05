@@ -25,7 +25,10 @@ et testée sur PC ; seules quelques couches minces parlent au matériel.
 | `mesh.c` | maillages arrondis générés au démarrage (ellipsoïdes, capsules effilées, normales analytiques), ballon à pentagones | non |
 | `audio.c` | canal audio PSP qui appelle le synthétiseur | oui |
 | `save.c` | écriture sûre sur Memory Stick (TMP → vérification → BAK → BIN) | oui |
-| `match.c` | règles, physique du ballon, IA, gardiens, fautes, remises en jeu, remplacements, notes | non |
+| `match.c` | règles, physique du ballon, contrôle, joueurs, IA, fautes, remplacements, notes ; pas fixe de 1/60 s | non |
+| `match_keeper.c` | gardiens : placement, sorties, centres, plongeons, prises et parades | non |
+| `match_setpiece.c` | remises en jeu, balles arrêtées (tireur figé, mur, touche à la main), séance de tirs au but | non |
+| `match_internal.h` | constantes, petits utilitaires et fonctions partagés entre les trois modules du match (privé) | non |
 | `career.c` | compétitions, calendrier, classement, simulation des autres matchs, finances, marché, avatar | non |
 | `data.c` | attributs, postes, personnalités, styles, génération des 40 clubs fictifs | non |
 | `savefmt.c` | formats versionnés avec CRC32 (options, clubs, carrières), validation des valeurs | non |
@@ -36,7 +39,9 @@ et testée sur PC ; seules quelques couches minces parlent au matériel.
 ## Boucle de jeu
 
 `main.c` mesure `dt` (borné à 50 ms), lit les commandes, appelle `ui_update(in, dt)` puis `ui_draw`.
-Le match avance à pas variable ; l'IA et la physique sont écrites pour rester stables jusqu'à 50 ms.
+Depuis la 2.2, `match_update` découpe chaque image en pas fixes de 1/60 s au plus (`match_step`) : la
+physique est la même à 60, 30 ou 20 images/s. Les appuis ne comptent qu'au premier pas ; les
+événements (sons) et le fait de jeu (commentaire) sont cumulés sur l'image.
 
 ## Match
 

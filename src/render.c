@@ -513,11 +513,11 @@ static void draw_body(float x, float z, float face, const AnimInput *a, const Pl
                       unsigned int shirt, unsigned int shorts, const KitInfo *ki)
 {
     Skeleton sk;
-    BodyPart parts[48];
+    BodyPart parts[56];
     Kit kit;
     Mat4 t, r, root, w;
     anim_skeleton(a, &sk);
-    int n = mesh_body_parts(d->hair, d->accessory, keeper, parts, 48);
+    int n = mesh_body_parts(d->hair, d->accessory, keeper, parts, 56);
     make_kit(&kit, d, shirt, shorts);
     mat_translate(&t, x, 0.0f, z);
     mat_rot_y(&r, face);
@@ -666,14 +666,55 @@ static void draw_trail(void)
     sceGumDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, trail_len * 2, 0, v);
 }
 
+/* Orientation du ballon : il roule autour de l'axe perpendiculaire a sa course (et tourne sur lui-meme
+ * avec l'effet), integree image par image. */
+static Mat4 ball_rot;
+static int ball_rot_init;
+
+static void axis_rotation(Mat4 *o, float ax, float ay, float az, float a)
+{
+    float c = cosf(a), s = sinf(a), t = 1.0f - c;
+    mat_identity(o);
+    o->m[0] = t * ax * ax + c;      o->m[1] = t * ax * ay + s * az; o->m[2] = t * ax * az - s * ay;
+    o->m[4] = t * ax * ay - s * az; o->m[5] = t * ay * ay + c;      o->m[6] = t * ay * az + s * ax;
+    o->m[8] = t * ax * az + s * ay; o->m[9] = t * ay * az - s * ax; o->m[10] = t * az * az + c;
+}
+
+static void update_ball_rotation(const Ball *b, float dt)
+{
+    if (!ball_rot_init) { mat_identity(&ball_rot); ball_rot_init = 1; }
+    Mat4 r, o;
+    float v = sqrtf(b->vx * b->vx + b->vz * b->vz);
+    if (v > 0.05f && dt > 0.0f) {
+        axis_rotation(&r, b->vz / v, 0.0f, -b->vx / v, v * dt / BALL_RADIUS);
+        mat_mul(&o, &r, &ball_rot);
+        ball_rot = o;
+    }
+    if (b->curl != 0.0f && dt > 0.0f) {
+        axis_rotation(&r, 0.0f, 1.0f, 0.0f, b->curl * dt * 6.0f);
+        mat_mul(&o, &r, &ball_rot);
+        ball_rot = o;
+    }
+    /* re-orthonormalisation (Gram-Schmidt) contre la derive numerique */
+    float *x = &ball_rot.m[0], *y = &ball_rot.m[4], *z = &ball_rot.m[8];
+    float l = sqrtf(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+    for (int i = 0; i < 3; i++) x[i] /= l;
+    float d = x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+    for (int i = 0; i < 3; i++) y[i] -= d * x[i];
+    l = sqrtf(y[0] * y[0] + y[1] * y[1] + y[2] * y[2]);
+    for (int i = 0; i < 3; i++) y[i] /= l;
+    z[0] = x[1] * y[2] - x[2] * y[1];
+    z[1] = x[2] * y[0] - x[0] * y[2];
+    z[2] = x[0] * y[1] - x[1] * y[0];
+}
+
 static void draw_ball(const Ball *b)
 {
     int count;
     const CNVtx *v = mesh_ball(&count);
-    Mat4 t, r, w;
+    Mat4 t, w;
     mat_translate(&t, b->x, b->y, b->z);
-    mat_rot_x(&r, b->roll);
-    mat_mul(&w, &t, &r);
+    mat_mul(&w, &t, &ball_rot);
     lighting(1);
     sceGuColorMaterial(GU_AMBIENT | GU_DIFFUSE);
     load_model(&w);
@@ -1095,6 +1136,7 @@ void render_scene(const Match *m, float dt)
     if (m->events & (EV_CHANCE | EV_POST)) crowd_excite = 1.0f;
     crowd_excite *= 1.0f - fminf(1.0f, 0.9f * dt);
     draw_trail();
+    update_ball_rotation(b, dt);
     draw_ball(b);
 }
 

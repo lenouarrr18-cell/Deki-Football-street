@@ -699,6 +699,28 @@ static void test_set_pieces(void)
     printf("Balles arretees : coup franc, mur, touche a la main et coup d'envoi verifies\n");
 }
 
+/* Framerate faible (PSP a 20 images/s) : le pas fixe garde une physique saine et un match complet. */
+static void test_low_framerate(void)
+{
+    Match m;
+    MatchSettings s;
+    settings_default(&s);
+    s.duration_min = 2;
+    int goals = 0;
+    for (unsigned int seed = 1; seed <= 4; seed++) {
+        match_init(&m, &s, NULL, NULL, seed);
+        m.human = -1;
+        for (int f = 0; f < 20 * 60 * 6 && m.state != STATE_ENDED; f++) {
+            match_update(&m, NULL, 1.0f / 20.0f);
+            CHECK(finite3(m.ball.x, m.ball.y, m.ball.z) && fabsf(m.ball.x) <= m.hl + 1.0f, "20 images/s : ballon invalide");
+        }
+        CHECK(m.state == STATE_ENDED, "20 images/s : match non termine");
+        goals += m.score[0] + m.score[1];
+    }
+    printf("Match a 20 images/s (pas fixe de 1/60 s) : %d buts en 4 matchs\n", goals);
+    CHECK(goals > 0, "20 images/s : aucun but");
+}
+
 int main(void)
 {
     database_generate(db);
@@ -720,6 +742,7 @@ int main(void)
     test_give_go_and_direction_switch();
     test_skill_directions();
     test_set_pieces();
+    test_low_framerate();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;

@@ -9,7 +9,7 @@ endif()
 add_executable(${PROJECT_NAME}
     src/main.c
     src/input.c
-    src/match.c
+    src/match.c src/match_setpiece.c src/match_keeper.c
     src/render.c
     src/ui.c
     src/synth.c
@@ -31,6 +31,10 @@ add_executable(${PROJECT_NAME}
 )
 
 target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -O2 -G0)
+option(DEKI_WERROR "Avertissements traites comme des erreurs" OFF)
+if(DEKI_WERROR)
+    target_compile_options(${PROJECT_NAME} PRIVATE -Werror)
+endif()
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
     pspgum
@@ -50,5 +54,5 @@ create_pbp_file(
     TITLE "DEKI FOOTBALL STREET"
     ICON_PATH ${CMAKE_SOURCE_DIR}/assets/ICON0.PNG
     BACKGROUND_PATH ${CMAKE_SOURCE_DIR}/assets/PIC1.PNG
-    VERSION 02.10
+    VERSION 02.20
 )

@@ -1,4 +1,4 @@
-# Manuel du joueur — DEKI FOOTBALL STREET 2.1
+# Manuel du joueur — DEKI FOOTBALL STREET 2.2
 
 Football de rue africain en 3D pour PSP et PPSSPP. Du 2 contre 2 au 6 contre 6, sur béton,
 terre battue, synthétique ou terrain urbain, avec des buts de handball ou des petits poteaux.

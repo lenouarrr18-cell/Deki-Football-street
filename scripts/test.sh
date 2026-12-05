@@ -4,16 +4,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build-tests
 CC=${CC:-cc}
-CFLAGS="-std=c99 -O2 -Wall -Wextra"
+CFLAGS="-std=c99 -O2 -Wall -Wextra -Werror"
 # detection des erreurs memoire et comportements indefinis quand le compilateur le permet
 SAN="-g -fsanitize=address,undefined -fno-omit-frame-pointer"
 if ! echo 'int main(void){return 0;}' | $CC $SAN -x c - -o build-tests/san_check 2>/dev/null; then SAN=""; fi
 
-$CC $CFLAGS $SAN -o build-tests/sim_test -Isrc tests/sim_test.c src/match.c src/data.c -lm
+$CC $CFLAGS $SAN -o build-tests/sim_test -Isrc tests/sim_test.c src/match.c src/match_setpiece.c src/match_keeper.c src/data.c -lm
 $CC $CFLAGS $SAN -o build-tests/career_test tests/career_test.c src/career.c src/data.c -lm
-$CC $CFLAGS $SAN -o build-tests/unit_test -Isrc tests/unit_test.c src/savefmt.c src/career.c src/match.c src/data.c src/synth.c -lm
+$CC $CFLAGS $SAN -o build-tests/unit_test -Isrc tests/unit_test.c src/savefmt.c src/career.c src/match.c src/match_setpiece.c src/match_keeper.c src/data.c src/synth.c -lm
 $CC $CFLAGS $SAN -Isrc -o build-tests/ui_smoke_test tests/ui_smoke_test.c src/ui.c src/ui_home.c src/ui_career.c src/ui_editor.c src/font.c src/font_data.c src/kit.c \
-    src/lang_fr.c src/match.c src/career.c src/data.c src/savefmt.c src/synth.c -lm
+    src/lang_fr.c src/match.c src/match_setpiece.c src/match_keeper.c src/career.c src/data.c src/savefmt.c src/synth.c -lm
 $CC $CFLAGS $SAN -Isrc -o build-tests/anim_test tests/anim_test.c src/anim.c src/mesh.c -lm
 $CC $CFLAGS -Isrc -o build-tests/preview tools/preview.c src/anim.c src/mesh.c src/kit.c src/font.c src/font_data.c -lm
 

@@ -226,8 +226,8 @@ void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t sh
     if (pose == PREVIEW_AIRPLANE) { a.celebrate = 1; a.celebrate_t = 1.2f; }
     Skeleton sk;
     anim_skeleton(&a, &sk);
-    BodyPart parts[48];
-    int n = mesh_body_parts(d->hair, d->accessory, 0, parts, 48);
+    BodyPart parts[56];
+    int n = mesh_body_parts(d->hair, d->accessory, 0, parts, 56);
     Mat4 root;
     mat_rot_y(&root, angle);
     V3 light = norm3((V3){ -0.4f, 1.0f, 0.6f });

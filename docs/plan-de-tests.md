@@ -12,7 +12,7 @@
 | `anim_test` | 546 poses (course, frappe des deux pieds, tête, volée, piqué, tacle debout et glissé, déséquilibre, jockey, inclinaison, gestes, protection, gardien, plongeon des deux côtés, poing, sortie, relance, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
 | `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (12 matchs, abandon, marché, échanges), carrière joueur ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 2.1)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 2.2)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -21,6 +21,13 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Menu principal : 8 entrées, musique, match de démonstration derrière
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
+
+### Nouveautés 2.2 (moteur, modélisation)
+- [ ] Ballon : pentagones noirs et hexagones blancs visibles ; il roule dans le sens de sa course (y compris en diagonale) et tourne sur lui-même sur un tir enroulé
+- [ ] Joueurs : mollets et genoux visibles, menton sur les visages ; pas de pièce qui « flotte »
+- [ ] Si les fps chutent (6v6, effets) : le jeu ralentit visuellement mais le match reste cohérent (pas de ballon qui traverse un joueur ou un poteau)
+- [ ] Relever les fps moyens par format (2v2, 4v4, 6v6) et par version de PPSSPP dans `docs/installation.md`
+- [ ] Crédits : « version 2.2 »
 
 ### Nouveautés 2.1 (balles arrêtées, tirs au but)
 - [ ] Coup franc : le ballon ne bouge pas tant qu'on ne le frappe pas ; le stick fait tourner le tireur autour du ballon (chevrons au sol) ; X passe, Rond lobée, Carré tir (R enroulé, L piqué)
@@ -32,7 +39,6 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Bandeau d'aide des commandes pendant chaque balle arrêtée (préréglages A et B)
 - [ ] Coupe ou carrière à élimination : match nul après le but en or = séance de tirs au but jouée (5 tirs puis mort subite), panneau vert/rouge, score affiché sur l'écran de fin
 - [ ] Points de penalty et point central tracés ; radar plus petit et translucide
-- [ ] Crédits : « version 2.1 »
 
 ### Nouveautés 2.0 (gameplay)
 - [ ] Gardiens : se placent sur l'angle, sortent dans les pieds (face-à-face), captent ou boxent les centres, plongent du bon côté ; une parade ne rentre jamais dans le but ; relance à la main vers un partenaire libre

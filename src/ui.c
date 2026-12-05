@@ -705,7 +705,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 2.1",
+        "DEKI FOOTBALL STREET - version 2.2",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
@@ -1544,7 +1544,8 @@ void ui_draw(float dt, float fps)
         break;
 
     case SCREEN_PAUSE: {
-        const char *items[5];
+        const char *items[5] = { 0 };
+        if (pause_count > 5) pause_count = 5;
         for (int i = 0; i < pause_count; i++) items[i] = pause_label(pause_items[i]);
         render_scene(&game, 0.0f);
         draw_hud(&game, fps);

@@ -2,23 +2,46 @@ name: Build EBOOT
 
 on:
   push:
+    tags: ['v*']
+    branches: ['**']
   pull_request:
   workflow_dispatch:
+
+env:
+  # actions JavaScript executees sous Node 24 (Node 20 est en fin de vie)
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Tests sur PC (match, carrieres, sauvegardes, interface)
+      - name: Tests sur PC (match, carrieres, sauvegardes, interface, animations)
         run: ./scripts/test.sh
 
-      - name: Installer PSPDEV
-        run: sudo ./scripts/install-pspdev.sh /opt
+      - name: Analyse statique (clang-tidy)
+        run: ./scripts/lint.sh
 
-      - name: Compiler l'EBOOT.PBP
-        run: ./scripts/build.sh
+      - name: Semaine courante (cle du cache)
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache de la chaine PSPDEV (renouvelee chaque semaine)
+        id: pspdev-cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/pspdev
+          key: pspdev-${{ runner.os }}-${{ hashFiles('scripts/install-pspdev.sh') }}-${{ steps.week.outputs.week }}
+
+      - name: Installer PSPDEV
+        if: steps.pspdev-cache.outputs.cache-hit != 'true'
+        run: sudo ./scripts/install-pspdev.sh /opt && sudo chown -R "$USER" /opt/pspdev
+
+      - name: Compiler l'EBOOT.PBP (avertissements = erreurs)
+        run: WERROR=1 ./scripts/build.sh
 
       - name: Paquet de distribution
         run: ./scripts/package.sh
@@ -27,3 +50,9 @@ jobs:
         with:
           name: DekiFootballStreet-EBOOT
           path: dist/pkg/
+
+      - name: Publier la version (tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "DEKI FOOTBALL STREET $GITHUB_REF_NAME" --generate-notes

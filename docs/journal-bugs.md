@@ -28,6 +28,9 @@
 | 24 | 2.0 | Touche jouée au pied, penalty et coup d'envoi conduits | même cause | touche à deux mains, penalty tir seul, coup d'envoi en passe | corrigé (2.1) |
 | 25 | 2.0 | Tirs au but invisibles (tirage au sort) | séance simulée | séance jouée, panneau des tirs | corrigé (2.1) |
 | 26 | 2.1 (dév.) | Penalties presque tous arrêtés (41 % de réussite) | le gardien lisait la frappe et couvrait tout le côté choisi | choix du côté avec risque de partir trop tard ; 69 % de réussite mesurés | corrigé (trouvé par `sim_test`) |
+| 27 | 2.1 | Le ballon tournait toujours autour du même axe, même en roulant de côté | rotation calculée comme un angle unique sur l'axe X | orientation 3D intégrée selon la vitesse réelle (roulement + effet) | corrigé (2.2) |
+| 28 | 2.1 | À faible framerate, ballon qui traversait joueurs et poteaux, contacts manqués | simulation avancée d'un seul `dt` variable | pas fixe de 1/60 s au plus, jusqu'à 6 pas par image ; test à 20 i/s | corrigé (2.2) |
+| 29 | 2.1 | Classement de carrière lu hors bornes avec une sauvegarde corrompue (nombre d'équipes < 2) | tableau d'ordre non initialisé | bornes vérifiées, tableau initialisé | corrigé (2.2, trouvé par clang-tidy) |
 
 Liste complète des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md).
 

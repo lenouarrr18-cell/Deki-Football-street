@@ -164,8 +164,8 @@ static void draw_player(const AnimInput *a, float face, int hair, int acc, int k
 {
     Skeleton sk;
     anim_skeleton(a, &sk);
-    BodyPart parts[48];
-    int n = mesh_body_parts(hair, acc, keeper, parts, 48);
+    BodyPart parts[56];
+    int n = mesh_body_parts(hair, acc, keeper, parts, 56);
     Mat4 root, rt, tr;
     mat_rot_y(&rt, face);
     mat_translate(&tr, root_x, 0.0f, 0.0f);

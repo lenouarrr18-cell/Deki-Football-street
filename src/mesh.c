@@ -9,8 +9,8 @@
 
 #define PI 3.14159265f
 #define POOL_VERTS 9000
-#define BALL_SEGS 14
-#define BALL_RINGS 10
+#define BALL_SEGS 20
+#define BALL_RINGS 14
 
 static NVtx __attribute__((aligned(16))) pool[POOL_VERTS];
 static int pool_used = 0;
@@ -165,15 +165,32 @@ static Shape capsule_at(float cx, float cz, float y0, float y1, float ra, float 
     return s;
 }
 
+/* Ballon a l'ancienne (icosaedre tronque) : 12 pentagones noirs, 20 hexagones blancs, coutures grises. */
 static void build_ball(void)
 {
     static const float phi = 1.618034f;
-    float dirs[12][3] = {
+    float pent[12][3] = {
         { 0, 1, phi }, { 0, -1, phi }, { 0, 1, -phi }, { 0, -1, -phi },
         { 1, phi, 0 }, { -1, phi, 0 }, { 1, -phi, 0 }, { -1, -phi, 0 },
         { phi, 0, 1 }, { -phi, 0, 1 }, { phi, 0, -1 }, { -phi, 0, -1 },
     };
-    for (int i = 0; i < 12; i++) normalize(dirs[i]);
+    for (int i = 0; i < 12; i++) normalize(pent[i]);
+    /* centres des hexagones : faces de l'icosaedre (trois sommets voisins deux a deux) */
+    float hexa[20][3];
+    int nh = 0;
+    for (int a = 0; a < 12; a++)
+        for (int b = a + 1; b < 12; b++)
+            for (int c = b + 1; c < 12 && nh < 20; c++) {
+                float ab = pent[a][0] * pent[b][0] + pent[a][1] * pent[b][1] + pent[a][2] * pent[b][2];
+                float ac = pent[a][0] * pent[c][0] + pent[a][1] * pent[c][1] + pent[a][2] * pent[c][2];
+                float bc = pent[b][0] * pent[c][0] + pent[b][1] * pent[c][1] + pent[b][2] * pent[c][2];
+                if (ab > 0.4f && ac > 0.4f && bc > 0.4f) {
+                    for (int k = 0; k < 3; k++) hexa[nh][k] = pent[a][k] + pent[b][k] + pent[c][k];
+                    normalize(hexa[nh]);
+                    nh++;
+                }
+            }
+    const float cos_p = cosf(0.36f), cos_h = cosf(0.41f);   /* rayon angulaire des faces */
     Shape s = ellipsoid(0, 0, 0, BALL_RADIUS, BALL_RADIUS, BALL_RADIUS, 0.0f, 1.0f);
     int k = 0;
     for (int r = 0; r < BALL_RINGS; r++) {
@@ -181,13 +198,17 @@ static void build_ball(void)
             for (int h = 0; h < 2; h++) {
                 float p[3], n[3];
                 eval_shape(&s, (float)i / BALL_SEGS, r + h, BALL_RINGS, p, n);
-                float best = 0.0f;
-                for (int d = 0; d < 12; d++) {
-                    float dot = n[0] * dirs[d][0] + n[1] * dirs[d][1] + n[2] * dirs[d][2];
-                    if (dot > best) best = dot;
+                float best = -2.0f, second = -2.0f;
+                int is_pent = 0;
+                for (int d = 0; d < 12 + nh; d++) {
+                    const float *c = d < 12 ? pent[d] : hexa[d - 12];
+                    float sc = (n[0] * c[0] + n[1] * c[1] + n[2] * c[2]) / (d < 12 ? cos_p : cos_h);
+                    if (sc > best) { second = best; best = sc; is_pent = d < 12; }
+                    else if (sc > second) second = sc;
                 }
-                unsigned int c = best > 0.90f ? 0xFF202020u : 0xFFF4F4F4u;
-                CNVtx v = { c, n[0], n[1], n[2], p[0], p[1], p[2] };
+                unsigned int col = is_pent ? 0xFF1E1E22u : 0xFFF6F6F6u;
+                if (best - second < 0.01f) col = is_pent ? 0xFF505058u : 0xFFB8B8C0u;   /* couture */
+                CNVtx v = { col, n[0], n[1], n[2], p[0], p[1], p[2] };
                 if (i == 0 && h == 0 && r > 0) ball[k++] = v;
                 ball[k++] = v;
             }
@@ -244,6 +265,10 @@ void mesh_build_all(void)
     s = ellipsoid(0, 0.128f, 0.104f, 0.03f, 0.008f, 0.012f, 0.0f, 1.0f);            build(M_MOUTH, &s, 6, 3);
     s = ellipsoid(0.052f, -0.03f, 0.05f, 0.01f, 0.018f, 0.085f, 0.0f, 1.0f);         build(M_BOOT_STRIPE_L, &s, 6, 3);
     s = ellipsoid(-0.052f, -0.03f, 0.05f, 0.01f, 0.018f, 0.085f, 0.0f, 1.0f);        build(M_BOOT_STRIPE_R, &s, 6, 3);
+    /* anatomie : mollet galbe, machoire, rotule */
+    s = ellipsoid(0, -0.12f, -0.022f, 0.068f, 0.11f, 0.066f, 0.0f, 1.0f);           build(M_CALF, &s, 8, 6);
+    s = ellipsoid(0, 0.105f, 0.045f, 0.074f, 0.05f, 0.068f, 0.0f, 1.0f);            build(M_JAW, &s, 8, 5);
+    s = ellipsoid(0, -0.005f, 0.035f, 0.05f, 0.05f, 0.045f, 0.0f, 1.0f);           build(M_KNEE, &s, 6, 4);
     build_ball();
 }
 
@@ -263,7 +288,7 @@ const CNVtx *mesh_ball(int *count)
 
 int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
 {
-    BodyPart list[48];
+    BodyPart list[56];
     int n = 0;
 #define ADD(b, m, c) do { list[n].bone = (b); list[n].mesh = (m); list[n].color = (c); n++; } while (0)
     ADD(B_PELVIS, M_PELVIS, C_SHORTS);
@@ -271,6 +296,7 @@ int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
     ADD(B_TORSO, M_COLLAR, C_TRIM);
     ADD(B_HEAD, M_NECK, C_SKIN);
     ADD(B_HEAD, M_HEAD, C_SKIN);
+    ADD(B_HEAD, M_JAW, C_SKIN);
     ADD(B_HEAD, M_NOSE, C_SKIN);
     ADD(B_HEAD, M_EYE_L, C_EYE);
     ADD(B_HEAD, M_EYE_R, C_EYE);
@@ -299,6 +325,8 @@ int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
         ADD(th[s], M_SHORTS_LEG, C_SHORTS);
         ADD(th[s], M_THIGH, C_SKIN);
         ADD(sh[s], M_SHIN, C_SKIN);
+        ADD(sh[s], M_CALF, C_SKIN);
+        ADD(sh[s], M_KNEE, C_SKIN);
         ADD(sh[s], M_SOCK, C_SOCK);
         ADD(sh[s], M_SOCK_BAND, C_TRIM);
         ADD(ft[s], M_FOOT, C_BOOT);

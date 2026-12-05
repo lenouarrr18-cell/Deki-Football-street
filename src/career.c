@@ -197,8 +197,8 @@ static void apply_result(Career *c, int a, int b, int ga, int gb, int winner_ab)
 
 void career_sorted_table(const Career *c, int order[CAREER_TEAMS])
 {
-    int n = c->num_teams;
-    for (int i = 0; i < n; i++) order[i] = i;
+    int n = c->num_teams > CAREER_TEAMS ? CAREER_TEAMS : (int)c->num_teams;
+    for (int i = 0; i < CAREER_TEAMS; i++) order[i] = i < n ? i : -1;
     for (int i = 1; i < n; i++) {
         int v = order[i], j = i - 1;
         while (j >= 0) {
