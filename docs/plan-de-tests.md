@@ -1,0 +1,170 @@
+# Plan de tests (§16)
+
+## 1. Tests automatiques (PC et intégration continue)
+
+`./scripts/test.sh` — doit afficher `OK` pour les six suites.
+
+| Suite | Vérifie |
+|---|---|
+| `sim_test` | plongeons des gardiens ; aucune parade dans son propre but ; poteaux ; tir placé enroulé, piqué, visée au stick ; cartons et exclusions temporaires (l'exclu ne touche plus le ballon, puis revient) ; une-deux et changement de joueur directionnel ; gestes selon la direction ; tir chargé (jauge) ; modes de changement de joueur (manuel, semi-assisté, assisté, L vers le candidat) ; 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
+| `career_test` | monde persistant : structure de la saison, carrière invaincue jusqu'à l'élite (5 championnats, 5 coupes), relégation et limogeage ; marché (recherche, contre-proposition, refus, agent libre, mercato fermé, installations, recruteur, vente, échanges) ; tous les événements et leurs choix ; carrière joueur jusqu'à la retraite et reconversion ; conversion des sauvegardes v1 ; équilibrage 3 × 20 saisons (champions variés, argent borné, âge moyen stable, note max ≤ 92) |
+| `unit_test` | options (v1 à v6), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation, chants de tribune et musique de match audibles |
+| `net_test` | manette partagée (appui bref = passe, appui long = tir chargé, tacle, directions du J2, sprint) ; paquets de commandes ; lockstep sur boucle locale avec 0 %, 25 % et 40 % de pertes et du retard : les deux consoles jouent exactement le même match, identique à une simulation de référence ; détection d'une désynchronisation ; abandon vu par l'autre console ; tournoi (200 tournois : 3 matchs de poule par équipe, un champion), roi du terrain, défis du jour (même jour = mêmes défis, tous les types tirés) |
+| `anim_test` | 546 poses (course, frappe des deux pieds, tête, volée, piqué, tacle debout et glissé, déséquilibre, jockey, inclinaison, gestes, protection, gardien, plongeon des deux côtés, poing, sortie, relance, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
+| `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (emplacements, tous les écrans du tableau de bord, 2 saisons jouées / simulées, limogeage, remplacement d'une carrière, cérémonie du trophée), carrière joueur (atelier joué, matchs, progression, retraite, devenir entraîneur) ; modes de jeu (match à deux face à face et duo joués avec la manette partagée, salle d'attente ad hoc, tournoi complet, roi du terrain, défi du jour, match à thème) ; aucun texte hors écran ; AddressSanitizer et UBSan |
+
+## 2. Tests dans PPSSPP (à faire par le testeur, version 4.0)
+
+Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
+
+### Démarrage et menus
+- [ ] Icône et image de fond du jeu visibles dans la liste des jeux PPSSPP
+- [ ] Menu principal : 9 tuiles (dont « Modes de jeu »), musique, match de démonstration derrière
+- [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
+- [ ] Commandes : changement de préréglage avec Gauche/Droite
+
+### Nouveautés 4.0
+- [ ] Match à deux, face à face : J1 (stick + L, anneau cyan) et J2 (boutons + R, anneau orange) jouent chacun leur équipe ; appui bref = passe, appui long = tir chargé (jauge « J2 » pour le second), tacle sans ballon ; sprint
+- [ ] Match à deux, duo : les deux joueurs dans la même équipe, jamais sur le même joueur ; changement de joueur automatique
+- [ ] Ad hoc (deux PSP ou deux PPSSPP avec réseau ad hoc) : « Créer » d'un côté, « Rejoindre » de l'autre ; le match démarre avec les réglages de l'hôte ; les deux écrans restent identiques jusqu'au bout (score, positions) ; START → « Quitter le match ? » ; couper le Wi-Fi d'une console → « Liaison perdue » après ~5 s
+- [ ] Tournoi : 3 journées de poule (tableaux à jour, résultats des autres matchs), demi-finale et finale (soirée) ; victoire → cérémonie du trophée ; élimination → la suite se simule ; Triangle abandonne
+- [ ] Roi du terrain : victoire → série +1 et challenger plus fort ; défaite → « Détrôné » ; record conservé après redémarrage
+- [ ] Défis du jour : 3 défis, changent le lendemain ; remontada commence menée ; étoile gagnée une seule fois par défi
+- [ ] Match à thème : sans gardien, but de loin = 2 points, mort subite (premier but gagne), ballon fou
+- [ ] Météo : pluie (traits de pluie, sol sombre, ballon qui file), poussière (brume ocre), soirée (ciel couchant, projecteurs) ; aussi en exhibition (ligne « Météo »)
+- [ ] IA : contre-attaques, pressing haut, bloc bas quand elle mène ; « Avantage ! » ; jaune au cumul de fautes ; niveau Légende
+- [ ] Ambiance : claps et « o-lé » des tribunes, musique de match (désactivable), 4 décors de stade, public clairsemé / plein (supporters derrière les buts), couleur des banderoles ; conservés après redémarrage
+- [ ] Crédits : « version 4.0 »
+
+### Nouveautés 3.1 (présentation télé)
+- [ ] Avant-match : survol, entrée des joueurs, alignement, compositions des deux équipes ; X passe ; START met en pause puis reprend la séquence
+- [ ] Titre de l'avant-match en carrière : journée / tour de coupe ; « Derby » contre le rival
+- [ ] Pas d'avant-match au tutoriel, à l'atelier, ni pour une entrée à la mi-temps
+- [ ] Mi-temps (au milieu du chrono) puis fin du match : score, buteurs, barres de statistiques ; X reprend / continue
+- [ ] Ralenti : nom de l'angle affiché, Gauche/Droite change d'angle, second passage automatique, X passe
+- [ ] Bandeau de but après la reprise : minute, buteur, « doublé » / « coup du chapeau »
+- [ ] Commentaire : égalisation, avantage, phrases d'ambiance quand il ne se passe rien, « Plus qu'une minute », « Dernières secondes »
+- [ ] Fin de saison gagnée (titre ou coupe) : cérémonie du trophée, puis bilan ; une seule fois par saison
+- [ ] Options > Présentation télé = Non : aucune séquence, ni cérémonie ; conservé après redémarrage
+- [ ] Menus : volet animé entre les écrans, pas de ralentissement visible
+- [ ] fps pendant l'avant-match et la cérémonie (confettis) sur PSP / PPSSPP
+
+### Nouveautés 3.0 (carrières)
+- [ ] Emplacements : créer 2 carrières dans le même mode, continuer chacune, remplacer (Triangle ×2), effacer (Carré ×2)
+- [ ] Ancienne sauvegarde 2.x : la carrière est retrouvée (convertie) dans l'emplacement 1
+- [ ] Tableau de bord : prochain match, classement, forme, jauges ; un événement s'affiche et son choix a un effet visible (moral, argent, message)
+- [ ] Avant-match → Jouer : composition respectée (blessés et suspendus absents du banc), tireurs désignés frappent les balles arrêtées, dispositif visible sur le terrain
+- [ ] Avant-match → Simuler : résumé des buts et cartons, classement mis à jour
+- [ ] Pause > Tactique (carrière équipe) : X change la mentalité (le bloc avance/recule), Gauche/Droite le style
+- [ ] Transferts : filtre par poste, abordables/tous, contre-proposition puis signature ; mercato fermé hors fenêtres
+- [ ] Offres reçues pour un joueur : vente, argent crédité, joueur remplacé
+- [ ] Club : amélioration d'une installation et d'un staff, recettes et dépenses cohérentes
+- [ ] Recruteur : rapport après 1-2 semaines, signature d'un prospect en réserve ; jeunes du centre en fin de saison
+- [ ] Fin de saison : bilan, récompenses, montée / descente, saison suivante (joueurs vieillis, nouveaux jeunes)
+- [ ] Limogeage (objectif raté, président < 15) : offres d'emploi, nouveau club
+- [ ] Carrière joueur : remplaçant = entrée à la mi-temps (score de la 1re mi-temps affiché), note en direct, bulle « Passe ! » avec L
+- [ ] Objectifs de match réussis / manqués dans l'après-match, confiance et statut qui évoluent
+- [ ] Atelier d'entraînement : 3 contre 3, 90 s, résultat et XP ; un seul par semaine
+- [ ] Traits spéciaux achetés : effet perceptible (ex. Fusée plus rapide, Finisseur plus précis)
+- [ ] Boutique, offres de clubs en fin de saison (transfert, prêt, prolongation), sélection nationale
+- [ ] Retraite (âge ≥ 33) : écran de légende, « Devenir entraîneur »
+- [ ] Crédits : « version 3.0 »
+
+### Nouveautés 2.2 (moteur, modélisation)
+- [ ] Ballon : pentagones noirs et hexagones blancs visibles ; il roule dans le sens de sa course (y compris en diagonale) et tourne sur lui-même sur un tir enroulé
+- [ ] Joueurs : mollets et genoux visibles, menton sur les visages ; pas de pièce qui « flotte »
+- [ ] Si les fps chutent (6v6, effets) : le jeu ralentit visuellement mais le match reste cohérent (pas de ballon qui traverse un joueur ou un poteau)
+- [ ] Relever les fps moyens par format (2v2, 4v4, 6v6) et par version de PPSSPP dans `docs/installation.md`
+
+### Nouveautés 2.1 (balles arrêtées, tirs au but)
+- [ ] Coup franc : le ballon ne bouge pas tant qu'on ne le frappe pas ; le stick fait tourner le tireur autour du ballon (chevrons au sol) ; X passe, Rond lobée, Carré tir (R enroulé, L piqué)
+- [ ] Coup franc près du but : mur de 2 ou 3 adversaires à distance ; l'IA tire ses coups francs (enroulés) ou passe, sans jamais conduire
+- [ ] Touche : ballon tenu à deux mains au-dessus de la tête, lancer à la main ; pas de tir possible
+- [ ] Corner : passe courte, centre (R + Rond) ou tir ; penalty : visée et tir uniquement
+- [ ] Penalty adverse : stick vers un côté au moment de la frappe = plongeon de votre gardien
+- [ ] Coup d'envoi : une passe obligatoire, chacun dans son camp jusque-là
+- [ ] Bandeau d'aide des commandes pendant chaque balle arrêtée (préréglages A et B)
+- [ ] Coupe ou carrière à élimination : match nul après le but en or = séance de tirs au but jouée (5 tirs puis mort subite), panneau vert/rouge, score affiché sur l'écran de fin
+- [ ] Points de penalty et point central tracés ; radar plus petit et translucide
+
+### Nouveautés 2.0 (gameplay)
+- [ ] Gardiens : se placent sur l'angle, sortent dans les pieds (face-à-face), captent ou boxent les centres, plongent du bon côté ; une parade ne rentre jamais dans le but ; relance à la main vers un partenaire libre
+- [ ] Gardiens moins faibles : on ne marque plus à chaque tir, mais un tir bien placé (près du poteau, enroulé) passe
+- [ ] Inertie : virages plus larges en sprint et balle au pied, freinage sur demi-tour, inclinaison du corps
+- [ ] Duels d'épaule : un joueur plus costaud fait tituber l'autre ; le porteur peut perdre le ballon
+- [ ] Tir : visée au stick au relâchement ; R = tir placé enroulé (courbe visible) ; L = piqué ; poteaux et barre renvoient le ballon (son métallique, clameur)
+- [ ] Têtes et reprises de volée sur centre (R + profondeur depuis un couloir), contrôle de la poitrine
+- [ ] Tacle debout (Carré) et glissé (R + Carré) ; faute par derrière = carton ; rouge = joueur exclu au bord du terrain avec compteur
+- [ ] Interceptions des passes adverses ; jockey (X maintenu sans ballon) ; pressing d'un coéquipier (Rond maintenu)
+- [ ] Une-deux (L + X) : vous gardez le passeur, le ballon revient dans votre course
+- [ ] Gestes selon le stick : neutre = feinte, avant = crochet de vitesse / petit pont, côté = passement, arrière = roulette, R + geste = sombrero
+- [ ] L + direction : sélectionne le coéquipier dans cette direction ; en mode assisté, le contrôle ne saute plus quand vous courez vers le ballon
+- [ ] IA : marquage, appels en profondeur, passes dans la course, tirs du côté opposé au gardien
+- [ ] Animations : tête, volée, piqué, tacle debout, joueur qui titube, jockey, roulette, sombrero, poing et sortie du gardien, relance à la main ; bouche et bande sur les chaussures
+- [ ] Présentation : commentaire en haut à droite, carton brandi, bandeau « COUP D'ENVOI », filet qui se gonfle sur un but, public qui se lève sur les occasions, anneau blanc du prochain joueur, radar avec gardiens dans leur couleur
+- [ ] Pause et fin de match : possession, tirs (cadrés), interceptions, cartons
+- [ ] Écran Commandes : nouvelles commandes pour les préréglages A et B
+
+### Nouveautés 1.3 (graphismes)
+- [ ] Sol : bandes de tonte (synthétique), grain de la latérite, béton, terrain peint ; plus sombre au pied des murets
+- [ ] Ciel en dégradé ; synthétique de nuit avec pylônes d'éclairage et double ombre des joueurs
+- [ ] Panneaux publicitaires sur les murets (ou sur pieds sans murets), tribune de supporters qui saute après un but
+- [ ] Immeubles à fenêtres, palmiers, poteaux ronds et filets à mailles ; rien ne disparaît ni ne clignote quand la caméra bouge
+- [ ] Maillots texturés : motif du club (rayures, cerceaux, écharpe, moitiés…), numéro dans le dos, écusson ; motif réglable dans l'éditeur de clubs
+- [ ] Textes lisses dans tous les écrans ; interface en dégradés, titres sur bandeaux inclinés
+- [ ] Match : tableau de score en haut à gauche, radar en bas (désactivable dans Options), étiquette nom + endurance au-dessus du joueur contrôlé, anneau et flèche au sol
+- [ ] But : bandeau aux couleurs de l'équipe, puis ralenti avec caméra TV (X pour passer, désactivable dans Options)
+- [ ] Fluidité : 60 fps (sinon noter le fps affiché sur chaque terrain)
+
+### Nouveautés 1.2
+- [ ] Menu principal en tuiles : navigation dans les 4 directions, joueur 3D animé dans la fenêtre de droite, bandeau d'astuces
+- [ ] Exhibition : fenêtre « face-à-face » (logos, notes, étoiles) qui suit les choix d'équipes
+- [ ] Pause : statistiques en direct
+- [ ] Plongeons : ras du sol et en lucarne, prise ou parade sur le côté, relevé ; ralenti et bandeau « PARADE ! »
+- [ ] Jauge de tir : tir placé (appui bref) et frappe puissante (jauge pleine)
+- [ ] Changement de joueur : repère blanc, modes Manuel / Semi-assisté / Assisté dans les Options
+- [ ] Traînée derrière le ballon sur les frappes puissantes
+
+### Joueurs en 3D (1.1)
+- [ ] Joueurs arrondis et éclairés, sans pièces détachées ; coiffures, bandeau, brassard, gants du gardien
+- [ ] Course : bras et jambes en opposition, foulée plus ample au sprint
+- [ ] Frappe (jambe armée puis accompagnement), tacle glissé, geste technique, protection
+- [ ] Gardien : posture d'attente, ballon tenu, plongeon sur les tirs rapides
+- [ ] Célébrations : sauts, avion, glissade à genoux, coéquipiers qui lèvent les bras
+- [ ] Ballon rond avec pentagones noirs, qui roule
+- [ ] Aperçu du joueur dans l'éditeur
+
+### Match exhibition
+- [ ] Choix des équipes (équipe de rue, clubs de la base, club créé), couleurs des maillots
+- [ ] Les 4 terrains, dont « Urbain aménagé » (décor d'immeubles, public)
+- [ ] Murets : rebonds ; Sorties : touche, corner, renvoi avec replacement
+- [ ] Fautes : coup franc, penalty ; tacle par derrière souvent sifflé
+- [ ] Passe (X), passe en profondeur (Rond), lobée (R + Rond), tir, crochet, protection (R immobile)
+- [ ] Célébration après un but, choix avec Triangle
+- [ ] Remplacements depuis la pause, 3 maximum
+- [ ] Écran de résultat : notes, homme du match
+- [ ] Fluidité : fps ≥ 30 en 6v6 (valeur attendue : 60)
+
+### Tutoriel
+- [ ] Les 7 étapes s'enchaînent, message de fin, retour au menu
+
+### Éditeur
+- [ ] Créer un club, nom au clavier virtuel (accents), logo, maillots, style
+- [ ] Modifier un joueur (apparence visible dans l'aperçu 3D), attributs
+- [ ] Club enregistré, retrouvé après redémarrage, utilisable en exhibition et en carrière
+
+### Carrière équipe
+- [ ] Nouvelle carrière, choix du club, tableau de bord
+- [ ] Match de coupe à égalité : but en or puis tirs au but
+- [ ] Classement, effectif (échanges), recrutement, entraînement
+- [ ] Sauvegarde : quitter puis « Continuer la carrière »
+- [ ] Montée de niveau après un titre ou une 2e place
+
+### Carrière joueur
+- [ ] Création de l'avatar (pas de poste de gardien), signature dans un club
+- [ ] En match : contrôle verrouillé sur l'avatar, L demande la passe
+- [ ] Points d'attribut après les matchs, plafonds, transfert à la montée
+
+### Robustesse
+- [ ] Quitter le jeu pendant une sauvegarde puis relancer : la sauvegarde précédente est intacte
+- [ ] Mise en veille / reprise de PPSSPP pendant un match

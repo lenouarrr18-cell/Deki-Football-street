@@ -1,0 +1,52 @@
+# Journal des bugs (§16)
+
+| # | Version | Description | Cause | Correction | État |
+|---|---|---|---|---|---|
+| 1 | 0.01 | HUD invisible dans PPSSPP | PPSSPP ignore les écritures CPU dans le framebuffer (pspDebugScreen) | texte rendu par le GPU (police 8×8 en texture) | corrigé (0.02) |
+| 2 | 0.01 | Marqueur du joueur jaune au lieu de cyan | couleurs GU au format ABGR | macro `RGBA` | corrigé (0.02) |
+| 3 | 0.02 | IA bloquée au milieu (tacles en ping-pong, passes en arrière) | tacle qui renvoie le ballon, taux de tacle trop élevé | le tacle gagne le ballon, taux réduit, passes selon le gain de terrain | corrigé (0.02) |
+| 4 | 0.02 | Le gardien relançait trop vite | minuterie décrémentée deux fois | une seule décrémentation | corrigé (0.02) |
+| 5 | 0.02 | Trop de buts en 2v2 | portée de tir non adaptée aux petits terrains | portée proportionnelle, dispersion plus forte au petit poteau | corrigé (0.03) |
+| 6 | 1.0 | Joueur poussé hors du terrain par une collision | les collisions étaient résolues après le recadrage | recadrage après les collisions | corrigé (1.0, trouvé par `sim_test`) |
+| 7 | 1.0 | Arrêts du gardien comptés deux fois | double incrément | un seul incrément, uniquement sur tir adverse | corrigé (1.0) |
+| 8 | 1.0 | Décalages d'entiers signés dans la macro de couleur | `255 << 24` en `int` | conversion en `unsigned` | corrigé (1.0, trouvé par UBSan) |
+| 9 | 1.0 | Textes qui dépassaient l'écran (commandes, clavier, carrière) | lignes trop longues | textes raccourcis, vérification automatique dans `ui_smoke_test` | corrigé (1.0) |
+| 10 | 1.0 | « Could not find executable » dans PPSSPP 1.20.4 | le zip contenait `PSP/GAME/...` ; décompressé dans `PSP/GAME`, le jeu se retrouvait dans un dossier imbriqué | le zip ne contient plus qu'un dossier `DekiFootballStreet/` à mettre dans `PSP/GAME` | corrigé |
+| 11 | 1.0 | Animations « éclatées » : joueurs en boîtes séparées | modèle en cubes sans articulations | vrais modèles 3D articulés (squelette, maillages arrondis, éclairage) et animations de course, frappe, tacle, plongeon, célébrations | corrigé (1.1), à valider dans PPSSPP |
+| 12 | 1.1 | Pied sous le sol pendant le tacle et le plongeon | angles des articulations | angles corrigés, contrôle automatique dans `anim_test` | corrigé (1.1, trouvé par `anim_test`) |
+| 13 | 1.2 | Les gardiens plongeaient aussi sur les passes et comptaient deux fois dans le test | détection trop large, seuil du test | plongeon seulement sur un tir adverse | corrigé (1.2, trouvé par `sim_test`) |
+| 14 | 1.2 | Pied qui traversait le sol quand le gardien se relève | interpolation des angles | le bassin remonte avant que le corps se redresse | corrigé (1.2, trouvé par `anim_test`) |
+| 15 | 1.3 | Le défilement du bandeau d'astuces espaçait les lettres de 8 px | ancien pas fixe de la police 8×8 | avance réelle de chaque glyphe | corrigé (1.3, vu sur les captures) |
+| 16 | 1.3 | Les captures PC étaient mises en pause au lieu de quitter le match | menu de pause parcouru trop loin | 4 appuis vers le bas | corrigé (outil de capture) |
+| 17 | 1.3 | Gardiens trop faibles : une prise ratée laissait le ballon continuer dans le but | le ballon était seulement ralenti | parades qui sortent du cadre, au-dessus ou devant le gardien ; test automatique | corrigé (2.0) |
+| 18 | 1.3 | Ballon trop rapide renvoyé vers le tireur | vitesse inversée à la réception | déviation aléatoire, sans retour en arrière | corrigé (2.0) |
+| 19 | 2.0 (dév.) | Beaucoup de buts juste après une relance du gardien | attaquants collés au gardien qui interceptaient la relance | les adversaires s'écartent de 5,5 m, relance plus tendue | corrigé (trouvé par mesure des buts) |
+| 20 | 2.0 (dév.) | Tirs enroulés qui partaient du mauvais côté | sens de rotation de l'effet inversé | même convention de rotation partout | corrigé (trouvé par mesure des tirs) |
+| 21 | 2.0 (dév.) | Gardien qui courait au-devant des tirs aériens | la sortie sur les centres se déclenchait aussi sur les tirs | sortie aérienne seulement hors tir | corrigé |
+| 22 | 2.0 (dév.) | Joueur hors du terrain à la fin d'une remise en jeu | positions de remise en jeu non recadrées | recadrage, exclus laissés au bord | corrigé (trouvé par `sim_test`) |
+| 23 | 2.0 | Sur coup franc, le tireur conduisait le ballon (joueur humain et IA) | après la remise en jeu, le tireur humain reprenait le jeu normal ; aucune action IA pour un coup franc de joueur de champ | mode « balle arrêtée » : ballon immobile, le tireur vise et joue (passe, lob, tir), l'IA frappe ou passe ; test automatique | corrigé (2.1, signalé par le testeur) |
+| 24 | 2.0 | Touche jouée au pied, penalty et coup d'envoi conduits | même cause | touche à deux mains, penalty tir seul, coup d'envoi en passe | corrigé (2.1) |
+| 25 | 2.0 | Tirs au but invisibles (tirage au sort) | séance simulée | séance jouée, panneau des tirs | corrigé (2.1) |
+| 26 | 2.1 (dév.) | Penalties presque tous arrêtés (41 % de réussite) | le gardien lisait la frappe et couvrait tout le côté choisi | choix du côté avec risque de partir trop tard ; 69 % de réussite mesurés | corrigé (trouvé par `sim_test`) |
+| 27 | 2.1 | Le ballon tournait toujours autour du même axe, même en roulant de côté | rotation calculée comme un angle unique sur l'axe X | orientation 3D intégrée selon la vitesse réelle (roulement + effet) | corrigé (2.2) |
+| 28 | 2.1 | À faible framerate, ballon qui traversait joueurs et poteaux, contacts manqués | simulation avancée d'un seul `dt` variable | pas fixe de 1/60 s au plus, jusqu'à 6 pas par image ; test à 20 i/s | corrigé (2.2) |
+| 29 | 2.1 | Classement de carrière lu hors bornes avec une sauvegarde corrompue (nombre d'équipes < 2) | tableau d'ordre non initialisé | bornes vérifiées, tableau initialisé | corrigé (2.2, trouvé par clang-tidy) |
+| 30 | 3.0 (dév.) | Des clubs montaient de plusieurs divisions en une saison | montées appliquées division par division pendant le calcul des classements | tous les classements calculés avant d'appliquer les montées | corrigé (trouvé par `career_test`) |
+| 31 | 3.0 (dév.) | Monde qui s'appauvrissait puis s'enrichissait sur 30 saisons | progression, potentiel et jeunes mal réglés | courbes d'âge et de potentiel réglées ; moyennes des divisions stables sur 30 saisons | corrigé (test d'équilibrage) |
+| 32 | 3.0 (dév.) | Relecture d'une carrière : places vides de prospects remplies d'attributs à 50 | la validation corrigeait aussi les joueurs vides | joueurs sans nom remis à zéro | corrigé (trouvé par `unit_test`) |
+| 33 | 3.0 (dév.) | Menu des emplacements lu hors bornes en revenant du menu principal | curseur hérité de l'écran précédent | curseur borné à chaque écran de carrière | corrigé (trouvé par ASan dans `ui_smoke_test`) |
+| 34 | 3.0 (dév.) | Colonnes des classements et listes décalées | alignement par espaces avec une police proportionnelle | colonnes placées au pixel, nombres alignés à droite | corrigé (vu sur les captures) |
+| 35 | 3.1 (dév.) | Coupe dorée avec des reflets verts, bouclier creux | éclaircissement des couleurs sans plafond (débordement des composantes) ; disque dessiné comme un tube ouvert | éclaircissement borné, disque plein en deux cônes plats, fond de coupe | corrigé (vu sur les captures) |
+| 36 | 3.1 (dév.) | Textes des bandeaux tele dessinés hors de l'écran pendant leur entrée | glissement depuis l'extérieur de l'écran | glissements courts, bandeau masqué tant qu'il est presque transparent | corrigé (trouvé par `ui_smoke_test`) |
+| 37 | 3.1 (dév.) | Commentaire plus large que son bandeau avec un nom de club très long | nom complet dans les phrases de contexte | abréviation du club si le nom est trop long | corrigé (trouvé par `ui_smoke_test`) |
+| 38 | 4.0 (dév.) | Gardien crédité d'un but contre son camp après qu'un adversaire a amorti le ballon de la poitrine | l'amorti de la poitrine ne changeait pas le dernier joueur à avoir touché le ballon | l'amorti compte comme une touche du joueur | corrigé (trouvé par `sim_test`) |
+| 39 | 4.0 (dév.) | En duo, les deux humains finissaient sur le même joueur | le changement automatique (et celui après un carton rouge) ignorait le second humain | le second humain est exclu des candidats | corrigé (trouvé par `sim_test`) |
+| 40 | 4.0 (dév.) | Environ 25 % de buts en plus avec l'IA tactique | contre-attaques déclenchées trop souvent, projection trop forte | contre seulement si les deux tiers des adversaires sont devant le ballon, depuis son camp ; poussée réduite | corrigé (moyennes de buts revenues à celles de la 3.1) |
+| 41 | 4.0 (dév.) | Effets de pluie à peine visibles | voile et gouttes trop transparents | gouttes plus nombreuses, plus longues et plus opaques | corrigé (vu sur les captures) |
+
+Liste complète des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md).
+
+## Signaler un bug
+
+Indiquer : version du jeu (écran Crédits), version de PPSSPP, appareil, fps affiché, écran concerné,
+étapes pour reproduire, capture d'écran si possible.

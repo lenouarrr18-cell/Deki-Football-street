@@ -1,0 +1,7 @@
+build/
+build-tests/
+dist/
+*.o
+*.elf
+*.prx
+PARAM.SFO
