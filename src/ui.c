@@ -586,21 +586,24 @@ void draw_help(const char *text)
     render_text_centered(SCR_HEIGHT - 13, 1, GREY, text);
 }
 
-/* Provisoire : remplace par l'ecran des modes (ui_modes.c) quand il sera branche. */
-int modes_net_active(void) { return 0; }
-
 /* ---------- lancement d'un match ---------- */
 
 static void replay_reset(void);
 
 void start_game(const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, MatchContext ctx)
 {
+    start_game_seeded(s, home, away, ctx, 0);
+}
+
+void start_game_seeded(const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, MatchContext ctx, uint32_t seed)
+{
     replay_reset();
     last_settings = *s;
     if (home) last_home = *home; else memset(&last_home, 0, sizeof last_home);
     if (away) last_away = *away; else memset(&last_away, 0, sizeof last_away);
     match_ctx = ctx;
-    match_init(&game, s, home, away, ++seed_counter * 7919u);
+    ++seed_counter;
+    match_init(&game, s, home, away, seed ? seed : seed_counter * 7919u);
     game.switch_mode = options.switch_mode;
     slowmo_timer = 0.0f;
     comment_reset();
@@ -1011,7 +1014,7 @@ static int replay_update(const InputState *in, float dt)
 {
     if (game.state != STATE_GOAL) replay_done = 0;
     if (!replay_on) {
-        if (game.state == STATE_GOAL && !replay_done && options.replays && match_ctx != CTX_TUTORIAL &&
+        if (game.state == STATE_GOAL && !replay_done && options.replays && match_ctx != CTX_TUTORIAL && !modes_net_active() &&
             game.state_timer < GOAL_PAUSE - 1.6f && replay_count > 60) {
             replay_on = 1;
             replay_pos = 0.0f;
@@ -1217,6 +1220,7 @@ static void draw_hud(const Match *m, float fps)
     if (match_ctx != CTX_TUTORIAL) {
         draw_cards(m); draw_comment(m); draw_kickoff_banner(m); draw_setpiece_hint(m); draw_shootout(m);
         tv_draw_hud();
+        if (match_ctx == CTX_MODE) modes_draw_hud();
     }
     radar_top = SCR_HEIGHT;
     if (options.show_radar && match_ctx != CTX_TUTORIAL) draw_radar(m);
@@ -1392,6 +1396,7 @@ static const char *pause_label(PauseAction a)
 static void finish_match(void)
 {
     if (match_ctx == CTX_CAREER) career_match_finished();
+    if (match_ctx == CTX_MODE) modes_match_finished();
     go(SCREEN_RESULT);
 }
 
@@ -1400,6 +1405,7 @@ static void draw_result(void)
     char buf[64];
     int w = match_winner(&game);
     const char *title = w == 0 ? TR(S_WIN) : w == 1 ? TR(S_LOSS) : TR(S_DRAW);
+    if (match_ctx == CTX_MODE && modes_result_title(w)) title = modes_result_title(w);
     draw_panel(30, 14, 420, 244);
     render_text_centered(22, 3, ACCENT, title);
     snprintf(buf, sizeof buf, "%s %d - %d %s", game.teams[0].name, game.score[0], game.score[1], game.teams[1].name);
@@ -1460,14 +1466,15 @@ static void draw_result(void)
         line++;
     }
 
-    if (match_ctx == CTX_CAREER) {
+    if (match_ctx == CTX_MODE && modes_result_note()) render_text_centered(202, 1, ACCENT, modes_result_note());
+    if (match_ctx == CTX_CAREER || (match_ctx == CTX_MODE && !modes_can_replay())) {
         static const char *items[1];
         items[0] = TR(S_CONTINUE);
         draw_menu_list(items, 1, 222, 260, 18);
     } else {
         static const char *items[2];
         items[0] = TR(S_REPLAY);
-        items[1] = TR(S_MAIN_MENU);
+        items[1] = match_ctx == CTX_MODE ? "Modes de jeu" : TR(S_MAIN_MENU);
         draw_menu_list(items, 2, 214, 260, 18);
     }
 }
@@ -1551,6 +1558,7 @@ void ui_init(unsigned int seed)
 
 static int is_career_screen(Screen s) { return s >= SCREEN_CAREER_MENU && s <= SCREEN_CAREER_LEGEND; }
 static int is_editor_screen(Screen s) { return s >= SCREEN_EDITOR_MENU && s <= SCREEN_KEYBOARD; }
+static int is_modes_screen(Screen s) { return s >= SCREEN_MODES && s <= SCREEN_MODES_TROPHY; }
 
 void ui_update(const InputState *in, float dt)
 {
@@ -1558,6 +1566,7 @@ void ui_update(const InputState *in, float dt)
 
     if (is_career_screen(screen)) { run_demo(dt); career_update(in, dt); return; }
     if (is_editor_screen(screen)) { run_demo(dt); editor_update(in, dt); return; }
+    if (is_modes_screen(screen)) { run_demo(dt); modes_update(in, dt); return; }
 
     switch (screen) {
     case SCREEN_MAIN:
@@ -1567,6 +1576,7 @@ void ui_update(const InputState *in, float dt)
             sfx(SFX_MENU_OK);
             switch (cursor) {
             case MAIN_EXHIBITION:    go(SCREEN_EXHIBITION); break;
+            case MAIN_MODES:         modes_open(); break;
             case MAIN_TEAM_CAREER:   career_open(CAREER_TEAM); break;
             case MAIN_PLAYER_CAREER: career_open(CAREER_PLAYER); break;
             case MAIN_TUTORIAL:      start_tutorial(); break;
@@ -1624,12 +1634,16 @@ void ui_update(const InputState *in, float dt)
         break;
 
     case SCREEN_MATCH:
-        if (in->start) { sfx(SFX_MENU_OK); go(SCREEN_PAUSE); build_pause(); break; }
+        if (modes_net_active()) { if (modes_match_input(in)) break; }
+        else if (in->start) { sfx(SFX_MENU_OK); go(SCREEN_PAUSE); build_pause(); break; }
         if (tv_update(in, dt)) break;         /* sequence tele (avant-match, mi-temps, fin) */
         if (game.state == STATE_ENDED && match_ctx != CTX_TUTORIAL) { finish_match(); break; }
         if (replay_update(in, dt)) break;     /* ralenti en cours : le match attend */
+        if (modes_net_active()) slowmo_timer = 0.0f;   /* en reseau, le temps ne ralentit pas */
         match_scale = slowmo_timer > 0.0f ? 0.3f : 1.0f;
-        match_update(&game, in, dt * match_scale);
+        if (match_ctx == CTX_MODE) modes_match_update(in, dt * match_scale);
+        else match_update(&game, in, dt * match_scale);
+        if (screen != SCREEN_MATCH) break;   /* match ad hoc interrompu */
         if (game.events & EV_GOAL) tv_goal_scored(&game);
         tv_halftime_check(&game);
         replay_record(&game);
@@ -1672,6 +1686,7 @@ void ui_update(const InputState *in, float dt)
             case P_CONTROLS: controls_return = SCREEN_PAUSE; go(SCREEN_CONTROLS); break;
             case P_QUIT:
                 if (match_ctx == CTX_CAREER) career_forfeit();
+                else if (match_ctx == CTX_MODE) { restart_demo(); modes_quit_match(); }
                 else { restart_demo(); go(SCREEN_MAIN); }
                 break;
             }
@@ -1687,10 +1702,18 @@ void ui_update(const InputState *in, float dt)
             if (in->confirm || in->start) { sfx(SFX_MENU_OK); restart_demo(); career_after_result(); }
             break;
         }
+        if (match_ctx == CTX_MODE && !modes_can_replay()) {
+            if (in->confirm || in->start) { sfx(SFX_MENU_OK); restart_demo(); modes_after_result(); }
+            break;
+        }
         menu_move(in, 2);
         if (in->confirm || in->start) {
             sfx(SFX_MENU_OK);
-            if (cursor == 0) restart_game();
+            if (match_ctx == CTX_MODE) {
+                if (cursor == 0) modes_replay();
+                else { restart_demo(); modes_after_result(); }
+            }
+            else if (cursor == 0) restart_game();
             else { restart_demo(); go(SCREEN_MAIN); }
         }
         break;
@@ -1706,9 +1729,10 @@ void ui_draw(float dt, float fps)
 
     if (is_career_screen(screen)) career_draw(dt);
     else if (is_editor_screen(screen)) editor_draw(dt);
+    else if (is_modes_screen(screen)) modes_draw(dt);
     else switch (screen) {
     case SCREEN_MAIN: {
-        const char *items[MAIN_COUNT] = { TR(S_EXHIBITION), TR(S_TEAM_CAREER), TR(S_PLAYER_CAREER), TR(S_TUTORIAL),
+        const char *items[MAIN_COUNT] = { TR(S_EXHIBITION), "Modes de jeu", TR(S_TEAM_CAREER), TR(S_PLAYER_CAREER), TR(S_TUTORIAL),
                                           TR(S_EDITOR), TR(S_OPTIONS), TR(S_CONTROLS), TR(S_CREDITS) };
         home_draw(dt, items);
         break;

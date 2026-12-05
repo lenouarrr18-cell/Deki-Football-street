@@ -19,8 +19,10 @@ typedef struct {
 } Tile;
 
 static const Tile tiles[MAIN_COUNT] = {
-    { 12, 40, 276, 62, RGBA(200, 90, 20, 210), 0, PREVIEW_RUN, "Match rapide contre l'IA",
+    { 12, 40, 135, 62, RGBA(200, 90, 20, 210), 0, PREVIEW_RUN, "Contre l'IA",
       { "De 2v2 à 6v6,", "4 terrains, murets", "ou sorties." } },
+    { 153, 40, 135, 62, RGBA(190, 40, 120, 210), -1, PREVIEW_CELEBRATE, "À deux, ad hoc...",
+      { "À deux sur la PSP,", "ad hoc, tournoi, roi", "du terrain, défis." } },
     { 12, 108, 135, 50, RGBA(30, 120, 60, 210), 1, PREVIEW_CELEBRATE, "Gère ton club",
       { "Du tournoi de", "quartier à la coupe", "africaine." } },
     { 153, 108, 135, 50, RGBA(30, 80, 160, 210), 2, PREVIEW_AIRPLANE, "Ta légende",

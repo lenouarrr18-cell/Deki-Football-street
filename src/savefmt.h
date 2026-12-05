@@ -13,7 +13,7 @@
 
 /* ---------- options ---------- */
 
-#define OPTIONS_VERSION 5
+#define OPTIONS_VERSION 6
 #define OPTIONS_MAX_BYTES 64
 
 typedef struct {
@@ -28,7 +28,19 @@ typedef struct {
     int show_radar;             /* radar du terrain en bas de l'ecran (v4) */
     int replays;                /* ralenti automatique apres un but (v4) */
     int tv;                     /* presentation tele : avant-match, mi-temps, fin de match (v5) */
+    /* v6 (4.0) : records des modes, defis du jour, stade et ambiance */
+    int koth_best;              /* meilleure serie au roi du terrain */
+    int tourney_wins;           /* tournois de quartier gagnes */
+    int challenge_day;          /* jour des defis valides (modes_day_number) */
+    int challenge_done;         /* bits : defis du jour reussis */
+    int challenge_total;        /* etoiles gagnees depuis le debut */
+    int stadium;                /* decor du stade de quartier (0..STADIUM_THEMES-1) */
+    int crowd;                  /* public : 0 clairseme, 1 normal, 2 plein a craquer */
+    int banner;                 /* couleur des banderoles (indice de kit_colors) */
+    int match_music;            /* musique pendant le match */
 } Options;
+
+#define STADIUM_THEMES 4        /* quartier, marche, front de mer, cite */
 
 void options_default(Options *o);
 /* Ecrit les options dans buf ; renvoie le nombre d'octets, 0 si buf est trop petit. */

@@ -50,6 +50,11 @@ int main(int argc, char *argv[])
     sceRtcGetCurrentTick(&tick_prev);
     audio_init((unsigned int)tick_prev);
     ui_init((unsigned int)tick_prev);
+    {
+        /* date locale : defis du jour */
+        ScePspDateTime t;
+        if (sceRtcGetCurrentClockLocalTime(&t) >= 0) ui_set_date(t.year, t.month, t.day);
+    }
 
     float fps = 60.0f, fps_acc = 0.0f;
     int fps_frames = 0;

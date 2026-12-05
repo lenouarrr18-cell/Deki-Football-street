@@ -6,6 +6,7 @@
 #define OPTIONS_V3_BYTES 19
 #define OPTIONS_V4_BYTES 21
 #define OPTIONS_V5_BYTES 22
+#define OPTIONS_V6_BYTES 37
 
 unsigned int crc32_bytes(const unsigned char *data, int len)
 {
@@ -71,11 +72,14 @@ void options_default(Options *o)
     o->show_radar = 1;
     o->replays = 1;
     o->tv = 1;
+    o->crowd = 1;
+    o->banner = 3;
+    o->match_music = 1;
 }
 
 int options_serialize(const Options *o, unsigned char *buf, int cap)
 {
-    unsigned char pl[OPTIONS_V5_BYTES];
+    unsigned char pl[OPTIONS_V6_BYTES];
     pl[0] = (unsigned char)o->exhibition.team_size;
     pl[1] = (unsigned char)o->exhibition.goal_type;
     pl[2] = (unsigned char)o->exhibition.duration_min;
@@ -102,7 +106,20 @@ int options_serialize(const Options *o, unsigned char *buf, int cap)
     pl[20] = (unsigned char)(o->replays ? 1 : 0);
     /* ajout de la version 5 */
     pl[21] = (unsigned char)(o->tv ? 1 : 0);
-    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V5_BYTES);
+    /* ajouts de la version 6 */
+    pl[22] = (unsigned char)(o->koth_best > 255 ? 255 : o->koth_best);
+    pl[23] = (unsigned char)(o->tourney_wins > 255 ? 255 : o->tourney_wins);
+    for (int k = 0; k < 4; k++) pl[24 + k] = (unsigned char)((unsigned int)o->challenge_day >> (8 * k));
+    pl[28] = (unsigned char)o->challenge_done;
+    pl[29] = (unsigned char)(o->challenge_total & 0xFF);
+    pl[30] = (unsigned char)((o->challenge_total >> 8) & 0xFF);
+    pl[31] = (unsigned char)o->stadium;
+    pl[32] = (unsigned char)o->crowd;
+    pl[33] = (unsigned char)o->banner;
+    pl[34] = (unsigned char)(o->match_music ? 1 : 0);
+    pl[35] = (unsigned char)o->exhibition.weather;
+    pl[36] = (unsigned char)o->exhibition.modifiers;
+    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V6_BYTES);
 }
 
 int options_deserialize(Options *o, const unsigned char *buf, int len)
@@ -115,6 +132,7 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
     if (version >= 3 && size < OPTIONS_V3_BYTES) return 0;
     if (version >= 4 && size < OPTIONS_V4_BYTES) return 0;
     if (version >= 5 && size < OPTIONS_V5_BYTES) return 0;
+    if (version >= 6 && size < OPTIONS_V6_BYTES) return 0;
 
     Options d;
     options_default(&d);
@@ -145,6 +163,20 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
         o->replays = pl[20] ? 1 : 0;
     }
     if (version >= 5) o->tv = pl[21] ? 1 : 0;
+    if (version >= 6) {
+        o->koth_best = pl[22];
+        o->tourney_wins = pl[23];
+        o->challenge_day = (int)((unsigned int)pl[24] | (unsigned int)pl[25] << 8 | (unsigned int)pl[26] << 16 |
+                                 (unsigned int)(pl[27] & 0x7F) << 24);
+        o->challenge_done = pl[28] & 7;
+        o->challenge_total = pl[29] | pl[30] << 8;
+        o->stadium = in_range(pl[31], 0, STADIUM_THEMES - 1, d.stadium);
+        o->crowd = in_range(pl[32], 0, 2, d.crowd);
+        o->banner = in_range(pl[33], 0, KIT_COLORS - 1, d.banner);
+        o->match_music = pl[34] ? 1 : 0;
+        o->exhibition.weather = in_range(pl[35], 0, WEATHER_COUNT - 1, 0);
+        o->exhibition.modifiers = pl[36] & ((1 << MOD_COUNT_BITS) - 1);
+    }
     return 1;
 }
 

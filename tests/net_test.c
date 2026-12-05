@@ -10,6 +10,7 @@
 #include "../src/coop.h"
 #include "../src/net.h"
 #include "../src/netlink.h"
+#include "../src/modes.h"
 
 static int failures = 0;
 #define CHECK(cond, ...) do { if (!(cond)) { failures++; printf("ECHEC: " __VA_ARGS__); printf("\n"); } } while (0)
@@ -200,8 +201,77 @@ static void test_pack(void)
     CHECK(out.move_x > 0.49f && out.move_x < 0.51f && out.move_z == -1.0f, "paquet : direction conservee");
 }
 
+static void fake_sim(void *ctx, int a, int b, int knockout, int *ga, int *gb)
+{
+    unsigned int *r = ctx;
+    *r = *r * 1664525u + 1013904223u;
+    *ga = (int)((*r >> 10) % 4u) + (a < b);
+    *gb = (int)((*r >> 14) % 4u);
+    if (knockout && *ga == *gb) (*ga)++;
+}
+
+static void test_modes(void)
+{
+    int clubs[TOURNEY_TEAMS] = { 10, 11, 12, 13, 14, 15, 16, 17 };
+    int champions = 0, outs = 0;
+    for (int run = 0; run < 200; run++) {
+        Tourney t;
+        unsigned int r = 7u + (unsigned)run;
+        tourney_new(&t, clubs);
+        int matches = 0;
+        while (tourney_opponent(&t) >= 0) {
+            int opp = tourney_opponent(&t);
+            CHECK(opp > 0 && opp < TOURNEY_TEAMS, "tournoi : adversaire valide (%d)", opp);
+            int gf = (run + matches) % 4, ga = (run * 3 + matches) % 3;
+            int won = gf > ga || (gf == ga && run % 2);
+            tourney_record(&t, gf, ga, won, fake_sim, &r);
+            matches++;
+            CHECK(matches <= 5, "tournoi : au plus 5 matchs pour le joueur");
+            if (matches > 5) break;
+        }
+        tourney_finish(&t, fake_sim, &r);
+        CHECK(t.phase == TP_DONE && t.champion >= 0, "tournoi : un champion a la fin");
+        int total = 0;
+        for (int k = 0; k < TOURNEY_TEAMS; k++) { CHECK(t.played[k] == 3, "tournoi : 3 matchs de poule par equipe"); total += t.pts[k]; }
+        CHECK(total >= 24 && total <= 36, "tournoi : total de points coherent (%d)", total);
+        if (t.champion == 0) { champions++; CHECK(matches == 5 && !t.out, "tournoi : le champion a joue la finale"); }
+        if (t.out) outs++;
+    }
+    CHECK(champions > 0 && outs > 0, "tournoi : victoires et eliminations possibles (%d / %d)", champions, outs);
+
+    KothChallenger a, b;
+    koth_challenger(0, 5u, &a);
+    koth_challenger(9, 5u, &b);
+    CHECK(a.tier == 0 && a.difficulty == DIFF_EASY && b.tier == 4 && b.difficulty == DIFF_LEGEND && a.pick < 8 && b.pick < 8,
+          "roi du terrain : difficulte croissante");
+
+    CHECK(modes_day_number(2000, 1, 1) == 0 && modes_day_number(2000, 3, 1) == 60 && modes_day_number(2001, 1, 1) == 366,
+          "defis : numero de jour");
+    int types[CH_TYPES] = { 0 };
+    for (int d = 9000; d < 9100; d++) {
+        Challenge c1, c2;
+        for (int i = 0; i < CHALLENGES_PER_DAY; i++) {
+            challenge_generate(d, i, &c1);
+            challenge_generate(d, i, &c2);
+            CHECK(memcmp(&c1, &c2, sizeof c1) == 0, "defis : meme jour, meme defi");
+            CHECK(c1.settings.team_size >= 3 && c1.settings.team_size <= 5 && c1.desc[0] && c1.home_pick != c1.away_pick + 8 * (c1.away_tier - c1.home_tier),
+                  "defis : reglages valides");
+            types[c1.type]++;
+        }
+    }
+    for (int k = 0; k < CH_TYPES; k++) CHECK(types[k] > 0, "defis : type %d jamais tire", k);
+    Challenge c;
+    memset(&c, 0, sizeof c);
+    c.type = CH_WIN_BY; c.param = 2;
+    CHECK(challenge_check(&c, 3, 1) && !challenge_check(&c, 2, 1), "defis : large victoire");
+    c.type = CH_CLEAN_SHEET;
+    CHECK(challenge_check(&c, 1, 0) && !challenge_check(&c, 2, 1), "defis : sans encaisser");
+    printf("Modes (tournoi, roi du terrain, defis) : %d titres et %d eliminations sur 200 tournois\n", champions, outs);
+}
+
 int main(void)
 {
+    test_modes();
     test_coop();
     test_pack();
     test_lockstep(0.0f, 1, 3, 0);

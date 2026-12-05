@@ -22,6 +22,9 @@ static void test_save_roundtrip(void)
     a.exhibition.difficulty = DIFF_HARD;
     a.vol_music = 0;
     a.show_fps = 0;
+    a.koth_best = 12; a.tourney_wins = 3; a.challenge_day = 9876; a.challenge_done = 5; a.challenge_total = 300;
+    a.stadium = 2; a.crowd = 2; a.banner = 7; a.match_music = 0;
+    a.exhibition.weather = WEATHER_DUST; a.exhibition.modifiers = MOD_SUDDEN | MOD_CRAZY_BALL;
     int n = options_serialize(&a, buf, sizeof buf);
     CHECK(n > 0, "serialisation");
     memset(&b, 0, sizeof b);
@@ -30,6 +33,10 @@ static void test_save_roundtrip(void)
           b.exhibition.surface == SURFACE_DIRT && b.exhibition.duration_min == 8 &&
           b.exhibition.difficulty == DIFF_HARD && b.vol_music == 0 && b.show_fps == 0,
           "valeurs relues differentes");
+    CHECK(b.koth_best == 12 && b.tourney_wins == 3 && b.challenge_day == 9876 && b.challenge_done == 5 &&
+          b.challenge_total == 300 && b.stadium == 2 && b.crowd == 2 && b.banner == 7 && b.match_music == 0 &&
+          b.exhibition.weather == WEATHER_DUST && b.exhibition.modifiers == (MOD_SUDDEN | MOD_CRAZY_BALL),
+          "options v6 relues differentes");
 
     /* un octet corrompu doit etre detecte par le CRC */
     unsigned char bad[OPTIONS_MAX_BYTES];

@@ -25,6 +25,11 @@ add_executable(${PROJECT_NAME}
     src/ui_career_team.c
     src/ui_career_player.c
     src/ui_tv.c
+    src/ui_modes.c
+    src/modes.c
+    src/coop.c
+    src/net.c
+    src/net_psp.c
     src/ui_editor.c
     src/ui_home.c
     src/font.c
@@ -49,6 +54,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     pspaudiolib
     pspaudio
     psprtc
+    pspnet_adhocctl
+    pspnet_adhoc
+    pspnet
+    psputility
     m
 )
 
@@ -57,5 +66,5 @@ create_pbp_file(
     TITLE "DEKI FOOTBALL STREET"
     ICON_PATH ${CMAKE_SOURCE_DIR}/assets/ICON0.PNG
     BACKGROUND_PATH ${CMAKE_SOURCE_DIR}/assets/PIC1.PNG
-    VERSION 03.10
+    VERSION 04.00
 )

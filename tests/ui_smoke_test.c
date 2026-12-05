@@ -103,7 +103,9 @@ static void test_home_navigation(void)
     press(K_RIGHT); CHECK(cursor == MAIN_CONTROLS, "tuiles : droite vers commandes (%d)", cursor);
     press(K_RIGHT); CHECK(cursor == MAIN_CREDITS, "tuiles : droite vers credits (%d)", cursor);
     press(K_UP); press(K_UP); press(K_UP);
-    CHECK(cursor == MAIN_EXHIBITION, "tuiles : retour en haut (%d)", cursor);
+    CHECK(cursor == MAIN_MODES, "tuiles : retour en haut (%d)", cursor);
+    press(K_LEFT);  CHECK(cursor == MAIN_EXHIBITION, "tuiles : gauche vers exhibition (%d)", cursor);
+    press(K_RIGHT); CHECK(cursor == MAIN_MODES, "tuiles : droite vers les modes (%d)", cursor);
     for (int k = 0; k < 600; k++) ui_draw(1.0f / 60.0f, 60.0f);   /* defilement du bandeau */
 }
 
@@ -186,6 +188,120 @@ static void season_step(int play)
     to_hub();
 }
 
+/* match a deux : la manette brute est partagee (J1 : stick + L, J2 : boutons + R) */
+static void play_out_coop(void)
+{
+    for (int f = 0; f < 60 * 60 * 30 && screen == SCREEN_MATCH; f++) {
+        InputState in;
+        memset(&in, 0, sizeof in);
+        in.stick_x = (f / 90) % 2 ? 1.0f : -0.4f;
+        in.stick_z = (float)((f / 50) % 3) - 1.0f;
+        if ((f / 40) % 2) in.pad |= PAD_CIRCLE; else in.pad |= PAD_SQUARE;
+        if (f % 120 < 8) in.pad |= PAD_L;          /* passe */
+        if (f % 300 > 260) in.pad |= PAD_R;        /* tir charge */
+        ui_update(&in, 1.0f / 60.0f);
+        ui_draw(1.0f / 60.0f, 60.0f);
+    }
+}
+
+static void test_modes(void)
+{
+    select_main(MAIN_MODES);
+    CHECK(screen == SCREEN_MODES, "menu des modes");
+    for (int i = 0; i < 6; i++) press(K_DOWN);      /* toutes les descriptions */
+    press(K_O);
+    CHECK(screen == SCREEN_MAIN && cursor == MAIN_MODES, "retour des modes");
+
+    /* match a deux, face a face puis duo */
+    select_main(MAIN_MODES);
+    cursor = 0; press(K_X);
+    CHECK(screen == SCREEN_MODE_SETUP, "reglages du match a deux");
+    for (int r = 0; r < 9; r++) { presses(K_RIGHT, 2); press(K_DOWN); }
+    options.exhibition.duration_min = 2;
+    press(K_START);
+    CHECK(screen == SCREEN_MATCH && game.human2 >= 0 && game.players[game.human2].team == 1, "face a face lance");
+    play_out_coop();
+    CHECK(screen == SCREEN_RESULT, "fin du face a face (ecran %d)", screen);
+    cursor = 0; press(K_X);                          /* rejouer */
+    CHECK(screen == SCREEN_MATCH, "rejouer le match a deux");
+    press(K_START); cursor = 0; press(K_UP); press(K_X);   /* quitter */
+    CHECK(screen == SCREEN_MODES, "quitter le match a deux (%d)", screen);
+    cursor = 0; press(K_X);
+    cursor = 0; press(K_RIGHT);                      /* duo contre l'IA */
+    press(K_START);
+    CHECK(screen == SCREEN_MATCH && game.human2 >= 0 && game.players[game.human2].team == 0, "duo lance");
+    play_out_coop();
+    press(K_DOWN); press(K_X);
+    CHECK(screen == SCREEN_MODE_SETUP, "retour aux reglages apres le duo (%d)", screen);
+    press(K_O);
+
+    /* ad hoc : indisponible sur PC, la salle d'attente le dit */
+    cursor = 1; press(K_X);
+    CHECK(screen == SCREEN_MODE_SETUP, "reglages ad hoc");
+    press(K_X);                                       /* role : rejoindre */
+    press(K_START);
+    CHECK(screen == SCREEN_NET_LOBBY, "salle d'attente ad hoc");
+    wait(30);
+    press(K_O);
+    CHECK(screen == SCREEN_MODE_SETUP, "annuler l'ad hoc");
+    press(K_O);
+
+    /* tournoi complet */
+    cursor = 2; press(K_X);
+    CHECK(screen == SCREEN_MODE_SETUP, "reglages du tournoi");
+    options.exhibition.duration_min = 2;
+    press(K_START);
+    CHECK(screen == SCREEN_TOURNEY, "tableau du tournoi");
+    for (int round = 0; round < 8 && screen == SCREEN_TOURNEY; round++) {
+        press(K_X);
+        if (screen == SCREEN_MATCH) {
+            play_out();
+            CHECK(screen == SCREEN_RESULT, "fin d'un match de tournoi");
+            press(K_X);
+        }
+        if (screen == SCREEN_MODES_TROPHY) { trophies++; for (int k = 0; k < 2000 && screen == SCREEN_MODES_TROPHY; k++) frame(k % 60 == 0 ? K_X : K_NONE, 0, 0, 0); }
+    }
+    CHECK(screen == SCREEN_MODES || screen == SCREEN_TOURNEY, "tournoi termine (%d)", screen);
+    go_main();
+
+    /* roi du terrain : deux matchs puis abandon */
+    select_main(MAIN_MODES);
+    cursor = 3; press(K_X);
+    press(K_START);
+    CHECK(screen == SCREEN_KOTH, "roi du terrain");
+    for (int k = 0; k < 2 && screen == SCREEN_KOTH; k++) {
+        press(K_X);
+        play_out();
+        press(K_X);
+    }
+    CHECK(screen == SCREEN_KOTH, "retour au roi du terrain (%d)", screen);
+    press(K_O);
+
+    /* defis du jour */
+    ui_set_date(2026, 12, 5);
+    cursor = 4; press(K_X);
+    CHECK(screen == SCREEN_CHALLENGES, "defis du jour");
+    press(K_DOWN); press(K_DOWN); press(K_DOWN);
+    press(K_X);
+    CHECK(screen == SCREEN_MATCH, "defi lance");
+    play_out();
+    press(K_X);
+    CHECK(screen == SCREEN_CHALLENGES, "retour aux defis (%d)", screen);
+    press(K_O);
+
+    /* match a theme, tous les themes */
+    cursor = 5; press(K_X);
+    for (int r = 0; r < 11; r++) { press(K_RIGHT); press(K_DOWN); }
+    options.exhibition.duration_min = 2;
+    press(K_START);
+    CHECK(screen == SCREEN_MATCH && game.settings.modifiers == 15, "match a theme (themes %d)", game.settings.modifiers);
+    play_out();
+    press(K_DOWN); press(K_X);
+    go_main();
+    options.exhibition.modifiers = 0;
+    options.exhibition.weather = 0;
+}
+
 int main(void)
 {
     ui_init(1234);
@@ -194,16 +310,16 @@ int main(void)
     test_home_navigation();
 
     /* options : tous les reglages, puis commandes et credits */
-    select_main(5);
+    select_main(MAIN_OPTIONS);
     for (int r = 0; r < 11; r++) { presses(K_RIGHT, 3); presses(K_LEFT, 1); press(K_DOWN); }
     CHECK(options.switch_mode == 0, "mode de changement de joueur regle (%d)", options.switch_mode);
     CHECK(options.show_radar == 1 && options.replays == 1, "radar et ralenti (bascules paires)");
     press(K_O);
-    select_main(6); press(K_RIGHT); press(K_X);
-    select_main(7); press(K_X);
+    select_main(MAIN_CONTROLS); press(K_RIGHT); press(K_X);
+    select_main(MAIN_CREDITS); press(K_X);
 
     /* editeur : creer un club, renommer au clavier, modifier un joueur, enregistrer */
-    select_main(4);
+    select_main(MAIN_EDITOR);
     CHECK(screen == SCREEN_EDITOR_MENU, "editeur");
     press(K_X);                       /* creer un club */
     CHECK(screen == SCREEN_EDIT_CLUB, "editeur de club");
@@ -228,7 +344,7 @@ int main(void)
     printf("Club cree : %s (%s)\n", custom.clubs[0].name, custom.clubs[0].abbr);
 
     /* exhibition avec le club cree, sorties et fautes, tous les terrains, match complet */
-    select_main(0);
+    select_main(MAIN_EXHIBITION);
     CHECK(screen == SCREEN_EXHIBITION, "exhibition");
     press(K_LEFT);                    /* domicile : dernier club = club cree */
     press(K_DOWN); presses(K_RIGHT, 7);
@@ -259,14 +375,14 @@ int main(void)
     CHECK(screen == SCREEN_MAIN, "quitter au menu");
 
     /* tutoriel : quelques etapes */
-    select_main(3);
+    select_main(MAIN_TUTORIAL);
     CHECK(screen == SCREEN_MATCH && match_ctx == CTX_TUTORIAL, "tutoriel");
     for (int f = 0; f < 600; f++) frame(K_NONE, 1.0f, 0.0f, f > 200);
     press(K_START); cursor = 0; press(K_UP); press(K_X);
     CHECK(screen == SCREEN_MAIN, "sortie du tutoriel");
 
     /* carriere equipe : emplacements, choix du club, tous les ecrans du tableau de bord, saisons */
-    select_main(1);
+    select_main(MAIN_TEAM_CAREER);
     CHECK(screen == SCREEN_CAREER_MENU, "menu carriere equipe");
     press(K_X);                       /* emplacement 1 libre : nouvelle carriere */
     CHECK(screen == SCREEN_CAREER_PICK, "choix du club");
@@ -279,17 +395,17 @@ int main(void)
     to_hub();
     cursor = 0; press(K_UP); press(K_X);           /* sauvegarder et quitter */
     CHECK(screen == SCREEN_MAIN && n_car[0] > 0, "carriere sauvegardee");
-    select_main(1); press(K_X);                   /* continuer */
+    select_main(MAIN_TEAM_CAREER); press(K_X);                   /* continuer */
     CHECK(screen == SCREEN_CAREER_HUB, "continuer la carriere");
     go_main();
-    select_main(1); press(K_TRI); press(K_TRI);   /* remplacer : nouvelle carriere */
+    select_main(MAIN_TEAM_CAREER); press(K_TRI); press(K_TRI);   /* remplacer : nouvelle carriere */
     CHECK(screen == SCREEN_CAREER_PICK, "remplacer une carriere");
     press(K_O);
     CHECK(screen == SCREEN_CAREER_MENU, "retour aux emplacements");
     go_main();
 
     /* carriere joueur : creation de l'avatar, ateliers, matchs, progression, retraite */
-    select_main(2);
+    select_main(MAIN_PLAYER_CAREER);
     press(K_X);
     CHECK(screen == SCREEN_EDIT_PLAYER, "creation de l'avatar");
     presses(K_DOWN, 2); presses(K_RIGHT, 5);      /* poste : jamais gardien */
@@ -336,6 +452,8 @@ int main(void)
     to_hub();
     cursor = 0; press(K_UP); press(K_X);
     CHECK(screen == SCREEN_MAIN && n_car[3] > 0, "carriere joueur sauvegardee");
+
+    test_modes();
 
     /* les options sauvegardees se relisent */
     Options o;

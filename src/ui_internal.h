@@ -24,13 +24,16 @@ typedef enum {
     SCREEN_CAREER_CLUB, SCREEN_CAREER_SCOUT, SCREEN_CAREER_TRAINING, SCREEN_CAREER_PROGRESS, SCREEN_CAREER_SHOP,
     SCREEN_CAREER_INBOX, SCREEN_CAREER_EVENT, SCREEN_CAREER_SEASON_END, SCREEN_CAREER_HISTORY, SCREEN_CAREER_TROPHY,
     SCREEN_CAREER_LEGEND,
-    SCREEN_EDITOR_MENU, SCREEN_EDIT_CLUB, SCREEN_EDIT_SQUAD, SCREEN_EDIT_PLAYER, SCREEN_KEYBOARD
+    SCREEN_EDITOR_MENU, SCREEN_EDIT_CLUB, SCREEN_EDIT_SQUAD, SCREEN_EDIT_PLAYER, SCREEN_KEYBOARD,
+    /* modes de jeu 4.0 : contigus, de SCREEN_MODES a SCREEN_MODES_TROPHY */
+    SCREEN_MODES, SCREEN_MODE_SETUP, SCREEN_NET_LOBBY, SCREEN_TOURNEY, SCREEN_KOTH, SCREEN_CHALLENGES,
+    SCREEN_MODES_TROPHY
 } Screen;
 
-typedef enum { CTX_EXHIBITION, CTX_CAREER, CTX_TUTORIAL } MatchContext;
+typedef enum { CTX_EXHIBITION, CTX_CAREER, CTX_TUTORIAL, CTX_MODE } MatchContext;
 
 /* Entrees du menu principal (tuiles de ui_home.c). */
-enum { MAIN_EXHIBITION, MAIN_TEAM_CAREER, MAIN_PLAYER_CAREER, MAIN_TUTORIAL, MAIN_EDITOR, MAIN_OPTIONS,
+enum { MAIN_EXHIBITION, MAIN_MODES, MAIN_TEAM_CAREER, MAIN_PLAYER_CAREER, MAIN_TUTORIAL, MAIN_EDITOR, MAIN_OPTIONS,
        MAIN_CONTROLS, MAIN_CREDITS, MAIN_COUNT };
 
 #define WHITE   RGBA(255, 255, 255, 255)
@@ -82,6 +85,8 @@ void draw_help(const char *text);
 const ClubData *club_by_index(int idx);
 int club_index_count(void);
 void start_game(const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, MatchContext ctx);
+/* seed 0 : graine tiree comme start_game ; sinon graine imposee (match ad hoc : la meme sur les deux PSP) */
+void start_game_seeded(const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, MatchContext ctx, uint32_t seed);
 
 /* menu principal (ui_home.c) */
 void home_navigate(const InputState *in);
@@ -104,8 +109,21 @@ void career_tactics_changed(int mentality, int style);
 /* Statistiques comparees : possession (%), tirs, cadres, passes, tacles, interceptions, arrets, cartons. */
 void ui_team_stats(const Match *m, unsigned v[2][8]);
 
-/* modes de jeu 4.0 : 1 pendant un match ad hoc (pas de sequences tele, de ralenti ni de pause) */
-int modes_net_active(void);
+/* modes de jeu 4.0 (ui_modes.c) */
+int modes_net_active(void);                     /* 1 pendant un match ad hoc : ni tele, ni ralenti, ni pause */
+void modes_open(void);
+void modes_update(const InputState *in, float dt);
+void modes_draw(float dt);
+int modes_match_input(const InputState *in);    /* Start pendant un match ad hoc ; 1 si le match a ete quitte */
+void modes_match_update(const InputState *in, float dt);
+void modes_draw_hud(void);
+void modes_match_finished(void);
+void modes_after_result(void);
+void modes_quit_match(void);
+const char *modes_result_title(int winner);     /* NULL : titre habituel */
+const char *modes_result_note(void);
+int modes_can_replay(void);
+void modes_replay(void);
 
 /* presentation tele (ui_tv.c) */
 void tv_match_start(MatchContext ctx);          /* appele par start_game : avant-match au premier tour */
