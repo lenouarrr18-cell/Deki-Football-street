@@ -82,6 +82,7 @@ Procédure détaillée : [`docs/phase0-compilation.md`](docs/phase0-compilation.
 | Document | Contenu |
 |---|---|
 | [`docs/feuille-de-route.md`](docs/feuille-de-route.md) | Scan complet, oublis du cahier des charges, améliorations prioritaires |
+| [`docs/carrieres-vision.md`](docs/carrieres-vision.md) | Vision des carrières joueur et équipe, plan 2.3 → 3.0, choix C99 / C++ |
 | [`docs/manuel.md`](docs/manuel.md) | Manuel du joueur |
 | [`docs/regles.md`](docs/regles.md) | Règles du jeu appliquées par le moteur |
 | [`docs/commandes.md`](docs/commandes.md) | Liste des commandes |
