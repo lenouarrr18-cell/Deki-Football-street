@@ -12,7 +12,7 @@
 
 typedef enum { GOAL_HANDBALL = 0, GOAL_SMALL = 1 } GoalType;
 typedef enum { SURFACE_CONCRETE, SURFACE_DIRT, SURFACE_SYNTHETIC, SURFACE_URBAN, SURFACE_COUNT } Surface;
-typedef enum { DIFF_EASY = 0, DIFF_NORMAL = 1, DIFF_HARD = 2 } Difficulty;
+typedef enum { DIFF_EASY = 0, DIFF_NORMAL = 1, DIFF_HARD = 2, DIFF_LEGEND = 3, DIFF_COUNT = 4 } Difficulty;
 typedef enum { BOUNDS_WALLS = 0, BOUNDS_OUTS = 1 } Bounds;
 
 /* Parametres d'un match (§3.1, §4.2). */
@@ -25,7 +25,19 @@ typedef struct {
     Bounds bounds;          /* murets (jeu continu) ou sorties avec remises en jeu */
     int fouls;              /* 1 = fautes sifflees (coup franc, penalty) */
     int knockout;           /* 1 = elimination directe : but en or puis tirs au but */
+    int modifiers;          /* MOD_* : matchs a theme (4.0) */
+    int weather;            /* Weather (4.0) */
 } MatchSettings;
+
+/* Matchs a theme (combinables). */
+enum {
+    MOD_NO_KEEPER   = 1,    /* pas de gardien, meme avec des buts de handball */
+    MOD_LONG_DOUBLE = 2,    /* un but marque de loin compte double */
+    MOD_SUDDEN      = 4,    /* mort subite : le premier but gagne */
+    MOD_CRAZY_BALL  = 8,    /* ballon fou : plus leger, rebondit davantage */
+    MOD_COUNT_BITS  = 4
+};
+typedef enum { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_DUST, WEATHER_EVENING, WEATHER_COUNT } Weather;
 
 void settings_default(MatchSettings *s);
 
@@ -123,6 +135,7 @@ typedef struct {
     int receiver;                   /* destinataire d'une passe en cours, -1 sinon */
     float target_x, target_z;
     float receiver_timer;
+    float kick_x;                   /* abscisse de la derniere frappe (buts de loin) */
 } Ball;
 
 typedef enum { STATE_PLAYING, STATE_GOAL, STATE_RESTART, STATE_ENDED } MatchState;
@@ -178,7 +191,14 @@ typedef struct {
     uint8_t played[SQUAD_SIZE];
     int takers[3];                  /* penalty, coup franc, corner : squad_index + 1, 0 = automatique */
     int mentality;                  /* -1 defensive, 0 equilibree, +1 offensive */
+    /* IA tactique (4.0) : phase de jeu de l'equipe, recalculee a chaque pas */
+    int phase;                      /* TeamPhase */
+    float counter_timer;            /* fenetre de contre-attaque apres une recuperation */
+    float urgency;                  /* 0..1 : besoin de marquer (mene en fin de match) */
+    int had_ball;
 } MatchTeam;
+
+typedef enum { TP_BUILD, TP_COUNTER, TP_DEFEND, TP_PRESS, TP_LOW_BLOCK } TeamPhase;
 
 typedef struct {
     MatchSettings settings;
@@ -193,12 +213,15 @@ typedef struct {
     float state_timer;
     MatchState state;
     int human;              /* joueur controle, -1 = IA contre IA */
+    int human2;             /* second joueur humain (multijoueur), -1 aucun ; equipe 0 (duo) ou 1 (face a face) */
+    float shot_charge2, switch_flash2, switch_cooldown2;   /* etat du second joueur (echange avec le premier) */
     int lock_human;         /* carriere joueur : le controle reste sur l'avatar */
     int passive_team;       /* tutoriel : equipe immobile (-1 = aucune) */
     int kickoff_team;
     int last_scorer_team, scorer, celebration;
     int golden_goal;
     int shootout, pens[2];
+    int long_goal;          /* le dernier but comptait double (but de loin) */
 
     RestartType restart_type;
     int restart_team, restart_taker;
@@ -245,11 +268,16 @@ typedef struct {
 typedef enum {
     HL_NONE, HL_SHOT, HL_SAVE, HL_PARRY, HL_POST, HL_OVER, HL_WIDE, HL_TACKLE, HL_INTERCEPT, HL_SKILL_STEPOVER,
     HL_SKILL_ROULETTE, HL_SKILL_KNOCK, HL_SKILL_FAKE, HL_SKILL_FLICK, HL_SKILL_NUTMEG, HL_HEADER, HL_VOLLEY,
-    HL_YELLOW, HL_RED, HL_PUNCH, HL_SMOTHER, HL_CHIP, HL_GIVE_GO, HL_COUNT
+    HL_YELLOW, HL_RED, HL_PUNCH, HL_SMOTHER, HL_CHIP, HL_GIVE_GO, HL_ADVANTAGE, HL_COUNTER,
+    HL_FOULS, HL_COUNT
 } HighlightId;
 
 void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, unsigned int seed);
 void match_update(Match *m, const InputState *in, float dt);
+/* Deux joueurs humains : in commande m->human, in2 commande m->human2 (NULL = IA). */
+void match_update2(Match *m, const InputState *in, const InputState *in2, float dt);
+/* Donne un second joueur humain a l'equipe team (0 : duo avec le premier, 1 : face a face). */
+void match_set_second_human(Match *m, int team);
 
 /* 0 ou 1 = vainqueur (tirs au but compris), -1 = match nul. */
 int match_winner(const Match *m);

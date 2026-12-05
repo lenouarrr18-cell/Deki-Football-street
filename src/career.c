@@ -265,7 +265,7 @@ static void common_init(Career *c, int mode, int difficulty, uint32_t seed)
 {
     memset(c, 0, sizeof *c);
     c->mode = (uint8_t)mode;
-    c->difficulty = (uint8_t)c_clamp(difficulty, 0, 2);
+    c->difficulty = (uint8_t)c_clamp(difficulty, 0, 3);
     c->seed = seed ? seed : 0xC0FFEEu;
     c->training = TRAIN_BALANCED;
     c->intensity = 1;

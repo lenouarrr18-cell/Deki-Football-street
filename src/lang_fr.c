@@ -12,7 +12,7 @@ static const char *const fr[S_COUNT] = {
     [S_GOALS_HANDBALL] = "Handball, avec gardien", [S_GOALS_SMALL] = "Petit poteau, sans gardien",
     [S_SURF_CONCRETE] = "Béton de quartier", [S_SURF_DIRT] = "Terre battue", [S_SURF_SYNTH] = "Synthétique",
     [S_SURF_URBAN] = "Urbain aménagé",
-    [S_EASY] = "Facile", [S_NORMAL] = "Normal", [S_HARD] = "Difficile",
+    [S_EASY] = "Facile", [S_NORMAL] = "Normal", [S_HARD] = "Difficile", [S_LEGEND] = "Légende",
     [S_WALLS] = "Murets (jeu continu)", [S_OUTS] = "Sorties et remises en jeu", [S_YES] = "Oui", [S_NO] = "Non",
     [S_GENERIC_TEAM] = "Équipe de rue",
     [S_VOL_MASTER] = "Volume général", [S_VOL_MUSIC] = "Musique", [S_VOL_SFX] = "Effets sonores",

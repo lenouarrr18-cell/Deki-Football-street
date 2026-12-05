@@ -265,7 +265,8 @@ static void comment_update(const Match *m, float dt)
         [HL_VOLLEY] = "Reprise de volée de %s !", [HL_YELLOW] = "Carton jaune pour %s",
         [HL_RED] = "Carton rouge : %s exclu !", [HL_PUNCH] = "%s boxe le ballon",
         [HL_SMOTHER] = "%s plonge dans les pieds !", [HL_CHIP] = "Piqué de %s !",
-        [HL_GIVE_GO] = "Une-deux pour %s",
+        [HL_GIVE_GO] = "Une-deux pour %s", [HL_ADVANTAGE] = "Avantage ! %s peut continuer",
+        [HL_COUNTER] = "Contre-attaque menée par %s !", [HL_FOULS] = "Jaune pour %s : trop de fautes",
     };
     const char *f = fmt[m->highlight];
     if (!f) return;
@@ -658,7 +659,7 @@ static void change_setting(int row, int delta)
     case ROW_GOALS:      s->goal_type = (GoalType)wrap(s->goal_type + delta, 2); break;
     case ROW_SURFACE:    s->surface = (Surface)wrap(s->surface + delta, SURFACE_COUNT); break;
     case ROW_DURATION:   s->duration_min = durations[wrap(duration_index() + delta, DURATION_COUNT)]; break;
-    case ROW_DIFFICULTY: s->difficulty = (Difficulty)wrap(s->difficulty + delta, 3); break;
+    case ROW_DIFFICULTY: s->difficulty = (Difficulty)wrap(s->difficulty + delta, DIFF_COUNT); break;
     case ROW_BOUNDS:     s->bounds = (Bounds)wrap(s->bounds + delta, 2); break;
     case ROW_FOULS:      s->fouls = !s->fouls; break;
     default: return;
@@ -713,7 +714,7 @@ static void draw_versus(int x, int y, int w, int h)
 static const char *setting_label(int row, char *buf, int n)
 {
     static const StrId surfaces[SURFACE_COUNT] = { S_SURF_CONCRETE, S_SURF_DIRT, S_SURF_SYNTH, S_SURF_URBAN };
-    static const StrId diffs[3] = { S_EASY, S_NORMAL, S_HARD };
+    static const StrId diffs[DIFF_COUNT] = { S_EASY, S_NORMAL, S_HARD, S_LEGEND };
     const MatchSettings *s = &options.exhibition;
     switch (row) {
     case ROW_HOME:       return club_label(options.home_club, buf, n);

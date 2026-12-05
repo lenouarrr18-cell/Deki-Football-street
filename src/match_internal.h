@@ -67,9 +67,14 @@ static inline float A(const Player *p, int attr) { return p->data.attr[attr] / 1
 /* La difficulte s'applique a l'equipe adverse (equipe 1). */
 static inline float skill(const Match *m, int team)
 {
-    static const float f[3] = { 0.85f, 1.0f, 1.12f };
-    return team == 1 ? f[m->settings.difficulty] : 1.0f;
+    static const float f[DIFF_COUNT] = { 0.82f, 1.0f, 1.1f, 1.2f };
+    int d = m->settings.difficulty;
+    return team == 1 ? f[d < 0 ? 0 : d >= DIFF_COUNT ? DIFF_COUNT - 1 : d] : 1.0f;
 }
+
+/* L'equipe joue avec l'IA tactique complete (contres, pressing) : toujours l'equipe 0 geree par l'IA,
+ * l'adversaire a partir du niveau Normal. */
+static inline int tactical(const Match *m, int team) { return team == 0 || m->settings.difficulty >= DIFF_NORMAL; }
 
 static inline int style_of(const Match *m, int team) { return m->teams[team].style; }
 static inline int pers_of(const Player *p) { return p->data.personality; }

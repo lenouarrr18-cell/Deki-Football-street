@@ -122,7 +122,7 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
     o->exhibition.team_size = in_range(pl[0], MIN_TEAM_SIZE, MAX_TEAM_SIZE, d.exhibition.team_size);
     o->exhibition.goal_type = (GoalType)in_range(pl[1], 0, 1, d.exhibition.goal_type);
     o->exhibition.duration_min = in_range(pl[2], 1, 15, d.exhibition.duration_min);
-    o->exhibition.difficulty = (Difficulty)in_range(pl[3], 0, 2, d.exhibition.difficulty);
+    o->exhibition.difficulty = (Difficulty)in_range(pl[3], 0, DIFF_COUNT - 1, d.exhibition.difficulty);
     o->exhibition.surface = (Surface)in_range(pl[4], 0, SURFACE_COUNT - 1, d.exhibition.surface);
     o->vol_master = in_range(pl[5], 0, 10, d.vol_master);
     o->vol_music = in_range(pl[6], 0, 10, d.vol_music);
@@ -244,7 +244,7 @@ int career_deserialize(Career *c, const unsigned char *buf, int len)
     for (int d = 0; d < DIVISIONS; d++) if (per_div[d] != DIV_CLUBS) return 0;
     for (int i = 0; i < DIV_CLUBS; i++) if (c->cup_teams[i] >= WORLD_CLUBS) return 0;
     if (c->training >= TRAIN_COUNT) c->training = TRAIN_BALANCED;
-    if (c->difficulty > 2) c->difficulty = 1;
+    if (c->difficulty >= DIFF_COUNT) c->difficulty = 1;
     if (c->formation >= FORMATION_COUNT) c->formation = 0;
     if (c->mentality > 2) c->mentality = 1;
     if (c->intensity > 2) c->intensity = 1;

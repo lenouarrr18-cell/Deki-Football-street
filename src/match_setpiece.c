@@ -94,6 +94,12 @@ void start_restart(Match *m, RestartType type, int team, float x, float z, int t
     if (m->human >= 0 && !m->lock_human && team == 0 && taker >= 0 &&
         m->players[taker].role == ROLE_FIELD)
         set_human(m, taker);
+    /* second joueur humain : meme chose pour son equipe */
+    if (m->human2 >= 0 && taker >= 0 && m->players[taker].role == ROLE_FIELD && m->players[m->human2].team == team &&
+        taker != m->human) {
+        m->human2 = taker;
+        m->shot_charge2 = -1.0f;
+    }
 }
 
 
@@ -323,7 +329,25 @@ static void setpiece_ai(Match *m, int i)
             return;
         }
     }
-    if (rt == RESTART_CORNER && try_cross(m, i)) return;
+    if (rt == RESTART_CORNER) {
+        /* combinaisons : corner court, remise en retrait a l'entree de la surface, ou centre */
+        float pick = rnd(m);
+        int best = -1;
+        float bs = 1e9f;
+        for (int j = 0; j < m->num_players; j++) {
+            Player *q = &m->players[j];
+            if (q->team != p->team || j == i || q->role != ROLE_FIELD || !active(q)) continue;
+            float d = dist2d(p->x, p->z, q->x, q->z);
+            float sc = pick < 0.25f ? d : fabsf(q->x - s * m->hl * 0.65f) + fabsf(q->z) * 0.5f;
+            if (sc < bs) { bs = sc; best = j; }
+        }
+        if (pick < 0.45f && best >= 0) {
+            Player *q = &m->players[best];
+            pass_to_point(m, i, best, q->x, q->z, 0.3f);
+            return;
+        }
+        if (try_cross(m, i)) return;
+    }
     int r = choose_receiver(m, i, 0, 0, 0);
     if (r >= 0) {
         Player *q = &m->players[r];

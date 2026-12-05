@@ -721,6 +721,96 @@ static void test_low_framerate(void)
     CHECK(goals > 0, "20 images/s : aucun but");
 }
 
+/* 4.0 : deux joueurs humains (duo et face a face) et matchs a theme */
+static void test_two_humans(void)
+{
+    Match m;
+    MatchSettings s;
+    settings_default(&s);
+    s.duration_min = 2;
+    for (int team = 0; team < 2; team++) {
+        match_init(&m, &s, NULL, NULL, 31u + team);
+        match_set_second_human(&m, team);
+        CHECK(m.human2 >= 0 && m.human2 != m.human && m.players[m.human2].team == team, "second humain (equipe %d)", team);
+        InputState a, b;
+        int moved1 = 0, moved2 = 0, goals = 0;
+        for (int f = 0; f < 60 * 60 * 3 && m.state != STATE_ENDED; f++) {
+            memset(&a, 0, sizeof a);
+            memset(&b, 0, sizeof b);
+            a.move_x = (f / 90) % 2 ? 1.0f : -0.5f; a.move_z = 0.3f;
+            b.move_x = (f / 70) % 2 ? -1.0f : 0.6f; b.move_z = -0.3f;
+            a.shoot = f % 53 == 0; b.shoot = f % 47 == 0;
+            a.pass = f % 71 == 0; b.pass = f % 67 == 0;
+            int h1 = m.human, h2 = m.human2;
+            float x1 = m.players[h1].x, x2 = m.players[h2].x;
+            match_update2(&m, &a, &b, 1.0f / 60.0f);
+            if (m.state == STATE_PLAYING && !m.setpiece && h1 == m.human && fabsf(m.players[h1].x - x1) > 0.001f) moved1++;
+            if (m.state == STATE_PLAYING && !m.setpiece && h2 == m.human2 && fabsf(m.players[h2].x - x2) > 0.001f) moved2++;
+            CHECK(m.human != m.human2, "les deux humains controlent le meme joueur");
+            CHECK(m.players[m.human2].team == team && m.players[m.human].team == 0, "humain change d'equipe");
+            CHECK(finite3(m.ball.x, m.ball.y, m.ball.z), "deux humains : ballon invalide");
+            if (failures > 20) return;
+        }
+        goals = m.score[0] + m.score[1];
+        CHECK(m.state == STATE_ENDED && moved1 > 500 && moved2 > 500, "deux humains : match joue (%d %d)", moved1, moved2);
+        printf("Deux humains (%s) : %d - %d\n", team ? "face a face" : "duo", m.score[0], m.score[1]);
+        (void)goals;
+    }
+}
+
+static void test_modifiers(void)
+{
+    Match m;
+    MatchSettings s;
+    settings_default(&s);
+    s.duration_min = 2;
+    /* sans gardien */
+    s.modifiers = MOD_NO_KEEPER;
+    match_init(&m, &s, NULL, NULL, 5u);
+    int gk = 0;
+    for (int i = 0; i < m.num_players; i++) gk += m.players[i].role == ROLE_GOALKEEPER;
+    CHECK(gk == 0 && m.goal_hw > 1.0f, "sans gardien : %d gardiens", gk);
+    /* mort subite : le premier but termine le match */
+    s.modifiers = MOD_SUDDEN;
+    int ended_on_goal = 0;
+    for (unsigned seed = 1; seed <= 4 && !ended_on_goal; seed++) {
+        match_init(&m, &s, NULL, NULL, seed);
+        m.human = -1;
+        for (int f = 0; f < 60 * 60 * 4 && m.state != STATE_ENDED; f++) match_update(&m, NULL, 1.0f / 60.0f);
+        if (m.score[0] + m.score[1] == 1) ended_on_goal = 1;
+        CHECK(m.score[0] + m.score[1] <= 1, "mort subite : %d buts", m.score[0] + m.score[1]);
+    }
+    CHECK(ended_on_goal, "mort subite : aucun match termine sur un but");
+    /* but de loin : compte double */
+    s.modifiers = MOD_LONG_DOUBLE;
+    match_init(&m, &s, NULL, NULL, 9u);
+    m.human = -1;
+    m.setpiece = 0;
+    for (int i = 0; i < m.num_players; i++) { m.players[i].x = -m.hl * 0.5f; m.players[i].z = m.hw - 0.5f; }
+    m.ball.x = m.hl - 1.0f; m.ball.z = 0.0f; m.ball.y = 0.5f;
+    m.ball.vx = 20.0f; m.ball.vz = 0.0f; m.ball.vy = 0.0f;
+    m.ball.controller = -1; m.ball.last_kicker = 2; m.ball.last_team = 0; m.ball.kick_x = -m.hl * 0.3f;
+    for (int f = 0; f < 30 && m.state == STATE_PLAYING; f++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.score[0] == 2 && m.long_goal, "but de loin : score %d", m.score[0]);
+    /* ballon fou et pluie : matchs complets sans valeur invalide */
+    for (int k = 0; k < 2; k++) {
+        settings_default(&s);
+        s.duration_min = 2;
+        if (k == 0) s.modifiers = MOD_CRAZY_BALL; else s.weather = WEATHER_RAIN;
+        match_init(&m, &s, NULL, NULL, 77u + k);
+        m.human = -1;
+        float maxy = 0.0f;
+        for (int f = 0; f < 60 * 60 * 3 && m.state != STATE_ENDED; f++) {
+            match_update(&m, NULL, 1.0f / 60.0f);
+            CHECK(finite3(m.ball.x, m.ball.y, m.ball.z) && fabsf(m.ball.x) <= m.hl + 1.0f, "theme %d : ballon invalide", k);
+            if (m.ball.y > maxy) maxy = m.ball.y;
+            if (failures > 20) return;
+        }
+        CHECK(m.state == STATE_ENDED, "theme %d : match non termine", k);
+        printf("%s : %d - %d (hauteur max du ballon %.1f m)\n", k ? "Pluie" : "Ballon fou", m.score[0], m.score[1], maxy);
+    }
+}
+
 int main(void)
 {
     database_generate(db);
@@ -743,6 +833,8 @@ int main(void)
     test_skill_directions();
     test_set_pieces();
     test_low_framerate();
+    test_two_humans();
+    test_modifiers();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;
