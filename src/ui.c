@@ -203,6 +203,91 @@ static void draw_cards(const Match *m)
     }
 }
 
+
+/* Balle arretee : rappel des commandes du tireur humain ; penalty adverse : plongeon du gardien. */
+static void draw_setpiece_hint(const Match *m)
+{
+    if (!m->setpiece || m->state != STATE_PLAYING || m->human < 0 || match_ctx == CTX_TUTORIAL) return;
+    if (m->restart_type == RESTART_KICKOFF && kickoff_timer > 0.0f) return;   /* apres le bandeau COUP D'ENVOI */
+    static const char *const btn[2][3] = { { "Carré", "X", "Rond" }, { "X", "Carré", "Triangle" } };
+    const char *const *k = btn[options.control_preset ? 1 : 0];
+    char title[40], line[96];
+    title[0] = line[0] = 0;
+    int human_team = m->players[m->human].team;
+    if (m->human == m->restart_taker) {
+        switch (m->restart_type) {
+        case RESTART_FREEKICK:
+            snprintf(title, sizeof title, "COUP FRANC");
+            snprintf(line, sizeof line, "Stick viser | %s passe | %s lobée | %s tir", k[1], k[2], k[0]);
+            break;
+        case RESTART_CORNER:
+            snprintf(title, sizeof title, "CORNER");
+            snprintf(line, sizeof line, "Stick viser | %s passe | R+%s centre | %s tir", k[1], k[2], k[0]);
+            break;
+        case RESTART_THROWIN:
+            snprintf(title, sizeof title, "TOUCHE");
+            snprintf(line, sizeof line, "Stick viser | %s touche courte | %s longue", k[1], k[2]);
+            break;
+        case RESTART_PENALTY:
+            snprintf(title, sizeof title, m->so_live ? "TIR AU BUT" : "PENALTY");
+            snprintf(line, sizeof line, "Stick viser | %s maintenu : tir | L+%s piqué", k[0], k[0]);
+            break;
+        case RESTART_GOALKICK:
+            snprintf(title, sizeof title, "SORTIE DE BUT");
+            snprintf(line, sizeof line, "Stick viser | %s passe | %s dégagement", k[1], k[2]);
+            break;
+        default:
+            snprintf(title, sizeof title, "COUP D'ENVOI");
+            snprintf(line, sizeof line, "Stick viser | %s passe | %s passe longue", k[1], k[2]);
+            break;
+        }
+    } else if (m->restart_type == RESTART_PENALTY && m->restart_team != human_team && m->has_keeper) {
+        snprintf(title, sizeof title, m->so_live ? "TIR AU BUT ADVERSE" : "PENALTY ADVERSE");
+        snprintf(line, sizeof line, "Stick vers un côté au tir : plongeon du gardien");
+    } else {
+        return;
+    }
+    int w = render_text_width(line, 1) + 28;
+    if (w > SCR_WIDTH - 16) w = SCR_WIDTH - 16;
+    int x = (SCR_WIDTH - w) / 2, y = m->so_live ? 84 : 30;   /* sous le tableau de score (sous le panneau des tirs au but) */
+    ui_slant(x, y, w, 30, 6, RGBA(10, 18, 42, 215), RGBA(3, 6, 18, 230));
+    render_rect(x + 6, y + 28, w - 12, 2, ACCENT);
+    render_text_centered(y + 4, 1, ACCENT, title);
+    render_text_centered(y + 16, 1, WHITE, line);
+}
+
+/* Seance de tirs au but : tirs de chaque equipe (rond plein = marque, croix = manque). */
+static void draw_shootout(const Match *m)
+{
+    if (!m->shootout || m->state == STATE_ENDED) return;
+    int n = m->so_taken[0] > m->so_taken[1] ? m->so_taken[0] : m->so_taken[1];
+    if (n < 5) n = 5;
+    int first = n > 8 ? n - 8 : 0;
+    int shown = n - first;
+    int w = 70 + shown * 14 + 40;
+    int x = (SCR_WIDTH - w) / 2, y = 44;
+    render_text_centered(y - 12, 1, ACCENT, "TIRS AU BUT");
+    ui_grad(x, y, w, 36, RGBA(10, 16, 36, 225), RGBA(3, 6, 18, 235));
+    render_rect(x, y, w, 2, ACCENT);
+    for (int t = 0; t < 2; t++) {
+        int ry = y + 5 + t * 15;
+        render_rect(x + 4, ry, 4, 11, render_rgb(m->teams[t].shirt));
+        render_text(x + 12, ry + 2, 1, m->so_live && m->so_team == t ? ACCENT : WHITE, m->teams[t].abbr);
+        for (int k = 0; k < shown; k++) {
+            int idx = first + k;
+            int cx = x + 52 + k * 14;
+            int mark = idx < SO_MAX && idx < m->so_taken[t] ? m->so_marks[t][idx] : 0;
+            unsigned int c = mark == 1 ? GOOD : mark == 2 ? BAD : RGBA(70, 78, 100, 255);
+            render_rect(cx, ry + 1, 10, 10, RGBA(0, 0, 0, 140));
+            render_rect(cx + 1, ry + 2, 8, 8, c);
+            if (mark == 2) render_text(cx + 1, ry + 2, 1, WHITE, "x");
+        }
+        char buf[8];
+        snprintf(buf, sizeof buf, "%d", m->pens[t]);
+        render_text(x + w - 22, ry + 2, 1, WHITE, buf);
+    }
+}
+
 static void draw_kickoff_banner(const Match *m)
 {
     if (kickoff_timer <= 0.0f || m->state != STATE_PLAYING || match_ctx == CTX_TUTORIAL) return;
@@ -620,7 +705,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 2.0",
+        "DEKI FOOTBALL STREET - version 2.1",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
@@ -862,10 +947,11 @@ static void draw_scoreboard(const Match *m)
     unsigned int ct = urgent ? RGBA(250, 90, 60, 250) : ACCENT;
     unsigned int qc[4] = { ui_shade(ct, 20), ui_shade(ct, 20), ui_shade(ct, -50), ui_shade(ct, -50) };
     render_quad(q, qc);
-    snprintf(buf, sizeof buf, "%d:%02d", secs / 60, secs % 60);
+    if (m->shootout) snprintf(buf, sizeof buf, "T.A.B.");
+    else snprintf(buf, sizeof buf, "%d:%02d", secs / 60, secs % 60);
     render_text(x + 132 + (42 - render_text_width(buf, 1)) / 2, ty, 1, ink, buf);
     render_rect(x, y, 182, 1, RGBA(255, 255, 255, 90));
-    if (m->golden_goal) {
+    if (m->golden_goal && !m->shootout) {
         ui_slant(x + 86, y + h, 96, 12, 0, RGBA(200, 40, 40, 235), RGBA(120, 20, 20, 235));
         render_text(x + 92, y + h + 2, 1, WHITE, TR(S_GOLDEN_GOAL));
     }
@@ -876,16 +962,16 @@ static int radar_top = SCR_HEIGHT;
 
 static void draw_radar(const Match *m)
 {
-    int rw = 100;
+    int rw = 84;   /* compact et translucide : le bas du terrain reste visible */
     int rh = (int)(rw * m->hw / m->hl);
-    if (rh < 40) rh = 40;
-    if (rh > 60) rh = 60;
+    if (rh < 36) rh = 36;
+    if (rh > 52) rh = 52;
     int x = (SCR_WIDTH - rw) / 2, y = SCR_HEIGHT - rh - 6;
     radar_top = y;
     float cx = x + rw * 0.5f, cy = y + rh * 0.5f;
-    render_rect(x - 1, y - 1, rw + 2, rh + 2, RGBA(0, 0, 0, 120));
-    ui_grad(x, y, rw, rh, RGBA(30, 110, 60, 120), RGBA(16, 70, 38, 160));
-    unsigned int ln = RGBA(255, 255, 255, 110);
+    render_rect(x - 1, y - 1, rw + 2, rh + 2, RGBA(0, 0, 0, 80));
+    ui_grad(x, y, rw, rh, RGBA(20, 60, 40, 85), RGBA(8, 30, 20, 115));
+    unsigned int ln = RGBA(255, 255, 255, 80);
     render_rect(x, y, rw, 1, ln);
     render_rect(x, y + rh - 1, rw, 1, ln);
     render_rect(x, y, 1, rh, ln);
@@ -955,7 +1041,7 @@ static void draw_hud(const Match *m, float fps)
     if (match_ctx == CTX_TUTORIAL) draw_tutorial();
     else draw_scoreboard(m);
 
-    if (match_ctx != CTX_TUTORIAL) { draw_cards(m); draw_comment(m); draw_kickoff_banner(m); }
+    if (match_ctx != CTX_TUTORIAL) { draw_cards(m); draw_comment(m); draw_kickoff_banner(m); draw_setpiece_hint(m); draw_shootout(m); }
     radar_top = SCR_HEIGHT;
     if (options.show_radar && match_ctx != CTX_TUTORIAL) draw_radar(m);
     draw_name_tag(m);
@@ -977,7 +1063,7 @@ static void draw_hud(const Match *m, float fps)
         render_text(SCR_WIDTH - 60, SCR_HEIGHT - 12, 1, RGBA(140, 255, 140, 255), buf);
     }
 
-    if (m->state == STATE_RESTART) {
+    if (m->state == STATE_RESTART && !m->so_live) {
         static const StrId labels[] = { S_GOAL, S_THROWIN, S_CORNER, S_GOALKICK, S_FREEKICK, S_PENALTY };
         const char *t = TR(labels[m->restart_type]);
         int w = render_text_width(t, 2) + 40;

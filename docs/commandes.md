@@ -30,6 +30,20 @@ Gestes techniques, selon la direction du stick par rapport à la course du joueu
 | vers l'arrière | roulette |
 | R + geste | sombrero |
 
+## Balles arrêtées
+
+Le ballon reste immobile jusqu'à la frappe : on ne peut pas le conduire.
+
+| Action | Préréglage A | Préréglage B |
+|---|---|---|
+| Viser (le tireur tourne autour du ballon) | stick | stick |
+| Passe (touche courte, sortie de but courte) | X | Carré |
+| Passe lobée, touche longue, dégagement ; R + : centre (corner) | Rond | Triangle |
+| Tir (coup franc, corner, penalty) ; R + : enroulé, L + : piqué | Carré | X |
+| Penalty adverse : plongeon du gardien | stick vers un côté au moment du tir | idem |
+
+Touche : pas de tir. Coup d'envoi : passe obligatoire. Penalty : tir uniquement.
+
 ## Sans le ballon
 
 | Action | Préréglage A | Préréglage B |

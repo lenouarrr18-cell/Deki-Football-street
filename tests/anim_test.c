@@ -42,7 +42,7 @@ int main(void)
 
     /* toutes les poses sur une grille de parametres */
     int poses = 0;
-    for (int kind = 0; kind < 26; kind++)
+    for (int kind = 0; kind < 27; kind++)
         for (int f = 0; f <= 20; f++) {
             AnimInput a = base();
             float t = f / 20.0f;
@@ -64,6 +64,7 @@ int main(void)
             case 19: a.jockey = 1; a.speed = 2.0f; a.phase = t * 6.2832f; break;
             case 20: a.speed = 7.0f; a.phase = t * 6.2832f; a.lean = (f & 1) ? 0.4f : -0.4f; break;
             case 21: case 22: a.skill = t; a.skill_type = kind == 21 ? 1 : 4; break;
+            case 26: a.throwin = 1.0f + t; break;                                              /* touche */
             default: a.keeper = 1; a.keeper_action = kind - 22; a.action = t; break;   /* poing, sortie, relance */
             }
             Skeleton s;
@@ -78,6 +79,13 @@ int main(void)
                     CHECK(fabsf(l - 1.0f) < 0.01f, "pose %d os %d echelle %f", kind, b, l);
                 }
             float head = s.bone[B_HEAD].m[13];
+            if (kind == 26 && f == 0) {
+                /* touche : les deux mains au-dessus de la tete */
+                for (int b = B_FARM_L; b <= B_FARM_R; b += 2) {
+                    float hy = s.bone[b].m[13] - SK_FARM * s.bone[b].m[5];
+                    CHECK(hy > head, "touche : main %d sous la tete (%f < %f)", b, hy, head);
+                }
+            }
             if (kind <= 3 || kind == 6 || kind == 7 || kind == 20)
                 CHECK(head > (kind == 7 ? 1.2f : 1.35f) && head < 1.9f, "pose %d/%d tete a %f m", kind, f, head);
             float fl = foot_y(&s, B_FOOT_L), fr = foot_y(&s, B_FOOT_R);

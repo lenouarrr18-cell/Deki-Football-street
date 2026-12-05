@@ -12,7 +12,7 @@
 | `anim_test` | 546 poses (course, frappe des deux pieds, tête, volée, piqué, tacle debout et glissé, déséquilibre, jockey, inclinaison, gestes, protection, gardien, plongeon des deux côtés, poing, sortie, relance, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
 | `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (12 matchs, abandon, marché, échanges), carrière joueur ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 2.0)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 2.1)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -21,6 +21,18 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Menu principal : 8 entrées, musique, match de démonstration derrière
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
+
+### Nouveautés 2.1 (balles arrêtées, tirs au but)
+- [ ] Coup franc : le ballon ne bouge pas tant qu'on ne le frappe pas ; le stick fait tourner le tireur autour du ballon (chevrons au sol) ; X passe, Rond lobée, Carré tir (R enroulé, L piqué)
+- [ ] Coup franc près du but : mur de 2 ou 3 adversaires à distance ; l'IA tire ses coups francs (enroulés) ou passe, sans jamais conduire
+- [ ] Touche : ballon tenu à deux mains au-dessus de la tête, lancer à la main ; pas de tir possible
+- [ ] Corner : passe courte, centre (R + Rond) ou tir ; penalty : visée et tir uniquement
+- [ ] Penalty adverse : stick vers un côté au moment de la frappe = plongeon de votre gardien
+- [ ] Coup d'envoi : une passe obligatoire, chacun dans son camp jusque-là
+- [ ] Bandeau d'aide des commandes pendant chaque balle arrêtée (préréglages A et B)
+- [ ] Coupe ou carrière à élimination : match nul après le but en or = séance de tirs au but jouée (5 tirs puis mort subite), panneau vert/rouge, score affiché sur l'écran de fin
+- [ ] Points de penalty et point central tracés ; radar plus petit et translucide
+- [ ] Crédits : « version 2.1 »
 
 ### Nouveautés 2.0 (gameplay)
 - [ ] Gardiens : se placent sur l'angle, sortent dans les pieds (face-à-face), captent ou boxent les centres, plongent du bon côté ; une parade ne rentre jamais dans le but ; relance à la main vers un partenaire libre

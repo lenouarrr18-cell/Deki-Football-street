@@ -48,6 +48,7 @@ typedef struct {
     int skill_type;     /* geste : 0 passement, 1 roulette, 2 acceleration, 3 feinte, 4 sombrero, 5 petit pont */
     int keeper_action;  /* 0 aucune, 1 poing, 2 sortie dans les pieds, 3 relance a la main */
     float action;       /* progression de l'action du gardien 0..1 */
+    float throwin;      /* touche : 0 aucune, 1 ballon tenu au-dessus de la tete, 1..2 lancer */
 } AnimInput;
 
 typedef struct { Mat4 bone[B_COUNT]; } Skeleton;

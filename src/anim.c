@@ -237,6 +237,24 @@ static void pose_holding(Joints *j)
     j->torso_lean = 0.1f;
 }
 
+/* Touche : ballon tenu a deux mains derriere la tete (t = 0), puis lancer vers l'avant (t -> 1). */
+static void pose_throwin(Joints *j, float t)
+{
+    float e = smooth(clampf(t, 0.0f, 1.0f));
+    for (int s = 0; s < 2; s++) {
+        j->arm_swing[s] = 3.25f - 1.75f * e;
+        j->arm_abd[s] = 0.22f;
+        j->elbow[s] = 1.7f * (1.0f - e) + 0.15f * e;
+        j->thigh[s] = 0.05f;
+        j->knee[s] = 0.12f;
+    }
+    j->thigh[0] = 0.35f * (1.0f - e);   /* pied d'appui en avant, sur la ligne */
+    j->knee[0] = 0.25f;
+    j->torso_lean = -0.28f + 0.6f * e;
+    j->head_pitch = 0.15f - 0.25f * e;
+    j->pelvis_y = SK_PELVIS_Y - 0.03f;
+}
+
 /* Plongeon en 4 temps (s = secondes depuis le debut) :
  * appel (flexion, poids sur la jambe d'appel), envol (corps qui bascule a l'horizontale, bras
  * tendus vers le ballon, jambe libre repliee), reception (corps allonge, ballon serre si capte),
@@ -571,6 +589,12 @@ void anim_skeleton(const AnimInput *in, Skeleton *out)
     }
     if (in->stumble >= 0.0f) pose_stumble(&j, in->stumble, in->time);
     if (in->keeper_action > 0 && in->dive < 0.0f) pose_keeper_action(&j, in->keeper_action, in->action);
+    if (in->throwin >= 1.0f) {
+        float t = in->throwin - 1.0f;
+        tmp = j;
+        pose_throwin(&tmp, t);
+        blend(&j, &tmp, t > 0.85f ? (1.0f - t) / 0.15f : 1.0f);
+    }
     if (in->dive >= 0.0f) {
         float sec = in->dive * DIVE_TIME;
         pose_dive(&tmp, sec, in->dive_side, in->dive_height, in->holding);

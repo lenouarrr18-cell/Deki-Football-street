@@ -95,6 +95,7 @@ typedef struct {
     float run_x, run_z;
     float sinbin_timer;     /* exclusion temporaire (carton rouge), joueur hors du terrain */
     int yellow;             /* cartons jaunes recus */
+    float throw_anim;       /* touche : temps restant du geste de lancer a deux mains (rendu) */
     int team;
     PlayerRole role;
     int squad_index;        /* index dans le club, -1 si equipe generique */
@@ -119,6 +120,7 @@ typedef struct {
 
 typedef enum { STATE_PLAYING, STATE_GOAL, STATE_RESTART, STATE_ENDED } MatchState;
 
+#define SO_MAX 16          /* tirs au but : tirs maximum par equipe */
 #define GOAL_PAUSE 2.8f     /* duree de la celebration apres un but (hors ralenti) */
 
 /* Changement du joueur controle (comme dans les jeux de football du commerce). */
@@ -215,6 +217,18 @@ typedef struct {
     int highlight_player;
     int post_hit;           /* le ballon vient de toucher un poteau */
     int shot_live;          /* un tir est en cours (pour poteau, a cote, arret) */
+
+    /* balle arretee : apres une remise en jeu, le ballon reste immobile jusqu'a la premiere touche ;
+     * le tireur ne peut que viser (stick) et jouer (passe, centre, tir selon le type), pas conduire */
+    int setpiece;
+    float setpiece_timer, setpiece_delay;
+    int wall_n, wall[3];    /* mur sur coup franc proche du but */
+    float wall_x[3], wall_z[3];
+
+    /* seance de tirs au but jouee : alternance des equipes, 5 tirs puis mort subite */
+    int so_live, so_team, so_kicked, so_taken[2];
+    float so_timer;
+    uint8_t so_marks[2][SO_MAX];    /* 0 a tirer, 1 marque, 2 manque */
 } Match;
 
 /* Faits de jeu commentes a l'ecran. */

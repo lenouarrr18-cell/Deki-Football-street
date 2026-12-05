@@ -45,6 +45,9 @@ static const char *const ticker_lines[] = {
     "Rejoins le tournoi de quartier et monte jusqu'à la coupe africaine",
     "R immobile avec le ballon : protéger",
     "Triangle après un but : choisir sa célébration",
+    "Coup franc : le stick fait tourner le tireur autour du ballon, puis passe, lob ou tir",
+    "Penalty adverse : pousse le stick vers un côté au moment du tir pour plonger",
+    "Coupe à élimination : en cas d'égalité après le but en or, tirs au but",
 };
 #define TICKER_COUNT (int)(sizeof ticker_lines / sizeof ticker_lines[0])
 

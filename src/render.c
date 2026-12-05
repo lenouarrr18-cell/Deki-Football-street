@@ -212,6 +212,11 @@ static void build_lines(float hl, float hw, int keeper)
         add_arc(-hl, 0.0f, r, -1.5708f, 1.5708f, 16);
         add_arc( hl, 0.0f, r,  1.5708f, 4.7124f, 16);
     }
+    /* point central et points de penalty (meme distance que le moteur du match) */
+    float pd = keeper ? fminf(7.0f, hl * 0.35f) : fminf(5.0f, hl * 0.3f);
+    add_arc(0.0f, 0.0f, 0.09f, 0.0f, 6.2832f, 6);
+    add_arc(-hl + pd, 0.0f, 0.09f, 0.0f, 6.2832f, 6);
+    add_arc( hl - pd, 0.0f, 0.09f, 0.0f, 6.2832f, 6);
 }
 
 static void ensure_field(const Match *m)
@@ -361,6 +366,33 @@ static void draw_marker_ring(float x, float z, float face, float pulse, unsigned
     sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 3, 0, t);
 }
 
+/* Balle arretee : chevrons au sol dans la direction visee par le tireur humain. */
+static void draw_aim_arrow(const Match *m)
+{
+    if (!m->setpiece || m->state != STATE_PLAYING || m->human < 0 || m->human != m->restart_taker) return;
+    const Player *p = &m->players[m->human];
+    float fx = sinf(p->face), fz = cosf(p->face), sx = fz, sz = -fx;
+    float bx = m->restart_x, bz = m->restart_z;
+    float slide = fmodf(anim_time * 1.6f, 1.0f);
+    CVtx *t = (CVtx *)sceGuGetMemory(6 * 6 * sizeof(CVtx));
+    int n = 0;
+    for (int k = 0; k < 6; k++) {
+        float d = 0.7f + (k + slide) * 0.85f;
+        int al = (int)(255.0f * (1.0f - (k + slide) / 6.0f));
+        unsigned int c = ((unsigned int)al << 24) | (COL_MARKER & 0x00FFFFFFu);
+        float cx = bx + fx * d, cz = bz + fz * d;
+        float w = 0.4f, th = 0.22f, tip = 0.3f;
+        /* chevron : deux bandes en V */
+        CVtx a0 = { c, cx - sx * w, 0.05f, cz - sz * w }, a1 = { c, cx - sx * w + fx * th, 0.05f, cz - sz * w + fz * th };
+        CVtx m1 = { c, cx + fx * (tip + th), 0.05f, cz + fz * (tip + th) };
+        CVtx b0 = { c, cx + sx * w, 0.05f, cz + sz * w }, b1 = { c, cx + sx * w + fx * th, 0.05f, cz + sz * w + fz * th };
+        t[n++] = a0; t[n++] = a1; t[n++] = m1;
+        t[n++] = b0; t[n++] = b1; t[n++] = m1;
+    }
+    sceGumMatrixMode(GU_MODEL);
+    sceGumLoadIdentity();
+    sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, n, 0, t);
+}
 
 static void draw_box(float x, float y, float z, float sx, float sy, float sz, float rot_y, unsigned int color)
 {
@@ -549,6 +581,8 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
         a.keeper_action = p->keeper_action;
         a.action = 1.0f - p->action_timer / dur[p->keeper_action];
     }
+    if (p->throw_anim > 0.0f) a.throwin = 2.0f - p->throw_anim / 0.4f;
+    else if (m->setpiece && m->restart_type == RESTART_THROWIN && i == m->restart_taker) a.throwin = 1.0f;
     a.shielding = p->shielding;
     a.keeper = p->role == ROLE_GOALKEEPER;
     a.holding = m->ball.held_by == i && a.keeper;
@@ -1049,7 +1083,8 @@ void render_scene(const Match *m, float dt)
     draw_goal(m, m->hl);
     uint32_t keepers[2];
     keeper_colors(m, keepers);
-    next_switch = m->state == STATE_PLAYING ? match_switch_candidate(m) : -1;
+    next_switch = m->state == STATE_PLAYING && !m->setpiece ? match_switch_candidate(m) : -1;
+    draw_aim_arrow(m);
     for (int i = 0; i < m->num_players; i++)
         draw_player(m, i, keepers, dt);
 

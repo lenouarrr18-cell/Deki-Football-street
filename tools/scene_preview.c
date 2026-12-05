@@ -89,6 +89,74 @@ static void play(int surface, int bounds, const char *name, int with_goal)
     for (int k = 0; k < 3; k++) step(&in);
 }
 
+
+/* balles arretees : coup franc avec mur, touche a deux mains, seance de tirs au but */
+static void set_pieces(void)
+{
+    InputState in;
+    memset(&in, 0, sizeof in);
+    options.exhibition.surface = SURFACE_SYNTHETIC;
+    options.exhibition.bounds = BOUNDS_OUTS;
+    options.exhibition.team_size = 5;
+    options.exhibition.goal_type = GOAL_HANDBALL;
+    cursor = MAIN_EXHIBITION; in.confirm = 1; step(&in);
+    in.start = 1; step(&in);
+    /* faute a 9 m du but adverse */
+    for (int tries = 0; tries < 400 && !(game.state == STATE_RESTART && game.restart_type == RESTART_FREEKICK); tries++) {
+        game.setpiece = 0; game.ball.controller = -1; game.state = STATE_PLAYING;
+        Player *att = &game.players[3], *def = &game.players[game.team_size + 2];
+        att->x = game.hl - 9.0f; att->z = 2.5f; att->face = 1.5708f;
+        def->x = att->x - 0.6f; def->z = 2.5f; def->face = 1.5708f;
+        def->data.attr[ATTR_DEFENSE] = 10; att->data.attr[ATTR_BALANCE] = 95;
+        def->tackle_timer = 0.3f; def->tackle_kind = 0; def->stumble_timer = att->stumble_timer = 0.0f;
+        def->kick_cooldown = att->kick_cooldown = 0.0f; def->sinbin_timer = 0.0f;
+        game.ball.held_by = -1;
+        game.ball.x = att->x + 0.3f; game.ball.z = 2.5f; game.ball.y = BALL_RADIUS;
+        game.ball.vx = game.ball.vy = game.ball.vz = 0.0f;
+        step(&in);
+    }
+    for (int k = 0; k < 100 && game.state == STATE_RESTART; k++) step(&in);
+    for (int k = 0; k < 30; k++) { in.move_x = 1.0f; in.move_z = -0.4f; step(&in); }
+    snap("scene_coupfranc");
+    in.shoot = 1; in.shoot_held = 1; step(&in);
+    for (int k = 0; k < 12; k++) { in.shoot_held = 1; step(&in); }
+    for (int k = 0; k < 9; k++) step(&in);
+    snap("scene_coupfranc_tir");
+    /* touche */
+    for (int k = 0; k < 400 && game.state != STATE_PLAYING; k++) step(&in);
+    game.setpiece = 0; game.ball.controller = -1; game.ball.held_by = -1;
+    game.ball.x = 3.0f; game.ball.z = game.hw - 0.4f; game.ball.y = BALL_RADIUS;
+    game.ball.vx = 0.0f; game.ball.vz = 10.0f; game.ball.vy = 0.0f; game.ball.last_team = 1;
+    for (int k = 0; k < 200 && !(game.setpiece && game.restart_type == RESTART_THROWIN); k++) step(&in);
+    for (int k = 0; k < 20; k++) step(&in);
+    snap("scene_touche");
+    in.pass = 1; step(&in);
+    for (int k = 0; k < 6; k++) step(&in);
+    snap("scene_touche_lancer");
+    /* seance de tirs au but */
+    game.settings.knockout = 1;
+    game.golden_goal = 1;
+    game.time_left = 0.01f;
+    game.score[0] = game.score[1] = 1;
+    game.state = STATE_PLAYING; game.setpiece = 0;
+    int shot_snap = 0;
+    for (int k = 0; k < 60 * 120 && screen == SCREEN_MATCH; k++) {
+        if (game.setpiece && game.so_live && game.so_team == 0 && game.setpiece_timer > 0.8f) {
+            if (!shot_snap) { snap("scene_tab"); shot_snap = 1; }
+            in.shoot = 1;
+        }
+        if (game.so_live && game.so_taken[0] >= 3 && game.setpiece && game.so_team == 1 && shot_snap == 1) {
+            for (int j = 0; j < 30; j++) step(&in);
+            snap("scene_tab_score");
+            shot_snap = 2;
+        }
+        step(&in);
+        if (game.state == STATE_ENDED) break;
+    }
+    for (int k = 0; k < 30; k++) step(&in);
+    snap("scene_tab_fin");
+}
+
 int main(int argc, char **argv)
 {
     dir = argc > 1 ? argv[1] : ".";
@@ -98,10 +166,12 @@ int main(int argc, char **argv)
     ui_init(7);
     options.home_club = 3;
     for (int k = 0; k < 90; k++) step(&in);
+    if (argc > 2 && strcmp(argv[2], "balles") == 0) { set_pieces(); return 0; }   /* balles arretees seules */
     snap("scene_menu");
     play(SURFACE_DIRT, BOUNDS_WALLS, "scene_terre", 1);
     play(SURFACE_CONCRETE, BOUNDS_OUTS, "scene_beton", 0);
     play(SURFACE_SYNTHETIC, BOUNDS_WALLS, "scene_synthe", 0);
     play(SURFACE_URBAN, BOUNDS_WALLS, "scene_urbain", 0);
+    set_pieces();
     return 0;
 }

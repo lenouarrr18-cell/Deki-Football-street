@@ -94,6 +94,7 @@ static void test_human_shot(int goal_type)
     settings_default(&s);
     s.goal_type = goal_type;
     match_init(&m, &s, NULL, NULL, 3);
+    m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     Player *h = &m.players[m.human];
     int keeper = m.has_keeper ? m.team_size : -1;
     for (int i = 0; i < m.num_players; i++) {
@@ -130,6 +131,7 @@ static void test_kickoff_after_goal(void)
     MatchSettings s;
     settings_default(&s);
     match_init(&m, &s, NULL, NULL, 9);
+    m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     m.human = -1;
     /* l'equipe 0 marque : l'equipe 1 doit engager */
     m.ball.x = m.hl + 0.5f; m.ball.z = 0.0f; m.ball.y = 0.5f; m.ball.vx = 5.0f;
@@ -186,6 +188,7 @@ static void test_throwin(void)
     settings_default(&s);
     s.bounds = BOUNDS_OUTS;
     match_init(&m, &s, NULL, NULL, 5);
+    m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     m.human = -1;
     m.ball.x = 2.0f; m.ball.z = m.hw - 0.1f; m.ball.vz = 8.0f; m.ball.last_team = 0;
     for (int f = 0; f < 10 && m.state == STATE_PLAYING; f++) match_update(&m, NULL, 1.0f / 60.0f);
@@ -195,11 +198,13 @@ static void test_throwin(void)
     CHECK(m.state == STATE_PLAYING, "la touche doit etre jouee");
     /* sortie en fond par l'attaquant : renvoi aux 6 m pour le defenseur */
     match_init(&m, &s, NULL, NULL, 6);
+    m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     m.human = -1;
     m.ball.x = m.hl - 0.1f; m.ball.z = m.hw - 1.0f; m.ball.vx = 8.0f; m.ball.last_team = 0;
     for (int f = 0; f < 10 && m.state == STATE_PLAYING; f++) match_update(&m, NULL, 1.0f / 60.0f);
     CHECK(m.state == STATE_RESTART && m.restart_type == RESTART_GOALKICK && m.restart_team == 1, "renvoi attendu");
     match_init(&m, &s, NULL, NULL, 7);
+    m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     m.human = -1;
     m.ball.x = m.hl - 0.1f; m.ball.z = m.hw - 1.0f; m.ball.vx = 8.0f; m.ball.last_team = 1;
     for (int f = 0; f < 10 && m.state == STATE_PLAYING; f++) match_update(&m, NULL, 1.0f / 60.0f);
@@ -225,13 +230,38 @@ static void test_knockout(void)
     }
     /* nul a la fin du but en or : seance de tirs au but */
     match_init(&m, &s, NULL, NULL, 99);
+    m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     m.human = -1;
     m.golden_goal = 1;
     m.time_left = 0.01f;
     m.score[0] = m.score[1] = 1;
     match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.state == STATE_RESTART && m.so_live && m.restart_type == RESTART_PENALTY, "seance de tirs au but jouee");
+    for (int f = 0; f < 60 * 300 && m.state != STATE_ENDED; f++) match_update(&m, NULL, 1.0f / 60.0f);
     CHECK(m.state == STATE_ENDED && m.shootout && m.pens[0] != m.pens[1] && match_winner(&m) >= 0,
           "tirs au but apres le but en or (%d-%d)", m.pens[0], m.pens[1]);
+    /* reussite des tirs au but sur plusieurs seances : ni loterie, ni formalite */
+    int kicks = 0, scored = 0, ok_order = 1;
+    for (unsigned int seed = 1; seed <= 30; seed++) {
+        match_init(&m, &s, NULL, NULL, seed * 13u);
+        m.human = -1;
+        m.golden_goal = 1;
+        m.time_left = 0.01f;
+        m.score[0] = m.score[1] = 2;
+        for (int f = 0; f < 60 * 300 && m.state != STATE_ENDED; f++) match_update(&m, NULL, 1.0f / 60.0f);
+        CHECK(m.state == STATE_ENDED && m.pens[0] != m.pens[1], "seance %u non terminee", seed);
+        kicks += m.so_taken[0] + m.so_taken[1];
+        scored += m.pens[0] + m.pens[1];
+        if (m.so_taken[0] - m.so_taken[1] < 0 || m.so_taken[0] - m.so_taken[1] > 1) ok_order = 0;
+        CHECK(m.score[0] == 2 && m.score[1] == 2, "les tirs au but ne changent pas le score");
+        int st = 0;
+        for (int t = 0; t < 2; t++)
+            for (int k = 0; k < SQUAD_SIZE; k++) st += m.teams[t].stats[k].shots;
+        CHECK(st == 0, "les tirs au but ne comptent pas dans les statistiques (%d tirs)", st);
+    }
+    printf("Tirs au but : %d/%d reussis (%.0f %%)\n", scored, kicks, 100.0 * scored / (kicks ? kicks : 1));
+    CHECK(ok_order, "les equipes tirent a tour de role");
+    CHECK(scored > kicks * 0.55 && scored < kicks * 0.92, "reussite des tirs au but hors bornes");
     printf("Elimination directe : %d/12 decides, %d prolongations, %d seances de tirs au but\n", decided, golden, shootouts);
     CHECK(decided == 12, "un match a elimination doit toujours avoir un vainqueur");
 }
@@ -245,6 +275,7 @@ static void test_substitution(void)
     team_setup_from_club(&h, &db[3], 5, 1);
     CHECK(h.bench_count == 3, "3 remplacants attendus (%d)", h.bench_count);
     match_init(&m, &s, &h, NULL, 4);
+    m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     int out_idx = m.players[2].squad_index;
     int in_idx = m.teams[0].bench[0];
     CHECK(match_substitute(&m, 0, 2, 0) == 1, "remplacement refuse");
@@ -265,6 +296,7 @@ static void test_foul_penalty(void)
     int penalties = 0, fouls = 0;
     for (unsigned int seed = 1; seed <= 60; seed++) {
         match_init(&m, &s, NULL, NULL, seed);
+        m.setpiece = 0;
         m.human = -1;
         /* attaquant de l'equipe 0 seul dans la surface adverse, tacle par derriere */
         Player *att = &m.players[3], *def = &m.players[m.team_size + 2];
@@ -288,6 +320,7 @@ static void prepare_switch(Match *m, int mode)
     s.team_size = 4;
     s.goal_type = GOAL_SMALL;
     match_init(m, &s, NULL, NULL, 11);
+    m->setpiece = 0; m->ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     m->switch_mode = mode;
     m->human = 0;
     for (int i = 0; i < m->num_players; i++) {
@@ -342,6 +375,7 @@ static void solo_setup(Match *m, int goal_type, unsigned seed, float x, float z)
     settings_default(&s);
     s.goal_type = goal_type;
     match_init(m, &s, NULL, NULL, seed);
+    m->setpiece = 0; m->ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     int keeper = m->has_keeper ? m->team_size : -1;
     for (int i = 0; i < m->num_players; i++) {
         if (i == m->human || i == keeper) continue;
@@ -395,6 +429,7 @@ static void test_keeper_and_posts(void)
         MatchSettings s;
         settings_default(&s);
         match_init(&m, &s, NULL, NULL, seed);
+        m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
         m.human = -1;
         int k = m.team_size;                      /* gardien de l'equipe 1, but en +x */
         Player *gk = &m.players[k];
@@ -422,6 +457,7 @@ static void test_keeper_and_posts(void)
     MatchSettings s;
     settings_default(&s);
     match_init(&m, &s, NULL, NULL, 3);
+    m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     m.human = -1;
     for (int i = 0; i < m.num_players; i++) { m.players[i].x = 0.0f; m.players[i].z = (i - 5) * 0.8f; }
     Ball *b = &m.ball;
@@ -444,6 +480,7 @@ static void test_cards(void)
         MatchSettings s;
         settings_default(&s);
         match_init(&m, &s, NULL, NULL, seed);
+        m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
         m.human = -1;
         Player *att = &m.players[3], *def = &m.players[m.team_size + 2];
         att->x = 0.0f; att->z = 0.0f; att->face = 1.5708f;
@@ -492,6 +529,7 @@ static void test_give_go_and_direction_switch(void)
     settings_default(&s);
     s.goal_type = GOAL_SMALL;
     match_init(&m, &s, NULL, NULL, 32);
+    m.setpiece = 0; m.ball.controller = -1;   /* scene de test : pas de coup d'envoi a jouer */
     m.switch_mode = SWITCH_MANUAL;
     Player *h = &m.players[m.human];
     h->x = 0.0f; h->z = 0.0f;
@@ -533,6 +571,134 @@ static void test_skill_directions(void)
     printf("Gestes techniques selon la direction verifies\n");
 }
 
+
+static float dist(float ax, float az, float bx, float bz) { return sqrtf((ax - bx) * (ax - bx) + (az - bz) * (az - bz)); }
+static float signf(float v) { return v < 0.0f ? -1.0f : 1.0f; }
+
+/* Faute au milieu du terrain : coup franc pour l'equipe 0, tireur humain. */
+static int setup_freekick(Match *m, float x)
+{
+    MatchSettings s;
+    settings_default(&s);
+    for (unsigned int seed = 1; seed <= 40; seed++) {
+        match_init(m, &s, NULL, NULL, seed);
+        m->setpiece = 0;
+        m->ball.controller = -1;
+        Player *att = &m->players[3], *def = &m->players[m->team_size + 2];
+        att->x = x; att->z = 2.0f; att->face = 1.5708f;
+        def->x = att->x - 0.6f; def->z = 2.0f; def->face = 1.5708f;
+        def->data.attr[ATTR_DEFENSE] = 10; att->data.attr[ATTR_BALANCE] = 95;
+        def->tackle_timer = 0.3f;
+        m->ball.x = att->x + 0.3f; m->ball.z = 2.0f; m->ball.y = BALL_RADIUS;
+        match_update(m, NULL, 1.0f / 60.0f);
+        if (m->state == STATE_RESTART && m->restart_type == RESTART_FREEKICK) {
+            for (int f = 0; f < 200 && m->state == STATE_RESTART; f++) match_update(m, NULL, 1.0f / 60.0f);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Balles arretees : le tireur ne conduit jamais le ballon, il vise puis joue ; mur, touche a la main,
+ * coup d'envoi en passe, coups francs de l'IA reellement tires. */
+static void test_set_pieces(void)
+{
+    Match m;
+    InputState in;
+    CHECK(setup_freekick(&m, 0.0f), "coup franc introuvable");
+    CHECK(m.state == STATE_PLAYING && m.setpiece && m.human == m.restart_taker, "coup franc : tireur humain attendu");
+    float bx = m.ball.x, bz = m.ball.z;
+    memset(&in, 0, sizeof in);
+    in.move_x = 1.0f; in.sprint = 1;
+    for (int f = 0; f < 120; f++) {
+        match_update(&m, &in, 1.0f / 60.0f);
+        Player *t = &m.players[m.restart_taker];
+        CHECK(fabsf(m.ball.x - bx) < 0.01f && fabsf(m.ball.z - bz) < 0.01f, "coup franc : le ballon a bouge sans frappe");
+        CHECK(dist(t->x, t->z, bx, bz) < 0.6f, "coup franc : le tireur s'est eloigne du ballon");
+    }
+    in.move_x = 0.0f; in.move_z = 1.0f;
+    for (int f = 0; f < 60; f++) match_update(&m, &in, 1.0f / 60.0f);
+    Player *t = &m.players[m.restart_taker];
+    CHECK(cosf(t->face) > 0.8f, "coup franc : le stick doit faire pivoter le tireur (face %f)", t->face);
+    CHECK(m.setpiece, "coup franc : toujours en attente sans appui");
+    memset(&in, 0, sizeof in);
+    in.pass = 1;
+    match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(!m.setpiece && (m.ball.vx * m.ball.vx + m.ball.vz * m.ball.vz) > 4.0f, "coup franc : la passe doit partir");
+    for (int f = 0; f < 10; f++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.ball.controller != m.restart_taker, "coup franc : pas de double touche du tireur");
+
+    /* coup franc proche du but adverse : mur de defenseurs a distance */
+    CHECK(setup_freekick(&m, m.hl - 9.0f), "coup franc proche introuvable");
+    CHECK(m.wall_n >= 2, "mur attendu (%d joueurs)", m.wall_n);
+    for (int k = 0; k < m.wall_n; k++) {
+        Player *w = &m.players[m.wall[k]];
+        float d = dist(w->x, w->z, m.ball.x, m.ball.z);
+        CHECK(w->team == 1 && d > 2.5f && d < 4.5f, "joueur du mur mal place (%.2f m)", d);
+    }
+    for (int i = 0; i < m.num_players; i++) {
+        Player *p = &m.players[i];
+        if (p->team == 1 && p->role == ROLE_FIELD)
+            CHECK(dist(p->x, p->z, m.ball.x, m.ball.z) > 2.5f, "adversaire trop pres du coup franc");
+    }
+
+    /* coup franc de l'IA : frappe ou passe, jamais de conduite */
+    int kicked = 0, dribbled = 0;
+    for (unsigned int seed = 1; seed <= 20; seed++) {
+        CHECK(setup_freekick(&m, m.hl - 8.0f - (float)(seed % 4) * 3.0f), "coup franc introuvable");
+        m.human = -1;
+        bx = m.ball.x; bz = m.ball.z;
+        for (int f = 0; f < 60 * 3 && m.setpiece; f++) {
+            match_update(&m, NULL, 1.0f / 60.0f);
+            if (m.setpiece && (fabsf(m.ball.x - bx) > 0.01f || fabsf(m.ball.z - bz) > 0.01f)) dribbled++;
+        }
+        if (!m.setpiece) kicked++;
+    }
+    printf("Coups francs de l'IA : %d/20 joues, %d conduites\n", kicked, dribbled);
+    CHECK(kicked == 20 && dribbled == 0, "l'IA doit jouer ses coups francs sans conduire");
+
+    /* touche : ballon tenu au-dessus de la tete, pas de tir, lancer a deux mains */
+    MatchSettings s;
+    settings_default(&s);
+    s.bounds = BOUNDS_OUTS;
+    match_init(&m, &s, NULL, NULL, 5);
+    m.setpiece = 0; m.ball.controller = -1;
+    m.ball.x = 2.0f; m.ball.z = m.hw - 0.5f; m.ball.y = BALL_RADIUS;
+    m.ball.vx = 0.0f; m.ball.vz = 12.0f; m.ball.last_team = 1;
+    for (int f = 0; f < 30 && m.state == STATE_PLAYING; f++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.state == STATE_RESTART && m.restart_type == RESTART_THROWIN && m.restart_team == 0, "touche attendue");
+    for (int f = 0; f < 200 && m.state == STATE_RESTART; f++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.setpiece && m.human == m.restart_taker && m.ball.y > 1.8f, "touche : ballon tenu a deux mains");
+    memset(&in, 0, sizeof in);
+    in.shoot = 1; in.shoot_held = 1;
+    for (int f = 0; f < 30; f++) match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(m.setpiece, "touche : pas de tir possible");
+    memset(&in, 0, sizeof in);
+    in.pass = 1;
+    match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(!m.setpiece && m.players[m.restart_taker].throw_anim > 0.0f, "touche : lancer a la main attendu");
+    CHECK(m.ball.vz * -signf(m.ball.z) > 0.0f || fabsf(m.ball.vx) > 1.0f, "touche : le ballon part vers le terrain");
+
+    /* coup d'envoi : on ne peut pas tirer ni conduire, chacun reste dans son camp */
+    settings_default(&s);
+    match_init(&m, &s, NULL, NULL, 8);
+    CHECK(m.setpiece && m.restart_type == RESTART_KICKOFF && m.human == m.restart_taker, "coup d'envoi a jouer");
+    memset(&in, 0, sizeof in);
+    in.shoot = 1; in.shoot_held = 1; in.move_x = 1.0f;
+    for (int f = 0; f < 60; f++) {
+        match_update(&m, &in, 1.0f / 60.0f);
+        for (int i = 0; i < m.num_players; i++)
+            if (i != m.restart_taker && m.players[i].role == ROLE_FIELD)
+                CHECK(m.players[i].x * (m.players[i].team == 0 ? 1.0f : -1.0f) <= 0.01f, "coup d'envoi : joueur dans le camp adverse");
+    }
+    CHECK(m.setpiece && fabsf(m.ball.x) < 0.01f, "coup d'envoi : tir ou conduite refuses");
+    memset(&in, 0, sizeof in);
+    in.pass = 1;
+    match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(!m.setpiece, "coup d'envoi : la passe doit partir");
+    printf("Balles arretees : coup franc, mur, touche a la main et coup d'envoi verifies\n");
+}
+
 int main(void)
 {
     database_generate(db);
@@ -553,6 +719,7 @@ int main(void)
     test_cards();
     test_give_go_and_direction_switch();
     test_skill_directions();
+    test_set_pieces();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;

@@ -24,6 +24,12 @@
 | 20 | 2.0 (dév.) | Tirs enroulés qui partaient du mauvais côté | sens de rotation de l'effet inversé | même convention de rotation partout | corrigé (trouvé par mesure des tirs) |
 | 21 | 2.0 (dév.) | Gardien qui courait au-devant des tirs aériens | la sortie sur les centres se déclenchait aussi sur les tirs | sortie aérienne seulement hors tir | corrigé |
 | 22 | 2.0 (dév.) | Joueur hors du terrain à la fin d'une remise en jeu | positions de remise en jeu non recadrées | recadrage, exclus laissés au bord | corrigé (trouvé par `sim_test`) |
+| 23 | 2.0 | Sur coup franc, le tireur conduisait le ballon (joueur humain et IA) | après la remise en jeu, le tireur humain reprenait le jeu normal ; aucune action IA pour un coup franc de joueur de champ | mode « balle arrêtée » : ballon immobile, le tireur vise et joue (passe, lob, tir), l'IA frappe ou passe ; test automatique | corrigé (2.1, signalé par le testeur) |
+| 24 | 2.0 | Touche jouée au pied, penalty et coup d'envoi conduits | même cause | touche à deux mains, penalty tir seul, coup d'envoi en passe | corrigé (2.1) |
+| 25 | 2.0 | Tirs au but invisibles (tirage au sort) | séance simulée | séance jouée, panneau des tirs | corrigé (2.1) |
+| 26 | 2.1 (dév.) | Penalties presque tous arrêtés (41 % de réussite) | le gardien lisait la frappe et couvrait tout le côté choisi | choix du côté avec risque de partir trop tard ; 69 % de réussite mesurés | corrigé (trouvé par `sim_test`) |
+
+Liste complète des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md).
 
 ## Signaler un bug
 

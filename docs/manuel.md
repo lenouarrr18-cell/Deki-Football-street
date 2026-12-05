@@ -1,4 +1,4 @@
-# Manuel du joueur — DEKI FOOTBALL STREET 2.0
+# Manuel du joueur — DEKI FOOTBALL STREET 2.1
 
 Football de rue africain en 3D pour PSP et PPSSPP. Du 2 contre 2 au 6 contre 6, sur béton,
 terre battue, synthétique ou terrain urbain, avec des buts de handball ou des petits poteaux.
@@ -54,6 +54,14 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
 - Sans le ballon : tacle debout ou glissé (R), jockey (passe maintenue), pressing d'un coéquipier
   (profondeur maintenue), interceptions automatiques sur les passes adverses, changement de joueur
   avec L ou L + direction. Liste complète : [`commandes.md`](commandes.md).
+- Balles arrêtées (coup franc, corner, touche, sortie de but, penalty, coup d'envoi) : le ballon reste
+  immobile jusqu'à la frappe. Le stick fait tourner le tireur autour du ballon (chevrons au sol), puis
+  on joue : passe, passe lobée ou tir selon le cas (un bandeau rappelle les boutons). La touche se
+  joue à deux mains, le coup d'envoi par une passe, le penalty par un tir. Les adversaires restent à
+  distance ; près du but, ils forment un mur. Sur un penalty adverse, poussez le stick vers un côté
+  au moment de la frappe pour faire plonger votre gardien.
+- Match à élimination nul après le but en or : séance de tirs au but jouée, 5 tirs chacun puis mort
+  subite ; le panneau affiche les tirs réussis (vert) et manqués (rouge).
 - Après un but de votre équipe, le bouton de geste change la célébration.
 - START : pause (reprendre, recommencer, remplacements, commandes, quitter) avec les statistiques
   du match en direct (possession, tirs et tirs cadrés, passes réussies, tacles, interceptions, arrêts).

@@ -66,6 +66,30 @@ sont signalés par des bits (`EV_*`) que l'interface transforme en sons.
 - **Faits de jeu** : `Match.highlight` (un par image) alimente le commentaire, `EV_CHANCE`, `EV_POST`
   et `EV_CARD` le public et les sons ; `possession[2]` est cumulée en secondes.
 
+## Balles arrêtées et tirs au but (2.1)
+
+- **`Match.setpiece`** : après `end_restart` (et au coup d'envoi dans `reset_positions`), le ballon est
+  immobile et attribué au tireur (`resolve_control` sort tout de suite, `update_ball` n'est pas
+  appelé). `setpiece_hold` replace le tireur à 0,55 m derrière le ballon selon son orientation
+  (touche : ballon à 2,05 m, tenu à deux mains) ; `setpiece_face_limit` borne l'orientation selon
+  le type. Le premier `kick()` du tireur remet `setpiece` à 0 (pas de double touche : 0,7 s).
+- **Tireur humain** (`setpiece_taker`) : le stick fait pivoter, puis `human_actions` reçoit des
+  commandes filtrées (pas de geste ; pas de tir sur touche et coup d'envoi ; tir seul sur penalty).
+  Au bout de 10 s, `setpiece_ai` joue à sa place. Tireur IA : délai de 0,6 à 1,2 s, puis frappe
+  enroulée à portée sur coup franc, centre sur corner, passe sinon ; `throw_release` transforme le
+  coup en lancer à la main.
+- **Mur** (`setup_wall`) : 2 ou 3 défenseurs à 3,5 m sur la ligne ballon-but si le coup franc est à
+  portée. `setpiece_distances` tient les adversaires à 3,4 m (4 m sur penalty) et chaque équipe dans
+  son camp au coup d'envoi ; le gardien se place sans sortir.
+- **Penalty** (`penalty_keeper`) : au moment de la frappe, le gardien IA choisit un côté (bon côté
+  0,28 + 0,12 Défense, départ à temps 0,4 + 0,2 Équilibre, sinon figé) ; un humain qui défend
+  choisit avec le stick.
+- **Tirs au but** (`start_shootout`, `so_next`, `so_watch`, `so_result`) : une suite de
+  `RESTART_PENALTY` en alternance ; les autres joueurs attendent dans le rond central ; seul le gardien
+  peut toucher le ballon après le tir. Un but passe par `score_goal` sans changer le score ; un arrêt,
+  un ballon qui repart, une sortie (`start_restart` intercepté) ou 3 s écoulées comptent comme un
+  échec. 5 tirs chacun avec arrêt anticipé, puis mort subite (16 tirs maximum).
+
 ## Données sauvegardées
 
 Structures à types de taille fixe, taille vérifiée à la compilation (`PlayerData` 36 octets,
