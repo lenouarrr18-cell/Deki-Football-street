@@ -11,6 +11,10 @@ avec l'émulation logicielle de la libgu (`tools/gushim`). Pour les reproduire :
 ./scripts/scene-preview.sh dossier vite
 ```
 
+![Caméra qui pivote vers le but, virages et tribune en perspective](captures/5.0/stade_jour_but_droit.png)
+![Nuit : deux ombres par joueur, pylônes, brouillard](captures/5.0/stade_nuit_but_droit.png)
+![Menu : stade survolé derrière des tuiles en verre](captures/5.0/scene_menu.png)
+
 ## 1. Sensation de profondeur
 
 | Avant (4.1) | Pourquoi ça faisait « plat » | 5.0 |
