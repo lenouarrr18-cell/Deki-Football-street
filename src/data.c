@@ -21,7 +21,7 @@ const char *const style_names[STYLE_COUNT] = {
     "Équilibré", "Possession", "Pressing", "Contre-attaque", "Jeu direct", "Défense compacte"
 };
 const char *const tier_names[TIER_COUNT] = {
-    "Tournoi de quartier", "Coupe communale", "Championnat régional", "Championnat national", "Coupe africaine"
+    "Ligue de quartier", "Ligue communale", "Ligue régionale", "Championnat national", "Ligue africaine"
 };
 const char *const kit_color_names[KIT_COLORS] = {
     "Blanc", "Noir", "Rouge", "Vert", "Jaune", "Bleu", "Orange", "Violet",

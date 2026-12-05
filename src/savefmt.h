@@ -56,6 +56,10 @@ int clubs_deserialize(CustomClubs *c, const unsigned char *buf, int len);
 #define CAREER_MAX_BYTES (SAVE_HEADER_BYTES + (int)sizeof(Career))
 int career_serialize(const Career *c, unsigned char *buf, int cap);
 int career_deserialize(Career *c, const unsigned char *buf, int len);
+/* Ancienne carriere (version 1) : convertie dans le format actuel ; 0 si ce n'en est pas une. */
+int career_deserialize_legacy(Career *c, const unsigned char *buf, int len);
+/* Emplacements : 3 par mode (0..2 carriere equipe, 3..5 carriere joueur). */
+#define CAREER_SLOTS 3
 
 /* Nettoie les champs d'un club relu (chaines terminees, valeurs dans les bornes). */
 void club_sanitize(ClubData *c);

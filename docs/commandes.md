@@ -76,3 +76,16 @@ au-dessus). La précision baisse sous la pression d'un défenseur, en pleine cou
 Le tir part seul quand la jauge est pleine.
 
 Caméra (§6.5) : distance, hauteur et réactivité réglables dans *Options* (0 à 4).
+
+Carrières (3.0) :
+
+| Écran | Commandes |
+|---|---|
+| Emplacements | X : jouer / créer ; Triangle ×2 : remplacer ; Carré ×2 : effacer |
+| Effectif (équipe) | X puis X : échanger ; Gauche/Droite : entraînement individuel ; Triangle : capitaine ; Carré ×2 : prolonger ; START ×2 : libérer un réserviste |
+| Tactique | Haut/Bas : réglage ; Gauche/Droite : changer |
+| Transferts | Gauche/Droite : poste ; Triangle : abordables / tous ; X : offre (Gauche/Droite : montant), puis X : joueur cédé |
+| Offres | X : accepter ; Carré : refuser |
+| Classements, palmarès | Gauche/Droite : onglet ; Haut/Bas : division / défilement |
+| Pause en match (équipe) | ligne Tactique : X change la mentalité, Gauche/Droite le style |
+| Match (joueur) | L : demander la passe (bulle « Passe ! ») ; la note en direct est en bas à droite |

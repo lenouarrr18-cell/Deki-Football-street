@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../src/ui_internal.h"
+#include "../src/ui_career_internal.h"
 #include "../src/anim.h"
 #include "../src/mesh.h"
 #include "../src/font.h"
@@ -319,6 +319,86 @@ static void snap(const char *dir, const char *name)
     printf("%s\n", path);
 }
 
+static void shot(const char *dir, const char *name, InputState *in, int frames)
+{
+    for (int k = 0; k < frames; k++) step(in);
+    snap(dir, name);
+}
+
+/* Ecrans des carrieres, avec un monde qui a deja vecu quelques semaines. */
+static void career_captures(const char *dir, InputState *in)
+{
+    cursor = 0; in->up = 1; step(in); in->confirm = 1; step(in);   /* pause : quitter */
+    cursor = MAIN_TEAM_CAREER; in->confirm = 1; step(in);
+    shot(dir, "carriere_emplacements", in, 5);
+    in->confirm = 1; step(in);
+    shot(dir, "carriere_choix_club", in, 5);
+    in->confirm = 1; step(in);
+    for (int w = 0; w < 4; w++) {
+        MatchReport r; SimEvent ev[SIM_EVENTS]; int nev; WeekSummary ws;
+        career_simulate_match(&career, &r, ev, &nev);
+        career_play_week(&career, &r, &ws);
+    }
+    career.event_id = 0;
+    go(SCREEN_CAREER_HUB); cursor = 0;
+    shot(dir, "carriere_hub", in, 5);
+    in->confirm = 1; step(in);
+    shot(dir, "carriere_avant_match", in, 5);
+    cursor = 1; in->confirm = 1; step(in);
+    career.event_id = 0;
+    shot(dir, "carriere_apres_match", in, 5);
+    static const struct { Screen s; const char *name; } screens[] = {
+        { SCREEN_CAREER_TABLE, "carriere_classement" }, { SCREEN_CAREER_SQUAD, "carriere_effectif" },
+        { SCREEN_CAREER_TACTICS, "carriere_tactique" }, { SCREEN_CAREER_OFFERS, "carriere_offres" },
+        { SCREEN_CAREER_CLUB, "carriere_club" }, { SCREEN_CAREER_SCOUT, "carriere_recrutement" },
+        { SCREEN_CAREER_TRAINING, "carriere_entrainement" }, { SCREEN_CAREER_INBOX, "carriere_messages" },
+        { SCREEN_CAREER_HISTORY, "carriere_palmares" },
+    };
+    for (unsigned i = 0; i < sizeof screens / sizeof screens[0]; i++) {
+        go(screens[i].s); cursor = 0; sub_cursor = -1; list_scroll = 0;
+        shot(dir, screens[i].name, in, 3);
+    }
+    career.week = 0;
+    market_open();
+    shot(dir, "carriere_transferts", in, 3);
+    while (career.phase == PHASE_SEASON) {
+        MatchReport r; SimEvent ev[SIM_EVENTS]; int nev; WeekSummary ws;
+        career_simulate_match(&career, &r, ev, &nev);
+        career_play_week(&career, &r, &ws);
+    }
+    career.event_id = 0;
+    go(SCREEN_CAREER_SEASON_END); cursor = 0;
+    shot(dir, "carriere_fin_de_saison", in, 3);
+
+    /* carriere joueur */
+    PlayerData av;
+    memset(&av, 0, sizeof av);
+    snprintf(av.name, NAME_LEN, "Deki");
+    av.number = 10; av.position = POS_ATT; av.skin = 2; av.age = 17;
+    for (int a = 0; a < ATTR_COUNT; a++) av.attr[a] = 50;
+    career_new_player(&career, &av, 1, 77);
+    for (int w = 0; w < 3; w++) {
+        MatchReport r; SimEvent ev[SIM_EVENTS]; int nev; WeekSummary ws;
+        career_simulate_match(&career, &r, ev, &nev);
+        career_play_week(&career, &r, &ws);
+    }
+    career.event_id = 0;
+    go(SCREEN_CAREER_HUB); cursor = 0;
+    shot(dir, "carriere_joueur_hub", in, 3);
+    go(SCREEN_CAREER_PREMATCH); cursor = 0;
+    shot(dir, "carriere_joueur_avant_match", in, 3);
+    go(SCREEN_CAREER_PROGRESS); cursor = 0;
+    shot(dir, "carriere_joueur_progression", in, 3);
+    go(SCREEN_CAREER_TRAINING); cursor = 0;
+    shot(dir, "carriere_joueur_ateliers", in, 3);
+    go(SCREEN_CAREER_SHOP); cursor = 0;
+    shot(dir, "carriere_joueur_boutique", in, 3);
+    career.c_goals = 212; career.c_matches = 340; career.won_league = 3; career.won_cup = 2; career.caps = 40;
+    career_retire(&career);
+    go(SCREEN_CAREER_LEGEND); cursor = 0;
+    shot(dir, "carriere_joueur_legende", in, 3);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) { fprintf(stderr, "usage : %s dossier\n", argv[0]); return 1; }
@@ -373,5 +453,6 @@ int main(int argc, char **argv)
     in.start = 1; step(&in);
     step(&in);
     snap(argv[1], "pause");
+    career_captures(argv[1], &in);
     return 0;
 }

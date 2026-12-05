@@ -705,7 +705,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 2.2",
+        "DEKI FOOTBALL STREET - version 3.0",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
@@ -1033,6 +1033,17 @@ static void draw_name_tag(const Match *m)
     float tip[8] = { sx - 4.0f, (float)(y + bh + 3), sx + 4.0f, (float)(y + bh + 3), sx, (float)(y + bh + 8), sx, (float)(y + bh + 8) };
     unsigned int tc[4] = { ACCENT, ACCENT, ACCENT, ACCENT };
     if (sx > x + 4 && sx < x + w - 4) render_quad(tip, tc);
+    /* carriere joueur : demande de passe (L) */
+    if (m->call_flash > 0.0f) {
+        const char *call = "Passe !";
+        int cw = render_text_width(call, 1) + 12;
+        int cx = (int)sx - cw / 2, cy = y - 17;
+        if (cx < 2) cx = 2;
+        if (cx + cw > SCR_WIDTH - 2) cx = SCR_WIDTH - 2 - cw;
+        int a = (int)(230 * fminf(1.0f, m->call_flash * 2.0f));
+        render_rect(cx, cy, cw, 13, RGBA(255, 255, 255, a));
+        render_text(cx + 6, cy + 3, 1, RGBA(20, 20, 20, 255), call);
+    }
 }
 
 static void draw_hud(const Match *m, float fps)
@@ -1045,7 +1056,19 @@ static void draw_hud(const Match *m, float fps)
     radar_top = SCR_HEIGHT;
     if (options.show_radar && match_ctx != CTX_TUTORIAL) draw_radar(m);
     draw_name_tag(m);
-    if (m->human >= 0 && m->lock_human) render_text(8, SCR_HEIGHT - 13, 1, DIM, "L : demander la passe");
+    if (m->human >= 0 && m->lock_human) {
+        render_text(8, SCR_HEIGHT - 13, 1, DIM, "L : demander la passe");
+        if (match_ctx == CTX_CAREER && !career_in_drill()) {
+            /* note du match en direct de l'avatar */
+            const Player *h = &m->players[m->human];
+            float r = match_rating(m, h->team, h->squad_index);
+            snprintf(buf, sizeof buf, "Note %.1f", r);
+            int w = render_text_width(buf, 1) + 12;
+            int x = SCR_WIDTH - w - 6, y = radar_top - 18;
+            ui_slant(x, y, w, 13, 3, RGBA(10, 16, 36, 220), RGBA(4, 6, 16, 230));
+            render_text(x + 6, y + 3, 1, r >= 7.0f ? GOOD : r < 5.5f ? BAD : WHITE, buf);
+        }
+    }
 
     /* jauge de puissance du tir, au-dessus du radar */
     if (m->shot_charge >= 0.0f && m->human >= 0) {
@@ -1152,8 +1175,8 @@ static void draw_live_stats(const Match *m, int x, int y, int w, int h)
 
 /* ---------- pause ---------- */
 
-typedef enum { P_RESUME, P_RESTART, P_SUBS, P_CONTROLS, P_QUIT } PauseAction;
-static PauseAction pause_items[5];
+typedef enum { P_RESUME, P_RESTART, P_SUBS, P_TACTICS, P_CONTROLS, P_QUIT } PauseAction;
+static PauseAction pause_items[6];
 static int pause_count;
 
 static int subs_available(void)
@@ -1169,6 +1192,7 @@ static void build_pause(void)
     pause_items[pause_count++] = P_RESUME;
     if (match_ctx == CTX_EXHIBITION) pause_items[pause_count++] = P_RESTART;
     if (subs_available()) pause_items[pause_count++] = P_SUBS;
+    if (match_ctx == CTX_CAREER && !career_is_player_mode() && !career_in_drill()) pause_items[pause_count++] = P_TACTICS;
     pause_items[pause_count++] = P_CONTROLS;
     pause_items[pause_count++] = P_QUIT;
 }
@@ -1179,6 +1203,12 @@ static const char *pause_label(PauseAction a)
     case P_RESUME:   return TR(S_RESUME);
     case P_RESTART:  return TR(S_RESTART);
     case P_SUBS:     return TR(S_SUBSTITUTIONS);
+    case P_TACTICS: {
+        static char buf[48];
+        static const char *ment[3] = { "défensive", "équilibrée", "offensive" };
+        snprintf(buf, sizeof buf, "Tactique : %s, %s", ment[game.teams[0].mentality + 1], style_names[game.teams[0].style % STYLE_COUNT]);
+        return buf;
+    }
     case P_CONTROLS: return TR(S_CONTROLS);
     default:         return match_ctx == CTX_CAREER ? TR(S_QUIT_FORFEIT) : TR(S_QUIT);
     }
@@ -1346,7 +1376,7 @@ void ui_init(unsigned int seed)
 }
 
 
-static int is_career_screen(Screen s) { return s >= SCREEN_CAREER_MENU && s <= SCREEN_CAREER_PROGRESS; }
+static int is_career_screen(Screen s) { return s >= SCREEN_CAREER_MENU && s <= SCREEN_CAREER_LEGEND; }
 static int is_editor_screen(Screen s) { return s >= SCREEN_EDITOR_MENU && s <= SCREEN_KEYBOARD; }
 
 void ui_update(const InputState *in, float dt)
@@ -1443,12 +1473,25 @@ void ui_update(const InputState *in, float dt)
     case SCREEN_PAUSE:
         menu_move(in, pause_count);
         if (in->start || in->back) { go(SCREEN_MATCH); break; }
+        if ((in->left || in->right) && pause_items[cursor] == P_TACTICS) {
+            game.teams[0].style = wrap(game.teams[0].style + (in->right ? 1 : -1), STYLE_COUNT);
+            career_tactics_changed(game.teams[0].mentality, game.teams[0].style);
+            sfx(SFX_MENU_MOVE);
+        }
         if (in->confirm) {
             sfx(SFX_MENU_OK);
             switch (pause_items[cursor]) {
             case P_RESUME:   go(SCREEN_MATCH); break;
             case P_RESTART:  restart_game(); break;
             case P_SUBS:     go(SCREEN_SUBS); sub_phase = 0; break;
+            case P_TACTICS: {
+                /* X : mentalite suivante ; la ligne affiche aussi le style (Gauche/Droite) */
+                int ment = game.teams[0].mentality + 1;
+                if (ment > 1) ment = -1;
+                match_set_mentality(&game, 0, ment);
+                career_tactics_changed(ment, game.teams[0].style);
+                break;
+            }
             case P_CONTROLS: controls_return = SCREEN_PAUSE; go(SCREEN_CONTROLS); break;
             case P_QUIT:
                 if (match_ctx == CTX_CAREER) career_forfeit();
@@ -1464,7 +1507,7 @@ void ui_update(const InputState *in, float dt)
 
     case SCREEN_RESULT:
         if (match_ctx == CTX_CAREER) {
-            if (in->confirm || in->start) { sfx(SFX_MENU_OK); restart_demo(); go(SCREEN_CAREER_HUB); }
+            if (in->confirm || in->start) { sfx(SFX_MENU_OK); restart_demo(); career_after_result(); }
             break;
         }
         menu_move(in, 2);
@@ -1544,8 +1587,8 @@ void ui_draw(float dt, float fps)
         break;
 
     case SCREEN_PAUSE: {
-        const char *items[5] = { 0 };
-        if (pause_count > 5) pause_count = 5;
+        const char *items[6] = { 0 };
+        if (pause_count > 6) pause_count = 6;
         for (int i = 0; i < pause_count; i++) items[i] = pause_label(pause_items[i]);
         render_scene(&game, 0.0f);
         draw_hud(&game, fps);

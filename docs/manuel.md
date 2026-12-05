@@ -1,4 +1,4 @@
-# Manuel du joueur — DEKI FOOTBALL STREET 2.2
+# Manuel du joueur — DEKI FOOTBALL STREET 3.0
 
 Football de rue africain en 3D pour PSP et PPSSPP. Du 2 contre 2 au 6 contre 6, sur béton,
 terre battue, synthétique ou terrain urbain, avec des buts de handball ou des petits poteaux.
@@ -67,29 +67,67 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   du match en direct (possession, tirs et tirs cadrés, passes réussies, tacles, interceptions, arrêts).
   L'écran de fin rappelle la possession, les tirs, les cartons et l'homme du match.
 
+## Carrières : le monde
+
+Les deux carrières se déroulent dans le même **monde vivant** : 40 clubs répartis en 5 divisions de 8
+(Ligue de quartier → Ligue communale → Ligue régionale → Championnat national → Ligue africaine).
+Une saison dure **10 semaines** : 7 journées de championnat (2 montées, 2 descentes) et une coupe à
+élimination directe (quarts, demies, finale) entre les clubs de la division. Les joueurs vieillissent,
+progressent puis déclinent, partent à la retraite ; les clubs de l'IA recrutent et se vendent des joueurs.
+
+- **Emplacements** : 3 carrières par mode. X : jouer ou créer ; Triangle deux fois : remplacer ;
+  Carré deux fois : effacer. Les carrières des versions précédentes sont converties automatiquement.
+- **Tableau de bord** : menu à gauche, prochain match, classement, forme (V/N/D), jauges à droite.
+  Les événements (joueur mécontent, offre d'un sponsor, presse, derby…) s'affichent avant le tableau
+  de bord : chaque choix a des conséquences.
+- **Avant-match** : logos, forme, classement, derby ; **Jouer**, **Simuler** (résumé minute par minute)
+  ou Retour. **Après-match** : note, objectifs, blessures, messages.
+- **Classements** (Gauche/Droite : onglet) : championnat de chaque division (Haut/Bas), tableau de
+  coupe, meilleurs buteurs, vos résultats. **Messages** : actualité, transferts, blessures, presse.
+- **Palmarès** : saisons, trophées et 24 succès. **Fin de saison** : bilan, récompenses (meilleur joueur,
+  meilleur buteur, révélation), montée ou descente, puis « Saison suivante ».
+- Joueurs : forme (1 à 5), fraîcheur, moral, blessures (semaines), suspensions (rouge ou 3 jaunes).
+  Les indisponibles sont écartés automatiquement. Abandonner un match compte comme une défaite 0-3.
+- Sauvegarde automatique après chaque match et chaque décision importante.
+
 ## Carrière équipe
 
-Progression : **tournoi de quartier** (élimination à 8) → **coupe communale** (élimination à 8)
-→ **championnat régional** (ligue à 6, les 2 premiers montent) → **championnat national**
-(ligue à 8, les 2 premiers montent) → **coupe africaine** (élimination à 8).
-Si vous échouez, vous rejouez le même niveau la saison suivante.
-
-- **Effectif** : X sur un joueur puis X sur un autre pour les échanger ; les 5 premiers sont titulaires.
-- **Recrutement** : 6 joueurs libres par compétition, payés avec le budget (primes de victoire,
-  de titre et de montée). La recrue remplace le joueur choisi.
-- **Entraînement** : choisissez l'axe de travail ; l'effectif progresse un peu après chaque match,
-  dans la limite du niveau de la compétition.
-- **Classement** : tableau de la ligue ou équipes encore en lice, et vos derniers résultats.
-- Abandonner un match en cours compte comme une défaite 0-3.
-- La carrière est sauvegardée après chaque match et à chaque changement important.
+- **Effectif** (12 places : 5 titulaires, 3 remplaçants, 4 réservistes) : X puis X pour échanger,
+  Gauche/Droite : entraînement individuel (un attribut), Triangle : capitaine, Carré deux fois :
+  prolonger le contrat (3 ans), Start deux fois : libérer un réserviste. « ! » : fin de contrat.
+- **Tactique** : dispositif (carré, losange, sapin, attaque), mentalité, style de jeu, tireurs de
+  penalty / coup franc / corner, capitaine. En match, pause > Tactique : X change la mentalité,
+  Gauche/Droite le style.
+- **Transferts** : mercato ouvert semaines 1 à 3, 6 à 7 et à l'intersaison. Filtre par poste
+  (Gauche/Droite), Triangle : seulement les joueurs abordables et prêts à venir / tous. Proposez un
+  montant : sous 80 % du prix, refus ; entre 80 et 100 %, contre-proposition. Choisissez le joueur
+  cédé en échange (ou une place libre de réserve). Les agents libres ne coûtent rien.
+- **Offres** : offres reçues pour vos joueurs (X accepter, Carré refuser).
+- **Club et finances** : recettes (billetterie, sponsors, primes, ventes) et dépenses de la saison,
+  installations (terrain, entraînement, formation, tribunes) et staff (préparateur, recruteur,
+  médecin), 3 niveaux chacun. Le **président** fixe un objectif ; sous 15 de confiance en fin de
+  saison, vous êtes limogé et choisissez parmi des offres d'emploi.
+- **Recrutement** : envoyez le recruteur dans une région ; ses prospects (potentiel estimé, plus précis
+  avec un meilleur recruteur) signent en réserve. Le centre de formation livre 2 jeunes par saison.
+- **Entraînement** : axe collectif et intensité (légère, normale, intense).
 
 ## Carrière joueur
 
-Vous contrôlez uniquement votre joueur (L : demander la passe ; les coéquipiers vous cherchent plus).
-Chaque match rapporte de l'expérience selon votre note, vos buts et vos passes décisives ;
-tous les 100 points d'expérience, vous gagnez 2 points d'attribut à répartir dans **Progression**.
-Les attributs sont plafonnés selon le niveau (vous n'êtes jamais invincible). Quand votre club monte,
-un club du niveau supérieur vous recrute. Objectif de chaque compétition : un nombre de buts.
+- Création de l'avatar (pas de gardien) ; il signe dans un club de quartier, à 17 ans.
+- En match vous ne contrôlez que lui (L : demander la passe, la bulle « Passe ! » s'affiche) ; sa
+  **note en direct** est affichée en bas à droite.
+- **Confiance de l'entraîneur** → statut : remplaçant (vous entrez à la mi-temps), rotation, titulaire,
+  joueur clé, capitaine. Deux **objectifs** par match (buts, passes, note, tacles…) : +25 XP chacun.
+- Tous les 100 XP : 2 points d'attribut (**Progression**), plafonnés selon la division. **Traits
+  spéciaux** (8 points) : finisseur, frappe enroulée, dribbleur, infatigable, sang-froid, vision,
+  fusée, mur — leurs effets sont réels en match.
+- **Entraînement** : un atelier joué par semaine (3 contre 3, 90 secondes) : finition, conservation,
+  défense. Réussi : XP, confiance, +1 dans un attribut.
+- **Boutique** : salaire et primes servent à acheter chaussures, coach, kiné, maison, voiture.
+- **Offres** (fin de saison) : transferts, prolongations, prêts, avec statut promis.
+- **Sélection nationale** (fictive) : coupe des nations les saisons impaires, match amical sinon.
+- **Retraite** possible dès 33 ans (forcée à 37) : score et titre de légende, puis « Devenir
+  entraîneur » ouvre une carrière équipe dans votre dernier club (emplacement équipe libre requis).
 
 ## Éditeur
 
@@ -100,6 +138,6 @@ et peuvent démarrer une carrière équipe. Supprimer un club ne touche pas aux 
 
 ## Sauvegardes
 
-Dossier `PSP/SAVEDATA/DEKIFS00000` : `OPTIONS.BIN`, `CLUBS.BIN`, `CAREERT.BIN` (carrière équipe),
-`CAREERP.BIN` (carrière joueur), et leurs copies de secours `.BAK`. Chaque fichier est vérifié
+Dossier `PSP/SAVEDATA/DEKIFS00000` : `OPTIONS.BIN`, `CLUBS.BIN`, `CAREERT0.BIN` à `CAREERT2.BIN`
+(carrières équipe), `CAREERP0.BIN` à `CAREERP2.BIN` (carrières joueur), et leurs copies de secours `.BAK`. Chaque fichier est vérifié
 (somme de contrôle) ; une écriture interrompue ne détruit jamais la dernière sauvegarde valide.

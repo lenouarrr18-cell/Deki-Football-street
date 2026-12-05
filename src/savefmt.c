@@ -197,24 +197,116 @@ int career_serialize(const Career *c, unsigned char *buf, int cap)
     return blob_pack(buf, cap, CAREER_VERSION, c, (int)sizeof *c);
 }
 
+static void pc_sanitize(PlayerCareer *pc)
+{
+    if (pc->form < 1 || pc->form > 5) pc->form = 3;
+    if (pc->fitness > 100) pc->fitness = 100;
+    if (pc->morale > 100) pc->morale = 60;
+    if (pc->injury > 20) pc->injury = 0;
+    if (pc->suspension > 5) pc->suspension = 0;
+    if (pc->focus > ATTR_COUNT) pc->focus = 0;
+    if (pc->contract > 6) pc->contract = 2;
+}
+
+static void player_sanitize(PlayerData *p)
+{
+    fix_string(p->name, NAME_LEN);
+    if (!p->name[0]) { memset(p, 0, sizeof *p); return; }   /* place libre */
+    p->position %= POS_COUNT;
+    p->personality %= PERS_COUNT;
+    p->skin %= SKIN_TONES;
+    p->hair %= HAIR_STYLES;
+    p->foot &= 1;
+    p->accessory %= 3;
+    for (int a = 0; a < ATTR_COUNT; a++) p->attr[a] = (uint8_t)in_range(p->attr[a], 1, 99, 50);
+}
+
 int career_deserialize(Career *c, const unsigned char *buf, int len)
 {
     const unsigned char *pl;
-    if (blob_unpack(buf, len, CAREER_VERSION, NULL, &pl) != (int)sizeof *c) return 0;
+    unsigned int v = 0;
+    if (blob_unpack(buf, len, CAREER_VERSION, &v, &pl) != (int)sizeof *c || v != CAREER_VERSION) return 0;
     memcpy(c, pl, sizeof *c);
     /* garde-fous : une valeur incoherente ne doit jamais faire planter le jeu */
-    if (c->mode > CAREER_PLAYER || c->tier >= TIER_COUNT || c->format > FORMAT_LEAGUE) return 0;
-    if (c->num_teams < 2 || c->num_teams > CAREER_TEAMS || c->num_rounds > CAREER_TEAMS) return 0;
-    if (c->round > c->num_rounds || c->avatar >= SQUAD_SIZE || c->result > STAGE_FINISHED) return 0;
+    if (c->mode > CAREER_PLAYER || c->phase > PHASE_RETIRED || c->club >= WORLD_CLUBS) return 0;
+    if (c->week > SEASON_WEEKS || c->avatar >= SQUAD_SIZE || c->captain >= SQUAD_SIZE) return 0;
+    int per_div[DIVISIONS] = { 0 };
+    for (int i = 0; i < WORLD_CLUBS; i++) {
+        if (c->cs[i].division >= DIVISIONS || c->cs[i].rival >= WORLD_CLUBS) return 0;
+        per_div[c->cs[i].division]++;
+    }
+    for (int d = 0; d < DIVISIONS; d++) if (per_div[d] != DIV_CLUBS) return 0;
+    for (int i = 0; i < DIV_CLUBS; i++) if (c->cup_teams[i] >= WORLD_CLUBS) return 0;
     if (c->training >= TRAIN_COUNT) c->training = TRAIN_BALANCED;
     if (c->difficulty > 2) c->difficulty = 1;
-    if (c->history_count > 8) c->history_count = 8;
-    for (int i = 0; i < CAREER_TEAMS; i++) club_sanitize(&c->clubs[i]);
-    for (int i = 0; i < MARKET_SIZE; i++) {
-        c->market[i].name[NAME_LEN - 1] = 0;
-        c->market[i].position %= POS_COUNT;
+    if (c->formation >= FORMATION_COUNT) c->formation = 0;
+    if (c->mentality > 2) c->mentality = 1;
+    if (c->intensity > 2) c->intensity = 1;
+    if (c->status >= STATUS_COUNT) c->status = STATUS_ROTATION;
+    for (int t = 0; t < TAKER_COUNT; t++) if (c->takers[t] > SQUAD_SIZE) c->takers[t] = 0;
+    for (int f = 0; f < FAC_COUNT; f++) if (c->facilities[f] > 3) c->facilities[f] = 3;
+    for (int s = 0; s < STAFF_COUNT; s++) if (c->staff[s] > 3) c->staff[s] = 3;
+    if (c->inbox_count > INBOX_SIZE) c->inbox_count = INBOX_SIZE;
+    if (c->history_count > HISTORY_MAX) c->history_count = HISTORY_MAX;
+    if (c->result_count > SEASON_WEEKS) c->result_count = SEASON_WEEKS;
+    if (c->offer_count > MAX_OFFERS) c->offer_count = MAX_OFFERS;
+    if (c->prospect_count > PROSPECTS) c->prospect_count = PROSPECTS;
+    if (c->youth_count > YOUTH_INTAKE) c->youth_count = YOUTH_INTAKE;
+    if (c->intl_round > 3) c->intl_round = 3;
+    if (c->scout_region > 4) c->scout_region = 0;
+    for (int i = 0; i < c->offer_count; i++) {
+        c->offers[i].club %= WORLD_CLUBS;
+        if (c->offers[i].kind > OFFER_JOB) c->offers[i].kind = OFFER_EXTENSION;
+        if (c->offers[i].arg >= SQUAD_SIZE && c->offers[i].kind == OFFER_BID) c->offers[i].arg = 0;
     }
-    for (int i = 0; i < c->history_count; i++)
-        if (c->history[i].opp >= c->num_teams) c->history[i].opp = 1;
+    for (int i = 0; i < c->result_count; i++) c->results[i].opp %= WORLD_CLUBS;
+    for (int i = 0; i < c->history_count; i++) c->history[i].club %= WORLD_CLUBS;
+    for (int i = 0; i < INBOX_SIZE; i++) fix_string(c->inbox[i].text, MSG_LEN);
+    if (c->event_id > 64) c->event_id = 0;
+    for (int i = 0; i < WORLD_CLUBS; i++) {
+        club_sanitize(&c->clubs[i]);
+        for (int k = 0; k < SQUAD_SIZE; k++) pc_sanitize(&c->pc[i][k]);
+    }
+    for (int k = 0; k < RESERVE_SIZE; k++) { player_sanitize(&c->reserve[k]); pc_sanitize(&c->reserve_pc[k]); }
+    for (int k = 0; k < FREE_AGENTS; k++) { player_sanitize(&c->free_agents[k]); pc_sanitize(&c->free_pc[k]); }
+    for (int k = 0; k < PROSPECTS; k++) player_sanitize(&c->prospects[k]);
+    for (int k = 0; k < YOUTH_INTAKE; k++) player_sanitize(&c->youth[k]);
+    return 1;
+}
+
+/* Carriere de la version 1 (jeu 1.x et 2.x), convertie a la lecture. */
+typedef struct { uint8_t played, won, drawn, lost, gf, ga, pts, alive; } StandingV1;
+typedef struct { uint8_t opp, gf, ga, pens; } MatchRecordV1;
+typedef struct {
+    uint8_t mode, tier, format, num_teams, round, num_rounds, result, season;
+    uint8_t training, difficulty, avatar, trophies, best_tier, history_count, pad[2];
+    int32_t money;
+    uint32_t seed;
+    uint16_t xp, attr_points, matches, goals, assists, rating_sum, season_goals, objective_goals;
+    ClubData clubs[8];
+    StandingV1 table[8];
+    PlayerData market[6];
+    uint8_t market_taken[6], pad2[2];
+    MatchRecordV1 history[8];
+} CareerV1;
+typedef char check_v1_size[(sizeof(CareerV1) == 2984) ? 1 : -1];
+
+int career_deserialize_legacy(Career *c, const unsigned char *buf, int len)
+{
+    const unsigned char *pl;
+    unsigned int v = 0;
+    static CareerV1 o;
+    if (blob_unpack(buf, len, 1, &v, &pl) != (int)sizeof o || v != 1) return 0;
+    memcpy(&o, pl, sizeof o);
+    if (o.mode > 1 || o.tier >= TIER_COUNT || o.avatar >= SQUAD_SIZE) return 0;
+    club_sanitize(&o.clubs[0]);
+    CareerLegacy l;
+    memset(&l, 0, sizeof l);
+    l.mode = o.mode; l.tier = o.tier; l.season = o.season; l.money = o.money; l.trophies = o.trophies;
+    l.difficulty = o.difficulty > 2 ? 1 : o.difficulty; l.avatar = o.avatar; l.seed = o.seed ? o.seed : 1;
+    l.xp = o.xp; l.attr_points = o.attr_points; l.matches = o.matches; l.goals = o.goals; l.assists = o.assists;
+    l.rating_sum = o.rating_sum;
+    l.club = o.clubs[0];
+    career_from_legacy(c, &l);
     return 1;
 }

@@ -17,7 +17,28 @@ Légende :
 
 ---
 
-## 0. Ce qui existe aujourd'hui (version 2.2)
+## Bilan de la version 3.0 (réalisé)
+
+**Fait :** C1 à C12 ; J1, J5, J6, J7, J9, J11, J12, J14 à J17, J19 à J22, J24, J26 ; E1 à E3, E6 à E20 ;
+N1 à N4, N6.
+
+**Fait sous une forme simplifiée :**
+- J2 (archétype) : la personnalité choisie à la création fixe les plafonds, sans archétype séparé ;
+- J8 (arbre de compétences) : 8 traits spéciaux achetables, chacun avec un effet réel dans le moteur ;
+- J18 (agent) : les messages de l'agent et les offres de clubs, sans négociation du salaire ;
+- E4 (consignes individuelles) : capitaine, tireurs et entraînement individuel, sans consigne de
+  placement par joueur ;
+- E5 (rapport d'adversaire) : l'avant-match montre la note, la forme et le classement de l'adversaire ;
+- C10 (matchs simulés) : résumé des buts, cartons et blessures, minute par minute.
+- E21 (banc de touche) : remplacé par « Simuler » et le changement de tactique en pause ;
+- J11 (entrée du remplaçant) : à la mi-temps, après une première mi-temps simulée, au lieu de la
+  60e minute.
+
+**Pas fait (à reprendre) :** J3 (prologue jouable), J4 (geste signature et célébration
+personnelle), J10 (postes secondaires), J13 (relations avec les coéquipiers), J23 (caméra joueur),
+J25 (conseils de placement), N5 (musique propre aux carrières).
+
+## 0. Ce qui existait avant (version 2.2)
 
 | Élément | Carrière équipe | Carrière joueur |
 |---|---|---|

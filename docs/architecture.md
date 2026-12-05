@@ -7,7 +7,7 @@ et testée sur PC ; seules quelques couches minces parlent au matériel.
 ```
                  main.c (boucle, temps, callbacks système)
                     │
-      input.c ──► ui.c / ui_career.c / ui_editor.c ──► render.c (libgu)
+      input.c ──► ui.c / ui_career*.c / ui_editor.c ──► render.c (libgu)
      (pspctrl)      │        │          │               audio.c ──► synth.c
                     ▼        ▼          ▼               save.c  ──► savefmt.c
                  match.c  career.c   data.c             lang_fr.c
@@ -29,12 +29,15 @@ et testée sur PC ; seules quelques couches minces parlent au matériel.
 | `match_keeper.c` | gardiens : placement, sorties, centres, plongeons, prises et parades | non |
 | `match_setpiece.c` | remises en jeu, balles arrêtées (tireur figé, mur, touche à la main), séance de tirs au but | non |
 | `match_internal.h` | constantes, petits utilitaires et fonctions partagés entre les trois modules du match (privé) | non |
-| `career.c` | compétitions, calendrier, classement, simulation des autres matchs, finances, marché, avatar | non |
+| `career.c` | monde persistant (40 clubs, 5 divisions), saison (championnat, coupe, montées), joueurs (âge, potentiel, forme, fraîcheur, moral, blessures), simulation, fin de saison | non |
+| `career_market.c` | mercato, offres et contre-propositions, offres reçues, contrats, recruteur, centre de formation, transferts de l'IA, finances, installations, staff, président | non |
+| `career_story.c` | messages, événements à choix (tables de données), presse, récompenses, succès, carrière joueur (plafonds, traits, boutique, ateliers, objectifs, retraite, légende) | non |
+| `career_internal.h` | outils partagés par les trois modules de carrière (privé) | non |
 | `data.c` | attributs, postes, personnalités, styles, génération des 40 clubs fictifs | non |
 | `savefmt.c` | formats versionnés avec CRC32 (options, clubs, carrières), validation des valeurs | non |
 | `synth.c` | effets, ambiance de public, boucle musicale, mixage 16 voix | non |
 | `lang.h`, `lang_fr.c` | table des textes de l'interface (localisation) | non |
-| `ui*.c` | écrans ; `ui_home.c` menu principal en tuiles ; `ui_internal.h` partage l'état entre eux | via render/save |
+| `ui*.c` | écrans ; `ui_home.c` menu principal en tuiles ; `ui_career.c` (emplacements, tableau de bord, avant / après match, classements, messages, événements, fin de saison, palmarès, lancement des matchs), `ui_career_team.c` (effectif, tactique, transferts, offres, club, recrutement), `ui_career_player.c` (progression, boutique, ateliers) ; `ui_internal.h` et `ui_career_internal.h` partagent l'état | via render/save |
 
 ## Boucle de jeu
 
@@ -98,7 +101,9 @@ sont signalés par des bits (`EV_*`) que l'interface transforme en sons.
 ## Données sauvegardées
 
 Structures à types de taille fixe, taille vérifiée à la compilation (`PlayerData` 36 octets,
-`ClubData` 328, `Career` 2984). En-tête commun : « DKFS », version, taille, CRC32. Les anciennes
+`ClubData` 328, `Career` 23 256 en version 2, moins de 64 Ko). Carrières : 3 emplacements par mode
+(`CAREERT0..2`, `CAREERP0..2`) ; une carrière v1 (`CAREERT`/`CAREERP`) est convertie dans le monde
+persistant au chargement de l'emplacement 1, l'ancien fichier n'est supprimé qu'après une écriture réussie. En-tête commun : « DKFS », version, taille, CRC32. Les anciennes
 versions des options (v1) restent lisibles. Toute valeur incohérente est corrigée ou le fichier est
 refusé : une sauvegarde abîmée ne peut pas faire planter le jeu.
 

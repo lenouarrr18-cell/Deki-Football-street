@@ -110,17 +110,40 @@ SaveResult save_write_clubs(const CustomClubs *c)
 
 static Career career_scratch;
 static int v_career(void *o, const unsigned char *b, int n) { return career_deserialize((Career *)o, b, n); }
-static const char *career_name(int slot) { return slot ? "CAREERP" : "CAREERT"; }
+static int v_career_legacy(void *o, const unsigned char *b, int n) { return career_deserialize_legacy((Career *)o, b, n); }
+
+static const char *career_name(int slot)
+{
+    static char name[12];
+    snprintf(name, sizeof name, "CAREER%c%d", slot >= CAREER_SLOTS ? 'P' : 'T', slot % CAREER_SLOTS);
+    return name;
+}
 
 SaveResult save_load_career(int slot, Career *c)
 {
-    return load_named(career_name(slot), v_career, c);
+    SaveResult r = load_named(career_name(slot), v_career, c);
+    /* premier emplacement de chaque mode : reprise d'une carriere de l'ancienne version */
+    if (r == SAVE_NONE && slot % CAREER_SLOTS == 0) {
+        SaveResult l = load_named(slot >= CAREER_SLOTS ? "CAREERP" : "CAREERT", v_career_legacy, c);
+        if (l == SAVE_OK) return SAVE_OK;
+    }
+    return r;
 }
 
 SaveResult save_write_career(int slot, const Career *c)
 {
     static unsigned char buf[CAREER_MAX_BYTES];
-    return write_named(career_name(slot), buf, career_serialize(c, buf, sizeof buf), v_career, &career_scratch);
+    SaveResult r = write_named(career_name(slot), buf, career_serialize(c, buf, sizeof buf), v_career, &career_scratch);
+    if (r == SAVE_OK && slot % CAREER_SLOTS == 0) {
+        /* l'ancienne carriere a ete reprise : son fichier n'est plus utile */
+        char path[96];
+        const char *exts[3] = { "BIN", "BAK", "TMP" };
+        for (int i = 0; i < 3; i++) {
+            path_of(path, sizeof path, slot >= CAREER_SLOTS ? "CAREERP" : "CAREERT", exts[i]);
+            sceIoRemove(path);
+        }
+    }
+    return r;
 }
 
 void save_delete_career(int slot)

@@ -7,12 +7,12 @@
 | Suite | Vérifie |
 |---|---|
 | `sim_test` | plongeons des gardiens ; aucune parade dans son propre but ; poteaux ; tir placé enroulé, piqué, visée au stick ; cartons et exclusions temporaires (l'exclu ne touche plus le ballon, puis revient) ; une-deux et changement de joueur directionnel ; gestes selon la direction ; tir chargé (jauge) ; modes de changement de joueur (manuel, semi-assisté, assisté, L vers le candidat) ; 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
-| `career_test` | carrière invaincue jusqu'à la coupe africaine (5 trophées) ; 30 carrières simulées ; chaque équipe d'une ligue rencontrée une fois ; un seul vainqueur en coupe ; marché (prix, budget, doublons) ; avatar (titulaire, points, plafonds, transfert) |
+| `career_test` | monde persistant : structure de la saison, carrière invaincue jusqu'à l'élite (5 championnats, 5 coupes), relégation et limogeage ; marché (recherche, contre-proposition, refus, agent libre, mercato fermé, installations, recruteur, vente, échanges) ; tous les événements et leurs choix ; carrière joueur jusqu'à la retraite et reconversion ; conversion des sauvegardes v1 ; équilibrage 3 × 20 saisons (champions variés, argent borné, âge moyen stable, note max ≤ 92) |
 | `unit_test` | options (v1 à v4), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation |
 | `anim_test` | 546 poses (course, frappe des deux pieds, tête, volée, piqué, tacle debout et glissé, déséquilibre, jockey, inclinaison, gestes, protection, gardien, plongeon des deux côtés, poing, sortie, relance, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
-| `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (12 matchs, abandon, marché, échanges), carrière joueur ; aucun texte hors écran ; AddressSanitizer et UBSan |
+| `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (emplacements, tous les écrans du tableau de bord, 2 saisons jouées / simulées, limogeage, remplacement d'une carrière), carrière joueur (atelier joué, matchs, progression, retraite, devenir entraîneur) ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 2.2)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 3.0)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -22,12 +22,32 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
 
+### Nouveautés 3.0 (carrières)
+- [ ] Emplacements : créer 2 carrières dans le même mode, continuer chacune, remplacer (Triangle ×2), effacer (Carré ×2)
+- [ ] Ancienne sauvegarde 2.x : la carrière est retrouvée (convertie) dans l'emplacement 1
+- [ ] Tableau de bord : prochain match, classement, forme, jauges ; un événement s'affiche et son choix a un effet visible (moral, argent, message)
+- [ ] Avant-match → Jouer : composition respectée (blessés et suspendus absents du banc), tireurs désignés frappent les balles arrêtées, dispositif visible sur le terrain
+- [ ] Avant-match → Simuler : résumé des buts et cartons, classement mis à jour
+- [ ] Pause > Tactique (carrière équipe) : X change la mentalité (le bloc avance/recule), Gauche/Droite le style
+- [ ] Transferts : filtre par poste, abordables/tous, contre-proposition puis signature ; mercato fermé hors fenêtres
+- [ ] Offres reçues pour un joueur : vente, argent crédité, joueur remplacé
+- [ ] Club : amélioration d'une installation et d'un staff, recettes et dépenses cohérentes
+- [ ] Recruteur : rapport après 1-2 semaines, signature d'un prospect en réserve ; jeunes du centre en fin de saison
+- [ ] Fin de saison : bilan, récompenses, montée / descente, saison suivante (joueurs vieillis, nouveaux jeunes)
+- [ ] Limogeage (objectif raté, président < 15) : offres d'emploi, nouveau club
+- [ ] Carrière joueur : remplaçant = entrée à la mi-temps (score de la 1re mi-temps affiché), note en direct, bulle « Passe ! » avec L
+- [ ] Objectifs de match réussis / manqués dans l'après-match, confiance et statut qui évoluent
+- [ ] Atelier d'entraînement : 3 contre 3, 90 s, résultat et XP ; un seul par semaine
+- [ ] Traits spéciaux achetés : effet perceptible (ex. Fusée plus rapide, Finisseur plus précis)
+- [ ] Boutique, offres de clubs en fin de saison (transfert, prêt, prolongation), sélection nationale
+- [ ] Retraite (âge ≥ 33) : écran de légende, « Devenir entraîneur »
+- [ ] Crédits : « version 3.0 »
+
 ### Nouveautés 2.2 (moteur, modélisation)
 - [ ] Ballon : pentagones noirs et hexagones blancs visibles ; il roule dans le sens de sa course (y compris en diagonale) et tourne sur lui-même sur un tir enroulé
 - [ ] Joueurs : mollets et genoux visibles, menton sur les visages ; pas de pièce qui « flotte »
 - [ ] Si les fps chutent (6v6, effets) : le jeu ralentit visuellement mais le match reste cohérent (pas de ballon qui traverse un joueur ou un poteau)
 - [ ] Relever les fps moyens par format (2v2, 4v4, 6v6) et par version de PPSSPP dans `docs/installation.md`
-- [ ] Crédits : « version 2.2 »
 
 ### Nouveautés 2.1 (balles arrêtées, tirs au but)
 - [ ] Coup franc : le ballon ne bouge pas tant qu'on ne le frappe pas ; le stick fait tourner le tireur autour du ballon (chevrons au sol) ; X passe, Rond lobée, Carré tir (R enroulé, L piqué)

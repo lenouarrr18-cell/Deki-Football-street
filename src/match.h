@@ -37,6 +37,12 @@ typedef struct {
     int bench_count;
     int away_kit;
     int ai_subs;                    /* l'IA fait les remplacements de cette equipe */
+    /* carriere : tireurs designes (index dans club->squad + 1, 0 = automatique), mentalite
+     * (-1 defensive, 0 equilibree, +1 offensive) et traits speciaux par joueur (TRAIT_* de career.h) */
+    int takers[3];
+    int mentality;
+    int formation;                  /* 5 contre 5 avec gardien : 0 carre, 1 losange, 2 sapin, 3 attaque */
+    uint8_t traits[SQUAD_SIZE];
 } TeamSetup;
 
 /* Compose une equipe a partir des titulaires du club (gardien en premier si besoin). */
@@ -46,7 +52,7 @@ typedef enum { ROLE_GOALKEEPER = 0, ROLE_FIELD = 1 } PlayerRole;
 
 typedef struct {
     uint8_t goals, assists, shots, passes, passes_ok, tackles, saves, fouls;
-    uint8_t interceptions, shots_on, cards;
+    uint8_t interceptions, shots_on, cards, reds;
 } PlayerStats;
 
 /* Gestes techniques (§6.3), choisis avec le stick au moment de l'appui. */
@@ -96,6 +102,7 @@ typedef struct {
     float sinbin_timer;     /* exclusion temporaire (carton rouge), joueur hors du terrain */
     int yellow;             /* cartons jaunes recus */
     float throw_anim;       /* touche : temps restant du geste de lancer a deux mains (rendu) */
+    int traits;             /* traits speciaux (carriere joueur) : finisseur, enroule, dribbleur... */
     int team;
     PlayerRole role;
     int squad_index;        /* index dans le club, -1 si equipe generique */
@@ -169,6 +176,8 @@ typedef struct {
     const ClubData *club;
     PlayerStats stats[SQUAD_SIZE];  /* par joueur de l'effectif (squad_index) */
     uint8_t played[SQUAD_SIZE];
+    int takers[3];                  /* penalty, coup franc, corner : squad_index + 1, 0 = automatique */
+    int mentality;                  /* -1 defensive, 0 equilibree, +1 offensive */
 } MatchTeam;
 
 typedef struct {
@@ -217,6 +226,7 @@ typedef struct {
     int highlight_player;
     int post_hit;           /* le ballon vient de toucher un poteau */
     int shot_live;          /* un tir est en cours (pour poteau, a cote, arret) */
+    float call_flash;       /* carriere joueur : demande de passe affichee au-dessus de l'avatar */
 
     /* balle arretee : apres une remise en jeu, le ballon reste immobile jusqu'a la premiere touche ;
      * le tireur ne peut que viser (stick) et jouer (passe, centre, tir selon le type), pas conduire */
@@ -250,5 +260,7 @@ void match_keeper_colors(const Match *m, uint32_t out[2]);
 int match_switch_candidate(const Match *m);
 /* Note sur 10 d'un joueur de l'effectif (§3.3) ; 0 s'il n'a pas joue. */
 float match_rating(const Match *m, int team, int squad_index);
+/* Change la mentalite d'une equipe en cours de match (pause, carriere equipe). */
+void match_set_mentality(Match *m, int team, int mentality);
 
 #endif

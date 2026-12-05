@@ -97,7 +97,13 @@ static void test_career_save(void)
     static unsigned char buf[CAREER_MAX_BYTES];
     database_generate(db);
     career_new_team(&c, &db[2], 1, 1234);
-    career_record_result(&c, 2, 1, 0, 0);
+    {
+        MatchReport r;
+        SimEvent ev[SIM_EVENTS];
+        int nev;
+        career_simulate_match(&c, &r, ev, &nev);
+        career_play_week(&c, &r, NULL);
+    }
     int n = career_serialize(&c, buf, sizeof buf);
     CHECK(n == CAREER_MAX_BYTES, "taille de carriere %d", n);
     CHECK(career_deserialize(&d, buf, n) == 1 && memcmp(&c, &d, sizeof c) == 0, "carriere relue differente");
@@ -106,10 +112,24 @@ static void test_career_save(void)
     buf[100] ^= 1;
     CHECK(career_deserialize(&d, buf, n - 10) == 0, "carriere tronquee acceptee");
     /* valeur incoherente avec un CRC correct : refusee plutot que de planter */
-    Career bad = c;
-    bad.tier = 77;
+    static Career bad;
+    bad = c;
+    bad.cs[3].division = 4;    /* une division a 9 clubs */
     n = career_serialize(&bad, buf, sizeof buf);
     CHECK(career_deserialize(&d, buf, n) == 0, "carriere incoherente acceptee");
+    /* carriere de l'ancienne version (v1) : convertie a la lecture */
+    {
+        static unsigned char old[SAVE_HEADER_BYTES + 2984];
+        static unsigned char pl[2984];
+        memset(pl, 0, sizeof pl);
+        pl[0] = 0; pl[1] = 2; pl[7] = 3;           /* equipe, niveau 2, saison 3 */
+        memcpy(pl + 40, &db[5], sizeof db[5]);     /* club du joueur (apres l'en-tete de 40 octets) */
+        int on = blob_pack(old, sizeof old, 1, pl, sizeof pl);
+        CHECK(career_deserialize(&d, old, on) == 0, "une carriere v1 n'est pas une v2");
+        CHECK(career_deserialize_legacy(&d, old, on) == 1, "carriere v1 convertie");
+        CHECK(d.cs[d.club].division == 2 && d.season == 3, "niveau et saison repris (%d, %d)", d.cs[d.club].division, d.season);
+        CHECK(strcmp(d.clubs[d.club].name, db[5].name) == 0, "club v1 repris");
+    }
 
     static CustomClubs cc, ce;
     static unsigned char cb[CLUBS_MAX_BYTES];

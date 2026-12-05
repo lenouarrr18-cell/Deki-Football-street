@@ -33,6 +33,12 @@ typedef enum {
     TIER_NEIGHBOURHOOD, TIER_COMMUNAL, TIER_REGIONAL, TIER_NATIONAL, TIER_AFRICAN, TIER_COUNT
 } Tier;
 
+/* Traits speciaux (carriere joueur), appliques par le moteur de match. */
+enum {
+    TRAIT_FINISHER = 1 << 0, TRAIT_CURLER = 1 << 1, TRAIT_DRIBBLER = 1 << 2, TRAIT_ENGINE = 1 << 3,
+    TRAIT_PENALTY = 1 << 4, TRAIT_VISION = 1 << 5, TRAIT_ROCKET = 1 << 6, TRAIT_WALL = 1 << 7
+};
+
 #define NAME_LEN 16
 #define CLUB_NAME_LEN 24
 #define SQUAD_SIZE 8        /* 5 titulaires (dont le gardien en position 0) + 3 remplacants */

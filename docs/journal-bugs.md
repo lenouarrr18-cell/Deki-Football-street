@@ -31,6 +31,11 @@
 | 27 | 2.1 | Le ballon tournait toujours autour du même axe, même en roulant de côté | rotation calculée comme un angle unique sur l'axe X | orientation 3D intégrée selon la vitesse réelle (roulement + effet) | corrigé (2.2) |
 | 28 | 2.1 | À faible framerate, ballon qui traversait joueurs et poteaux, contacts manqués | simulation avancée d'un seul `dt` variable | pas fixe de 1/60 s au plus, jusqu'à 6 pas par image ; test à 20 i/s | corrigé (2.2) |
 | 29 | 2.1 | Classement de carrière lu hors bornes avec une sauvegarde corrompue (nombre d'équipes < 2) | tableau d'ordre non initialisé | bornes vérifiées, tableau initialisé | corrigé (2.2, trouvé par clang-tidy) |
+| 30 | 3.0 (dév.) | Des clubs montaient de plusieurs divisions en une saison | montées appliquées division par division pendant le calcul des classements | tous les classements calculés avant d'appliquer les montées | corrigé (trouvé par `career_test`) |
+| 31 | 3.0 (dév.) | Monde qui s'appauvrissait puis s'enrichissait sur 30 saisons | progression, potentiel et jeunes mal réglés | courbes d'âge et de potentiel réglées ; moyennes des divisions stables sur 30 saisons | corrigé (test d'équilibrage) |
+| 32 | 3.0 (dév.) | Relecture d'une carrière : places vides de prospects remplies d'attributs à 50 | la validation corrigeait aussi les joueurs vides | joueurs sans nom remis à zéro | corrigé (trouvé par `unit_test`) |
+| 33 | 3.0 (dév.) | Menu des emplacements lu hors bornes en revenant du menu principal | curseur hérité de l'écran précédent | curseur borné à chaque écran de carrière | corrigé (trouvé par ASan dans `ui_smoke_test`) |
+| 34 | 3.0 (dév.) | Colonnes des classements et listes décalées | alignement par espaces avec une police proportionnelle | colonnes placées au pixel, nombres alignés à droite | corrigé (vu sur les captures) |
 
 Liste complète des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md).
 

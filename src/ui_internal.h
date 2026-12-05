@@ -1,7 +1,7 @@
 /*
  * Etat partage entre les modules d'interface :
  *   ui.c        menus, exhibition, options, match, pause, remplacements, resultat, tutoriel
- *   ui_career.c carrieres equipe et joueur
+ *   ui_career*.c carrieres equipe et joueur (voir ui_career_internal.h)
  *   ui_editor.c editeurs de clubs et de joueurs, clavier virtuel
  */
 #ifndef DEKI_UI_INTERNAL_H
@@ -18,8 +18,11 @@
 typedef enum {
     SCREEN_MAIN, SCREEN_EXHIBITION, SCREEN_OPTIONS, SCREEN_CONTROLS, SCREEN_CREDITS,
     SCREEN_MATCH, SCREEN_PAUSE, SCREEN_SUBS, SCREEN_RESULT,
-    SCREEN_CAREER_MENU, SCREEN_CAREER_PICK, SCREEN_CAREER_HUB, SCREEN_CAREER_TABLE, SCREEN_CAREER_SQUAD,
-    SCREEN_CAREER_MARKET, SCREEN_CAREER_TRAINING, SCREEN_CAREER_PROGRESS,
+    /* ecrans de carriere : contigus, de SCREEN_CAREER_MENU a SCREEN_CAREER_LEGEND */
+    SCREEN_CAREER_MENU, SCREEN_CAREER_PICK, SCREEN_CAREER_HUB, SCREEN_CAREER_PREMATCH, SCREEN_CAREER_POSTMATCH,
+    SCREEN_CAREER_TABLE, SCREEN_CAREER_SQUAD, SCREEN_CAREER_TACTICS, SCREEN_CAREER_MARKET, SCREEN_CAREER_OFFERS,
+    SCREEN_CAREER_CLUB, SCREEN_CAREER_SCOUT, SCREEN_CAREER_TRAINING, SCREEN_CAREER_PROGRESS, SCREEN_CAREER_SHOP,
+    SCREEN_CAREER_INBOX, SCREEN_CAREER_EVENT, SCREEN_CAREER_SEASON_END, SCREEN_CAREER_HISTORY, SCREEN_CAREER_LEGEND,
     SCREEN_EDITOR_MENU, SCREEN_EDIT_CLUB, SCREEN_EDIT_SQUAD, SCREEN_EDIT_PLAYER, SCREEN_KEYBOARD
 } Screen;
 
@@ -89,7 +92,13 @@ void career_update(const InputState *in, float dt);
 void career_draw(float dt);
 void career_match_finished(void);
 void career_forfeit(void);
+/* Ecran de resultat valide : apres-match, ou retour a l'entrainement apres un atelier. */
+void career_after_result(void);
 int career_is_player_mode(void);
+/* Match de carriere joue : atelier d'entrainement (pas de note ni de tactique) */
+int career_in_drill(void);
+/* Carriere equipe : mentalite / style du club applique en match (pause > Tactique). */
+void career_tactics_changed(int mentality, int style);
 
 /* editeurs (ui_editor.c) */
 void editor_open(void);

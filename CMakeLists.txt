@@ -17,11 +17,13 @@ add_executable(${PROJECT_NAME}
     src/savefmt.c
     src/save.c
     src/data.c
-    src/career.c
+    src/career.c src/career_market.c src/career_story.c
     src/anim.c
     src/mesh.c
     src/lang_fr.c
     src/ui_career.c
+    src/ui_career_team.c
+    src/ui_career_player.c
     src/ui_editor.c
     src/ui_home.c
     src/font.c
@@ -54,5 +56,5 @@ create_pbp_file(
     TITLE "DEKI FOOTBALL STREET"
     ICON_PATH ${CMAKE_SOURCE_DIR}/assets/ICON0.PNG
     BACKGROUND_PATH ${CMAKE_SOURCE_DIR}/assets/PIC1.PNG
-    VERSION 02.20
+    VERSION 03.00
 )

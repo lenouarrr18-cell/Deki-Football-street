@@ -84,6 +84,13 @@ static const float formations[MAX_TEAM_SIZE][MAX_TEAM_SIZE][2] = {
     { { -0.60f, -0.30f }, { -0.60f, 0.30f }, { -0.35f, -0.55f }, { -0.35f, 0.55f }, { -0.15f, -0.20f }, { -0.08f, 0.20f } },
 };
 
+/* Dispositions des 4 joueurs de champ (carriere : 1-2-1, 2-1-1, 1-1-2 ; le 2-2 est la table ci-dessus). */
+static const float formations4[3][4][2] = {
+    { { -0.60f, 0.0f }, { -0.30f, -0.45f }, { -0.30f, 0.45f }, { -0.08f, 0.0f } },
+    { { -0.55f, -0.40f }, { -0.55f, 0.40f }, { -0.28f, 0.0f }, { -0.08f, 0.0f } },
+    { { -0.55f, 0.0f }, { -0.30f, 0.0f }, { -0.10f, -0.32f }, { -0.10f, 0.32f } },
+};
+
 static void generic_player(PlayerData *d, int team, int k)
 {
     memset(d, 0, sizeof *d);
@@ -123,6 +130,8 @@ static void setup_team(Match *m, int t, const TeamSetup *setup)
         mt->bench_count = setup->bench_count;
         mt->subs_left = 3;
         mt->ai_subs = setup->ai_subs;
+        for (int i = 0; i < 3; i++) mt->takers[i] = setup->takers[i] >= 0 && setup->takers[i] <= SQUAD_SIZE ? setup->takers[i] : 0;
+        mt->mentality = setup->mentality < -1 ? -1 : setup->mentality > 1 ? 1 : setup->mentality;
     } else {
         snprintf(mt->name, CLUB_NAME_LEN, "%s", generic_names[t]);
         memcpy(mt->abbr, t == 0 ? "VER" : "JAU", 4);
@@ -141,6 +150,7 @@ static void setup_team(Match *m, int t, const TeamSetup *setup)
             if (idx < 0 || idx >= SQUAD_SIZE) idx = k % SQUAD_SIZE;
             p->squad_index = idx;
             p->data = c->squad[idx];
+            p->traits = setup->traits[idx];
         } else {
             p->squad_index = k;
             generic_player(&p->data, t, k);
@@ -153,8 +163,11 @@ static void setup_team(Match *m, int t, const TeamSetup *setup)
         } else {
             int f = m->has_keeper ? k - 1 : k;
             p->role = ROLE_FIELD;
-            p->home_x = formations[field - 1][f][0] * m->hl * attack_dir(t);
-            p->home_z = formations[field - 1][f][1] * m->hw * attack_dir(t);
+            int fm = c && field == 4 && setup->formation > 0 && setup->formation <= 3 ? setup->formation : 0;
+            const float *pos = fm ? formations4[fm - 1][f] : formations[field - 1][f];
+            p->home_x = pos[0] * m->hl * attack_dir(t);
+            p->home_z = pos[1] * m->hw * attack_dir(t);
+            p->home_x += (float)mt->mentality * 0.1f * m->hl * attack_dir(t);
         }
         p->stamina = 1.0f;
     }
@@ -343,7 +356,7 @@ void pass_to_point(Match *m, int pi, int receiver, float tx, float tz, float lof
     Player *p = &m->players[pi];
     float d = dist2d(p->x, p->z, tx, tz);
     float dx = tx - p->x, dz = tz - p->z;
-    rotate(&dx, &dz, (rnd(m) * 2.0f - 1.0f) * 0.15f * (1.0f - A(p, ATTR_PASS)));
+    rotate(&dx, &dz, (rnd(m) * 2.0f - 1.0f) * 0.15f * (1.0f - A(p, ATTR_PASS)) * ((p->traits & TRAIT_VISION) ? 0.7f : 1.0f));
     float power = clampf(d * 1.3f + 4.0f, 7.0f, 17.0f);
     if (loft > 2.0f) power = clampf(d * 0.95f + 3.0f, 6.0f, 15.0f);
     kick(m, pi, dx, dz, power, loft);
@@ -398,6 +411,8 @@ void shoot_aimed(Match *m, int pi, float aim_z, float charge, int mode)
     if ((p->data.foot == 1) != (aim_z * s > 0.0f) && rnd(m) < 0.3f) err *= 1.35f;   /* mauvais pied */
     err *= 0.7f + 0.6f * charge * charge;                                            /* frappe en force */
     if (!m->has_keeper) err *= 0.75f;   /* petit but : frappe a ras de terre, plus facile a cadrer */
+    if (p->traits & TRAIT_FINISHER) err *= 0.75f;
+    if ((p->traits & TRAIT_PENALTY) && (m->so_live || (m->setpiece && m->restart_type == RESTART_PENALTY))) err *= 0.5f;
 
     float power, height;
     if (mode == 2) {                    /* pique : leve par-dessus le gardien, retombe sous la barre */
@@ -425,7 +440,7 @@ void shoot_aimed(Match *m, int pi, float aim_z, float charge, int mode)
         float ang = 0.13f * side * s;
         rotate(&ux, &uz, -ang);
         kick(m, pi, ux, uz, power, vy);
-        b->curl = 2.0f * ang * power / dist;
+        b->curl = 2.0f * ang * power / dist * ((p->traits & TRAIT_CURLER) ? 1.35f : 1.0f);
     } else {
         kick(m, pi, ux, uz, power, vy);
         if (charge > 0.9f && mode == 0) b->curl = (rnd(m) - 0.5f) * 0.25f;     /* ballon flottant */
@@ -576,6 +591,7 @@ static void do_skill_type(Match *m, int pi, float dx, float dz, int type)
     static const float difficulty[SKILL_COUNT] = { 0.15f, 0.1f, 0.05f, 0.0f, 0.3f, 0.35f };
     float success = 0.45f + 0.25f * p->stamina + 0.45f * A(p, ATTR_TECHNIQUE) - difficulty[type];
     p->skill_cooldown = 1.0f;
+    if (p->traits & TRAIT_DRIBBLER) { success += 0.12f; p->skill_cooldown = 0.7f; }
     p->stamina = fmaxf(0.0f, p->stamina - (type == SKILL_FAKE ? 0.06f : 0.14f));
     if (rnd(m) > success) {
         /* rate : touche trop longue, le ballon s'echappe */
@@ -711,6 +727,7 @@ static void commit_foul_sev(Match *m, int tackler, int victim, int severity)
         highlight(m, card == 2 ? HL_RED : HL_YELLOW, tackler);
         if (card == 1) t->yellow++;
         else {
+            stats_of(m, tackler)->reds++;
             t->sinbin_timer = t->yellow >= 1 ? SINBIN_2YELLOW : SINBIN_RED;
             t->yellow = 0;
             t->tackle_timer = 0.0f;
@@ -871,7 +888,7 @@ static int last_defender(Match *m, int team)
 
 float run_speed(const Match *m, const Player *p, float base)
 {
-    float v = base * (0.85f + 0.3f * A(p, ATTR_SPEED));
+    float v = base * (0.85f + 0.3f * A(p, ATTR_SPEED)) * ((p->traits & TRAIT_ROCKET) ? 1.04f : 1.0f);
     if (p->stamina < 0.35f) v *= 0.75f + 0.25f * (p->stamina / 0.35f);
     return v * skill(m, p->team);
 }
@@ -1471,6 +1488,7 @@ static void resolve_control(Match *m)
                 float p_ok = 0.55f + 0.6f * (A(t, ATTR_DEFENSE) - A(v, ATTR_BALANCE)) - (v->shielding ? 0.25f : 0.0f);
                 if (slide) p_ok += 0.1f;
                 if (v->skill_timer > 0.0f) p_ok -= 0.2f;
+                if (t->traits & TRAIT_WALL) p_ok += 0.1f;
                 won = rnd(m) < clampf(p_ok, 0.15f, 0.92f);
                 float dot = sinf(t->face) * sinf(v->face) + cosf(t->face) * cosf(v->face);
                 if (!won) {
@@ -1580,7 +1598,7 @@ int try_cross(Match *m, int pi)
     }
     float dx = tx - p->x, dz = tz - p->z;
     float d = sqrtf(dx * dx + dz * dz);
-    float acc = (1.0f - A(p, ATTR_PASS)) * 0.12f;
+    float acc = (1.0f - A(p, ATTR_PASS)) * 0.12f * ((p->traits & TRAIT_VISION) ? 0.7f : 1.0f);
     rotate(&dx, &dz, (rnd(m) - 0.5f) * acc);
     float power = clampf(d * 0.9f + 3.0f, 8.0f, 17.0f);
     float t = d / power;
@@ -1702,6 +1720,7 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
     } else if (in->switch_player && m->lock_human) {
         /* carriere joueur : L = demander la passe */
         int c = b->controller;
+        m->call_flash = 1.0f;
         if (c >= 0 && m->players[c].team == p->team && rnd(m) < 0.4f + 0.6f * A(&m->players[c], ATTR_PASS))
             pass_to_point(m, c, i, p->x + p->vx * 0.4f, p->z + p->vz * 0.4f, 0.5f);
     } else if (in->pass_held && b->controller >= 0 && m->players[b->controller].team != p->team) {
@@ -1773,8 +1792,10 @@ static void shoulder_duel(Match *m, int i, int j)
     Player *a = &m->players[i], *c = &m->players[j];
     Ball *b = &m->ball;
     float va = sqrtf(a->vx * a->vx + a->vz * a->vz), vc = sqrtf(c->vx * c->vx + c->vz * c->vz);
-    float sa = A(a, ATTR_BALANCE) * 1.2f + va * 0.06f + (a->shielding ? 0.4f : 0.0f) + rnd(m) * 0.8f;
-    float sc = A(c, ATTR_BALANCE) * 1.2f + vc * 0.06f + (c->shielding ? 0.4f : 0.0f) + rnd(m) * 0.8f;
+    float sa = A(a, ATTR_BALANCE) * 1.2f + va * 0.06f + (a->shielding ? 0.4f : 0.0f) + rnd(m) * 0.8f
+             + ((a->traits & TRAIT_WALL) ? 0.35f : 0.0f);
+    float sc = A(c, ATTR_BALANCE) * 1.2f + vc * 0.06f + (c->shielding ? 0.4f : 0.0f) + rnd(m) * 0.8f
+             + ((c->traits & TRAIT_WALL) ? 0.35f : 0.0f);
     if (fabsf(sa - sc) < 0.25f) return;                 /* epaule contre epaule, personne ne cede */
     int loser = sa > sc ? j : i, winner = sa > sc ? i : j;
     Player *l = &m->players[loser], *w = &m->players[winner];
@@ -1981,7 +2002,7 @@ integrate:
         {
             /* endurance : se vide en courant vite, remonte au calme (§6.1) */
             float v = sqrtf(p->vx * p->vx + p->vz * p->vz);
-            float eff = 1.3f - 0.6f * A(p, ATTR_STAMINA);
+            float eff = (1.3f - 0.6f * A(p, ATTR_STAMINA)) * ((p->traits & TRAIT_ENGINE) ? 0.7f : 1.0f);
             if (is_human && in->sprint && v > 6.2f)
                 p->stamina = fmaxf(0.0f, p->stamina - 0.12f * eff * dt);
             else if (!is_human && v > 5.0f)
@@ -2136,6 +2157,7 @@ static void match_step(Match *m, const InputState *in, float dt)
     cur_in = in;
     press_mate = -1;
     if (m->human >= 0 && m->ball.controller != m->human) m->shot_charge = -1.0f;
+    if (m->call_flash > 0.0f) m->call_flash -= dt;
     switch (m->state) {
     case STATE_PLAYING:
         /* tutoriel : pas de coup d'envoi a jouer, le joueur part balle au pied */
@@ -2206,6 +2228,17 @@ static void match_step(Match *m, const InputState *in, float dt)
 /* Pas de simulation fixe : une image longue (PSP sous 60 images/s, ralenti) est decoupee en pas de
  * 1/60 s au plus, pour une physique identique quel que soit le framerate. Les appuis (fronts) ne
  * comptent qu'au premier pas ; evenements et fait de jeu sont cumules sur l'image. */
+void match_set_mentality(Match *m, int team, int mentality)
+{
+    if (team < 0 || team > 1) return;
+    mentality = mentality < -1 ? -1 : mentality > 1 ? 1 : mentality;
+    MatchTeam *mt = &m->teams[team];
+    float shift = (float)(mentality - mt->mentality) * 0.1f * m->hl * attack_dir(team);
+    for (int i = team * m->team_size; i < (team + 1) * m->team_size; i++)
+        if (m->players[i].role == ROLE_FIELD) m->players[i].home_x += shift;
+    mt->mentality = mentality;
+}
+
 void match_update(Match *m, const InputState *in, float dt)
 {
     const float max_step = 1.0f / 60.0f + 1e-4f;

@@ -48,6 +48,18 @@ static void setup_wall(Match *m, int team, float x, float z)
     }
 }
 
+/* Tireur designe par l'entraineur (carriere) : -1 s'il n'est pas sur le terrain. */
+static int designated_taker(const Match *m, int team, int kind)
+{
+    int want = m->teams[team].takers[kind] - 1;
+    if (want < 0) return -1;
+    for (int i = team * m->team_size; i < (team + 1) * m->team_size; i++) {
+        const Player *p = &m->players[i];
+        if (p->squad_index == want && p->role == ROLE_FIELD && active(p)) return i;
+    }
+    return -1;
+}
+
 void start_restart(Match *m, RestartType type, int team, float x, float z, int taker)
 {
     /* seance de tirs au but : un ballon sorti apres le tir compte comme un tir manque */
@@ -63,6 +75,11 @@ void start_restart(Match *m, RestartType type, int team, float x, float z, int t
         if (type == RESTART_GOALKICK && m->has_keeper) taker = keeper_of(m, team);
         else if (type == RESTART_PENALTY) taker = best_shooter(m, team);
         else taker = nearest_of_team(m, team, x, z, 0);
+        int want = -1;
+        if (type == RESTART_PENALTY) want = designated_taker(m, team, 0);
+        else if (type == RESTART_FREEKICK && x * attack_dir(team) > 0.0f) want = designated_taker(m, team, 1);
+        else if (type == RESTART_CORNER) want = designated_taker(m, team, 2);
+        if (want >= 0) taker = want;
     }
     m->restart_taker = taker;
     m->wall_n = 0;

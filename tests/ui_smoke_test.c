@@ -6,7 +6,8 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "../src/ui_internal.h"
+#include <stdlib.h>
+#include "../src/ui_career_internal.h"
 #include "../src/font.h"
 
 static int overflow_count = 0;
@@ -49,8 +50,8 @@ void render_set_preview_kit(int p, uint32_t s) { (void)p; (void)s; }
 void input_set_preset(int p) { (void)p; }
 
 /* ---------- carte memoire en RAM (passe par les vrais formats) ---------- */
-static unsigned char f_opt[OPTIONS_MAX_BYTES], f_clubs[CLUBS_MAX_BYTES], f_car[2][CAREER_MAX_BYTES];
-static int n_opt, n_clubs, n_car[2];
+static unsigned char f_opt[OPTIONS_MAX_BYTES], f_clubs[CLUBS_MAX_BYTES], f_car[6][CAREER_MAX_BYTES];
+static int n_opt, n_clubs, n_car[6];
 SaveResult save_load_options(Options *o) { if (n_opt && options_deserialize(o, f_opt, n_opt)) return SAVE_OK; options_default(o); return SAVE_NONE; }
 SaveResult save_write_options(const Options *o) { n_opt = options_serialize(o, f_opt, sizeof f_opt); return n_opt ? SAVE_OK : SAVE_WRITE_ERROR; }
 SaveResult save_load_clubs(CustomClubs *c) { if (n_clubs && clubs_deserialize(c, f_clubs, n_clubs)) return SAVE_OK; c->count = 0; return SAVE_NONE; }
@@ -112,6 +113,67 @@ static void play_out(void)
         Key k = (f % 97 == 0) ? K_SQ : (f % 61 == 0) ? K_X : (f % 233 == 0) ? K_TRI : K_NONE;
         frame(k, (f / 90) % 2 ? 1.0f : -0.3f, (f / 50) % 3 - 1.0f, f % 300 < 100);
     }
+}
+
+
+/* retourne au tableau de bord de carriere (evenements resolus, fenetres fermees) */
+static void to_hub(void)
+{
+    for (int i = 0; i < 20 && screen != SCREEN_CAREER_HUB; i++) {
+        if (screen == SCREEN_CAREER_EVENT || screen == SCREEN_CAREER_POSTMATCH || screen == SCREEN_RESULT) press(K_X);
+        else if (screen == SCREEN_MATCH) { press(K_START); cursor = 0; press(K_UP); press(K_X); }
+        else press(K_O);
+    }
+    wait(1);
+    if (screen == SCREEN_CAREER_EVENT) { press(K_X); }
+}
+
+/* ouvre chaque entree du tableau de bord et y appuie sur quelques touches */
+static void visit_hub(void)
+{
+    static const Key keys[] = { K_DOWN, K_RIGHT, K_X, K_LEFT, K_DOWN, K_X, K_SQ, K_TRI, K_UP, K_X, K_RIGHT, K_DOWN };
+    for (int item = 1; item < career_hub_count() - 1; item++) {
+        to_hub();
+        int before = career.season * 100 + career.week;
+        cursor = item; press(K_X);
+        if (screen == SCREEN_CAREER_LEGEND || career.phase == PHASE_RETIRED) return;
+        for (unsigned k = 0; k < sizeof keys / sizeof keys[0] && screen != SCREEN_CAREER_HUB; k++) {
+            if (screen == SCREEN_MATCH || screen == SCREEN_MAIN) break;
+            press(keys[k]);
+        }
+        CHECK(career.season * 100 + career.week == before || screen != SCREEN_MATCH, "visite sans match (%d)", item);
+        if (screen == SCREEN_MATCH) { press(K_START); cursor = 0; press(K_UP); press(K_X); }
+        CHECK(screen != SCREEN_MAIN, "visite : retour au menu principal (%d)", item);
+    }
+    to_hub();
+}
+
+/* une semaine de carriere : match joue (play) ou simule, bilan de fin de saison, offres */
+static void season_step(int play)
+{
+    to_hub();
+    if (getenv("DBG")) printf("step: screen %d phase %d season %d week %d\n", screen, career.phase, career.season, career.week);
+    cursor = 0; press(K_X);
+    if (screen == SCREEN_CAREER_PREMATCH) {
+        if (play) {
+            cursor = 0; press(K_X);
+            if (screen == SCREEN_MATCH) {
+                play_out();
+                CHECK(screen == SCREEN_RESULT, "fin de match de carriere");
+                press(K_X);
+                CHECK(screen == SCREEN_CAREER_POSTMATCH, "apres-match (%d)", screen);
+            }
+        } else {
+            /* Simuler : avant-derniere entree */
+            cursor = 0; press(K_UP); press(K_UP); press(K_X);
+        }
+        press(K_X);
+    } else if (screen == SCREEN_CAREER_SEASON_END) {
+        cursor = 0; press(K_X);
+    } else if (screen == SCREEN_CAREER_OFFERS) {
+        cursor = 0; press(K_X);
+    }
+    to_hub();
 }
 
 int main(void)
@@ -187,57 +249,77 @@ int main(void)
     press(K_START); cursor = 0; press(K_UP); press(K_X);
     CHECK(screen == SCREEN_MAIN, "sortie du tutoriel");
 
-    /* carriere equipe : choix du club cree, matchs, effectif, marche, entrainement */
+    /* carriere equipe : emplacements, choix du club, tous les ecrans du tableau de bord, saisons */
     select_main(1);
     CHECK(screen == SCREEN_CAREER_MENU, "menu carriere equipe");
-    press(K_X);                       /* nouvelle carriere */
+    press(K_X);                       /* emplacement 1 libre : nouvelle carriere */
     CHECK(screen == SCREEN_CAREER_PICK, "choix du club");
-    press(K_LEFT); press(K_X);        /* club cree */
+    press(K_LEFT); press(K_X);
     CHECK(screen == SCREEN_CAREER_HUB, "tableau de bord");
-    presses(K_DOWN, 2); press(K_X); press(K_X); press(K_DOWN); press(K_X); press(K_O);   /* echange */
-    cursor = 0; presses(K_DOWN, 3); press(K_X);
-    CHECK(screen == SCREEN_CAREER_MARKET, "marche");
-    press(K_X); press(K_X); press(K_O);
-    press(K_DOWN); press(K_X); press(K_DOWN); press(K_X); press(K_O);   /* entrainement */
-    cursor = 0; press(K_DOWN); press(K_X); press(K_O);           /* classement */
-    for (int m = 0; m < 12; m++) {
-        cursor = 0;
-        press(K_X);                   /* jouer / competition suivante */
-        if (screen == SCREEN_MATCH) {
-            if (m == 1) { press(K_START); cursor = 0; press(K_UP); press(K_X); continue; }   /* abandon */
-            play_out();
-            CHECK(screen == SCREEN_RESULT, "fin de match de carriere");
-            press(K_X);
-        }
-        CHECK(screen == SCREEN_CAREER_HUB, "retour au tableau de bord (%d)", screen);
-    }
-    presses(K_DOWN, 1); press(K_X); press(K_O);   /* classement apres matchs */
+    visit_hub();
+    for (int m = 0; m < 40 && career.season < 2; m++) season_step(m < 2);
+    CHECK(career.season >= 2, "deux saisons jouees (saison %d)", career.season);
+    visit_hub();
+    to_hub();
     cursor = 0; press(K_UP); press(K_X);           /* sauvegarder et quitter */
     CHECK(screen == SCREEN_MAIN && n_car[0] > 0, "carriere sauvegardee");
     select_main(1); press(K_X);                   /* continuer */
     CHECK(screen == SCREEN_CAREER_HUB, "continuer la carriere");
     go_main();
+    select_main(1); press(K_TRI); press(K_TRI);   /* remplacer : nouvelle carriere */
+    CHECK(screen == SCREEN_CAREER_PICK, "remplacer une carriere");
+    press(K_O);
+    CHECK(screen == SCREEN_CAREER_MENU, "retour aux emplacements");
+    go_main();
 
-    /* carriere joueur : creation de l'avatar, matchs, progression */
+    /* carriere joueur : creation de l'avatar, ateliers, matchs, progression, retraite */
     select_main(2);
     press(K_X);
     CHECK(screen == SCREEN_EDIT_PLAYER, "creation de l'avatar");
     presses(K_DOWN, 2); presses(K_RIGHT, 5);      /* poste : jamais gardien */
     presses(K_DOWN, 6); press(K_X);               /* valider */
     CHECK(screen == SCREEN_CAREER_HUB, "hub carriere joueur (%d)", screen);
-    for (int m = 0; m < 4; m++) {
-        cursor = 0; press(K_X);
-        if (screen == SCREEN_MATCH) {
-            CHECK(game.lock_human && game.players[game.human].role == ROLE_FIELD, "avatar controle");
-            play_out();
-            press(K_X);
-        }
+    visit_hub();
+    cursor = 5; press(K_X);                       /* entrainement : atelier joue */
+    CHECK(screen == SCREEN_CAREER_TRAINING, "ateliers");
+    press(K_X);
+    CHECK(screen == SCREEN_MATCH && career_in_drill(), "atelier lance");
+    play_out();
+    CHECK(screen == SCREEN_RESULT, "fin de l'atelier");
+    press(K_X);
+    CHECK(screen == SCREEN_CAREER_TRAINING && career.drill_done, "retour aux ateliers");
+    press(K_O);
+    for (int m = 0; m < 40 && career.season < 1; m++) {
+        if (screen == SCREEN_CAREER_HUB && m < 3) {
+            cursor = 0; press(K_X);
+            if (screen == SCREEN_CAREER_PREMATCH) {
+                cursor = 0; press(K_X);
+                if (screen == SCREEN_MATCH) {
+                    CHECK(game.lock_human && game.players[game.human].role == ROLE_FIELD, "avatar controle");
+                    play_out();
+                    press(K_X);
+                    CHECK(screen == SCREEN_CAREER_POSTMATCH, "apres-match joueur (%d)", screen);
+                }
+            }
+            to_hub();
+        } else season_step(0);
     }
-    cursor = 0; presses(K_DOWN, 3); press(K_X);
+    CHECK(career.season >= 1, "saison joueur terminee");
+    to_hub();
+    cursor = 4; press(K_X);
     CHECK(screen == SCREEN_CAREER_PROGRESS, "progression");
-    presses(K_X, 5); press(K_DOWN); presses(K_X, 5); press(K_O);
+    presses(K_X, 5); press(K_DOWN); presses(K_X, 5); presses(K_DOWN, 8); press(K_X); press(K_O);
+    /* retraite : l'avatar vieillit, raccroche, puis devient entraineur */
+    to_hub();
+    career.clubs[career.club].squad[career.avatar].age = 34;
+    cursor = 0; press(K_UP); press(K_UP); press(K_X); press(K_X);
+    CHECK(screen == SCREEN_CAREER_LEGEND, "ecran de legende (%d)", screen);
+    cursor = 0; press(K_X);
+    CHECK(screen == SCREEN_CAREER_HUB && career.mode == CAREER_TEAM && n_car[1] > 0, "devenir entraineur");
+    visit_hub();
+    to_hub();
     cursor = 0; press(K_UP); press(K_X);
-    CHECK(screen == SCREEN_MAIN && n_car[1] > 0, "carriere joueur sauvegardee");
+    CHECK(screen == SCREEN_MAIN && n_car[3] > 0, "carriere joueur sauvegardee");
 
     /* les options sauvegardees se relisent */
     Options o;
