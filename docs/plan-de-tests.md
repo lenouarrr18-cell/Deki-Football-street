@@ -8,11 +8,11 @@
 |---|---|
 | `sim_test` | plongeons des gardiens ; aucune parade dans son propre but ; poteaux ; tir placé enroulé, piqué, visée au stick ; cartons et exclusions temporaires (l'exclu ne touche plus le ballon, puis revient) ; une-deux et changement de joueur directionnel ; gestes selon la direction ; tir chargé (jauge) ; modes de changement de joueur (manuel, semi-assisté, assisté, L vers le candidat) ; 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
 | `career_test` | monde persistant : structure de la saison, carrière invaincue jusqu'à l'élite (5 championnats, 5 coupes), relégation et limogeage ; marché (recherche, contre-proposition, refus, agent libre, mercato fermé, installations, recruteur, vente, échanges) ; tous les événements et leurs choix ; carrière joueur jusqu'à la retraite et reconversion ; conversion des sauvegardes v1 ; équilibrage 3 × 20 saisons (champions variés, argent borné, âge moyen stable, note max ≤ 92) |
-| `unit_test` | options (v1 à v4), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation |
+| `unit_test` | options (v1 à v5), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation |
 | `anim_test` | 546 poses (course, frappe des deux pieds, tête, volée, piqué, tacle debout et glissé, déséquilibre, jockey, inclinaison, gestes, protection, gardien, plongeon des deux côtés, poing, sortie, relance, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
-| `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (emplacements, tous les écrans du tableau de bord, 2 saisons jouées / simulées, limogeage, remplacement d'une carrière), carrière joueur (atelier joué, matchs, progression, retraite, devenir entraîneur) ; aucun texte hors écran ; AddressSanitizer et UBSan |
+| `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (emplacements, tous les écrans du tableau de bord, 2 saisons jouées / simulées, limogeage, remplacement d'une carrière, cérémonie du trophée), carrière joueur (atelier joué, matchs, progression, retraite, devenir entraîneur) ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 3.0)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 3.1)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -21,6 +21,20 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Menu principal : 8 entrées, musique, match de démonstration derrière
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
+
+### Nouveautés 3.1 (présentation télé)
+- [ ] Avant-match : survol, entrée des joueurs, alignement, compositions des deux équipes ; X passe ; START met en pause puis reprend la séquence
+- [ ] Titre de l'avant-match en carrière : journée / tour de coupe ; « Derby » contre le rival
+- [ ] Pas d'avant-match au tutoriel, à l'atelier, ni pour une entrée à la mi-temps
+- [ ] Mi-temps (au milieu du chrono) puis fin du match : score, buteurs, barres de statistiques ; X reprend / continue
+- [ ] Ralenti : nom de l'angle affiché, Gauche/Droite change d'angle, second passage automatique, X passe
+- [ ] Bandeau de but après la reprise : minute, buteur, « doublé » / « coup du chapeau »
+- [ ] Commentaire : égalisation, avantage, phrases d'ambiance quand il ne se passe rien, « Plus qu'une minute », « Dernières secondes »
+- [ ] Fin de saison gagnée (titre ou coupe) : cérémonie du trophée, puis bilan ; une seule fois par saison
+- [ ] Options > Présentation télé = Non : aucune séquence, ni cérémonie ; conservé après redémarrage
+- [ ] Menus : volet animé entre les écrans, pas de ralentissement visible
+- [ ] fps pendant l'avant-match et la cérémonie (confettis) sur PSP / PPSSPP
+- [ ] Crédits : « version 3.1 »
 
 ### Nouveautés 3.0 (carrières)
 - [ ] Emplacements : créer 2 carrières dans le même mode, continuer chacune, remplacer (Triangle ×2), effacer (Carré ×2)

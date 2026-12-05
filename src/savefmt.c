@@ -5,6 +5,7 @@
 #define OPTIONS_V2_BYTES 18
 #define OPTIONS_V3_BYTES 19
 #define OPTIONS_V4_BYTES 21
+#define OPTIONS_V5_BYTES 22
 
 unsigned int crc32_bytes(const unsigned char *data, int len)
 {
@@ -69,11 +70,12 @@ void options_default(Options *o)
     o->switch_mode = 1;
     o->show_radar = 1;
     o->replays = 1;
+    o->tv = 1;
 }
 
 int options_serialize(const Options *o, unsigned char *buf, int cap)
 {
-    unsigned char pl[OPTIONS_V4_BYTES];
+    unsigned char pl[OPTIONS_V5_BYTES];
     pl[0] = (unsigned char)o->exhibition.team_size;
     pl[1] = (unsigned char)o->exhibition.goal_type;
     pl[2] = (unsigned char)o->exhibition.duration_min;
@@ -98,7 +100,9 @@ int options_serialize(const Options *o, unsigned char *buf, int cap)
     /* ajouts de la version 4 */
     pl[19] = (unsigned char)(o->show_radar ? 1 : 0);
     pl[20] = (unsigned char)(o->replays ? 1 : 0);
-    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V4_BYTES);
+    /* ajout de la version 5 */
+    pl[21] = (unsigned char)(o->tv ? 1 : 0);
+    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V5_BYTES);
 }
 
 int options_deserialize(Options *o, const unsigned char *buf, int len)
@@ -110,6 +114,7 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
     if (version >= 2 && size < OPTIONS_V2_BYTES) return 0;
     if (version >= 3 && size < OPTIONS_V3_BYTES) return 0;
     if (version >= 4 && size < OPTIONS_V4_BYTES) return 0;
+    if (version >= 5 && size < OPTIONS_V5_BYTES) return 0;
 
     Options d;
     options_default(&d);
@@ -139,6 +144,7 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
         o->show_radar = pl[19] ? 1 : 0;
         o->replays = pl[20] ? 1 : 0;
     }
+    if (version >= 5) o->tv = pl[21] ? 1 : 0;
     return 1;
 }
 

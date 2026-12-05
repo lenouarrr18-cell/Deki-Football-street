@@ -50,6 +50,7 @@ static void play(int surface, int bounds, const char *name, int with_goal)
     options.exhibition.team_size = 5;
     cursor = MAIN_EXHIBITION; in.confirm = 1; step(&in);
     in.start = 1; step(&in);
+    in.confirm = 1; step(&in);      /* passer l'avant-match */
     for (int k = 0; k < 150; k++) { in.move_x = 1.0f; step(&in); }
     snap(name);
     if (with_goal) {
@@ -60,6 +61,8 @@ static void play(int surface, int bounds, const char *name, int with_goal)
             in.move_x = (fr / 120) % 2 ? 1.0f : -1.0f;
             in.move_z = (fr / 75) % 3 - 1.0f;
             if (fr % 40 == 0) in.shoot = 1;
+            /* ralenti : trois changements d'angle (Droite) */
+            if (goal_fr >= 0 && (fr == goal_fr + 200 || fr == goal_fr + 260 || fr == goal_fr + 320)) in.right = 1;
             ui_update(&in, 1.0f / 60.0f);
             memset(&in, 0, sizeof in);
             if (screen != SCREEN_MATCH) break;
@@ -77,7 +80,10 @@ static void play(int surface, int bounds, const char *name, int with_goal)
             if (action) snap(buf);
             int want = goal_fr < 0 && game.state == STATE_GOAL && game.state_timer < GOAL_PAUSE - 0.5f;
             if (want) { goal_fr = fr; snprintf(buf, sizeof buf, "%s_but", name); snap(buf); }
-            if (goal_fr >= 0 && fr == goal_fr + 150) { snprintf(buf, sizeof buf, "%s_ralenti", name); snap(buf); got_replay = 1; }
+            if (goal_fr >= 0 && fr == goal_fr + 150) { snprintf(buf, sizeof buf, "%s_ralenti", name); snap(buf); }
+            if (goal_fr >= 0 && fr == goal_fr + 230) { snprintf(buf, sizeof buf, "%s_ralenti_but", name); snap(buf); }
+            if (goal_fr >= 0 && fr == goal_fr + 290) { snprintf(buf, sizeof buf, "%s_ralenti_large", name); snap(buf); }
+            if (goal_fr >= 0 && fr == goal_fr + 350) { snprintf(buf, sizeof buf, "%s_ralenti_grosplan", name); snap(buf); got_replay = 1; }
             if (got_replay && got_dive && got_head && got_slide) break;
         }
     }
@@ -101,6 +107,7 @@ static void set_pieces(void)
     options.exhibition.goal_type = GOAL_HANDBALL;
     cursor = MAIN_EXHIBITION; in.confirm = 1; step(&in);
     in.start = 1; step(&in);
+    in.confirm = 1; step(&in);      /* passer l'avant-match */
     /* faute a 9 m du but adverse */
     for (int tries = 0; tries < 400 && !(game.state == STATE_RESTART && game.restart_type == RESTART_FREEKICK); tries++) {
         game.setpiece = 0; game.ball.controller = -1; game.state = STATE_PLAYING;
@@ -157,6 +164,51 @@ static void set_pieces(void)
     snap("scene_tab_fin");
 }
 
+/* presentation tele : avant-match, mi-temps, fin de match, ceremonies du trophee */
+static void tv_scenes(void)
+{
+    InputState in;
+    memset(&in, 0, sizeof in);
+    options.exhibition.surface = SURFACE_DIRT;
+    options.exhibition.bounds = BOUNDS_WALLS;
+    options.exhibition.team_size = 5;
+    options.exhibition.duration_min = 2;
+    cursor = MAIN_EXHIBITION; in.confirm = 1; step(&in);
+    in.start = 1; step(&in);
+    static const struct { int frame; const char *name; } shots[] = {
+        { 100, "tv_survol" }, { 300, "tv_entree" }, { 400, "tv_entree_fin" }, { 500, "tv_compo_dom" }, { 640, "tv_compo_ext" },
+    };
+    int fr = 0;
+    for (unsigned k = 0; k < sizeof shots / sizeof shots[0]; k++) {
+        while (fr < shots[k].frame) { step(&in); fr++; }
+        snap(shots[k].name);
+    }
+    for (int k = 0; k < 400 && tv_active(); k++) step(&in);
+    /* mi-temps */
+    game.time_left = game.settings.duration_min * 30.0f + 0.2f;
+    game.score[0] = 1;
+    for (int k = 0; k < 600 && !tv_active(); k++) step(&in);
+    for (int k = 0; k < 150; k++) step(&in);
+    snap("tv_mitemps");
+    in.confirm = 1; step(&in);
+    /* fin du match */
+    game.time_left = 0.3f;
+    for (int k = 0; k < 900 && !tv_active(); k++) step(&in);
+    for (int k = 0; k < 160; k++) step(&in);
+    snap("tv_fin");
+    in.confirm = 1; step(&in);
+    for (int k = 0; k < 4; k++) step(&in);
+    /* ceremonies : bouclier de championnat puis coupe */
+    tv_trophy_open(&db[3], 2, "CHAMPIONS !", "Saison 1 - Première division", NULL);
+    for (int k = 0; k < 200; k++) step(&in);
+    snap("tv_trophee_championnat");
+    tv_trophy_open(&db[7], 1, "VAINQUEURS DE LA COUPE !", "Saison 2 - Coupe du quartier", NULL);
+    for (int k = 0; k < 300; k++) step(&in);
+    snap("tv_trophee_coupe");
+    go(SCREEN_MAIN);
+    for (int k = 0; k < 3; k++) step(&in);
+}
+
 int main(int argc, char **argv)
 {
     dir = argc > 1 ? argv[1] : ".";
@@ -167,6 +219,7 @@ int main(int argc, char **argv)
     options.home_club = 3;
     for (int k = 0; k < 90; k++) step(&in);
     if (argc > 2 && strcmp(argv[2], "balles") == 0) { set_pieces(); return 0; }   /* balles arretees seules */
+    if (argc > 2 && strcmp(argv[2], "tele") == 0) { tv_scenes(); return 0; }       /* presentation tele seule */
     snap("scene_menu");
     play(SURFACE_DIRT, BOUNDS_WALLS, "scene_terre", 1);
     play(SURFACE_CONCRETE, BOUNDS_OUTS, "scene_beton", 0);

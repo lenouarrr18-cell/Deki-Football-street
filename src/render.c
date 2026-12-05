@@ -88,6 +88,8 @@ static ScePspFVector3 cam_eye = { 0.0f, 14.0f, 18.0f };
 static ScePspFVector3 cam_at = { 0.0f, 0.0f, 0.0f };
 static float anim_time = 0.0f;
 static int cam_distance = 2, cam_height = 2, cam_speed = 2;
+static RenderCine cine;             /* mise en scene « tele » active si cine_on */
+static int cine_on;
 
 /* ---------- generation de la geometrie ---------- */
 
@@ -599,6 +601,12 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
         if (a.celebrate == 1) *face = p->face + a.celebrate_t * 2.5f;   /* l'avion tourne */
         a.speed = 0.0f;
     }
+    if (cine_on && cine.pose_on && cine.pose[i] != CINE_POSE_ENGINE) {
+        a.celebrate = (int)cine.pose[i];
+        a.celebrate_t = cine.pose_t + i * 0.21f;     /* desynchronise les joueurs */
+        if (a.celebrate == 1) *face = p->face + a.celebrate_t * 2.5f;
+        a.speed = 0.0f;
+    }
     return a;
 }
 
@@ -615,7 +623,7 @@ static void draw_player(const Match *m, int i, const uint32_t keepers[2], float 
     lighting(0);
     draw_soft_shadow(p->x + 0.14f, p->z - 0.2f, 0.55f, 0.45f, pal->night ? 120 : 150);
     if (pal->night) draw_soft_shadow(p->x - 0.2f, p->z + 0.18f, 0.5f, 0.4f, 60);   /* second projecteur */
-    if (i == m->human) {
+    if (i == m->human && !cine_on) {
         float pop = m->switch_flash < 0.3f ? (0.3f - m->switch_flash) * 3.0f : 0.0f;
         draw_marker_ring(p->x, p->z, p->face, pop + 0.5f + 0.5f * sinf(anim_time * 6.0f), COL_MARKER);
     }
@@ -630,7 +638,7 @@ static void draw_player(const Match *m, int i, const uint32_t keepers[2], float 
     lighting(0);
 
     /* le joueur controle est signale par l'anneau au sol et l'etiquette du HUD */
-    if (i == next_switch && i != m->human) {
+    if (i == next_switch && i != m->human && !cine_on) {
         /* prochain joueur selectionnable avec L : petit repere blanc */
         draw_marker_ring(p->x, p->z, p->face, 0.25f + 0.15f * sinf(anim_time * 5.0f), COL_NEXT);
     }
@@ -986,23 +994,118 @@ static void draw_decor(const Match *m)
 
 static int replay_cam, replay_cut;
 
-void render_set_replay_camera(int on)
+void render_set_replay_camera(int mode)
 {
-    if (on && !replay_cam) replay_cut = 1;     /* changement de plan net */
-    replay_cam = on;
+    if (mode && mode != replay_cam) replay_cut = 1;     /* changement de plan net */
+    replay_cam = mode;
+}
+
+void render_set_cine(const RenderCine *c)
+{
+    cine_on = c != (const RenderCine *)0;
+    if (c) cine = *c;
+}
+
+/* Trophee en volumes simples : socle, pied, coupe et anses (ou bouclier de championnat). */
+static void draw_trophy(void)
+{
+    float x = cine.trophy_pos[0], y = cine.trophy_pos[1], z = cine.trophy_pos[2], k = cine.trophy_scale;
+    unsigned int metal = render_rgb(cine.trophy_color), base = RGBA(40, 30, 24, 255);
+    unsigned int shine = scale_rgb(metal, 1.2f), inner = shade(metal, 0.55f);
+    draw_soft_shadow(x + 0.1f * k, z - 0.1f * k, 0.5f * k, 0.4f * k, 120);
+    if (y < 0.05f) draw_box(x, y + 0.12f * k, z, 0.5f * k, 0.24f * k, 0.5f * k, anim_time * 0.4f, base);
+    float y0 = y + (y < 0.05f ? 0.24f * k : 0.0f);
+    if (cine.trophy == 2) {
+        /* bouclier : grand disque vertical sur un pied */
+        /* bouclier : disque plein (deux cones tres plats), tranche et embleme */
+        float yc = y0 + 0.75f * k;
+        draw_tube(x, y0, z, x, y0 + 0.35f * k, z, 0.08f * k, 0.06f * k, metal);
+        draw_tube(x, yc, z - 0.04f * k, x, yc, z + 0.04f * k, 0.42f * k, 0.42f * k, shade(metal, 0.8f));
+        draw_tube(x, yc, z + 0.04f * k, x, yc, z + 0.09f * k, 0.42f * k, 0.0f, metal);
+        draw_tube(x, yc, z - 0.04f * k, x, yc, z - 0.09f * k, 0.42f * k, 0.0f, metal);
+        draw_tube(x, yc, z + 0.08f * k, x, yc, z + 0.12f * k, 0.22f * k, 0.0f, shine);
+        return;
+    }
+    draw_tube(x, y0, z, x, y0 + 0.08f * k, z, 0.2f * k, 0.16f * k, metal);
+    draw_tube(x, y0 + 0.08f * k, z, x, y0 + 0.42f * k, z, 0.05f * k, 0.07f * k, metal);
+    draw_tube(x, y0 + 0.42f * k, z, x, y0 + 0.62f * k, z, 0.07f * k, 0.24f * k, metal);
+    draw_tube(x, y0 + 0.62f * k, z, x, y0 + 0.86f * k, z, 0.24f * k, 0.3f * k, shine);
+    draw_tube(x, y0 + 0.86f * k, z, x, y0 + 0.74f * k, z, 0.29f * k, 0.0f, inner);    /* fond de la coupe */
+    float ca = cosf(anim_time * 0.4f), sa = sinf(anim_time * 0.4f);
+    for (int s = -1; s <= 1; s += 2) {
+        float hx = x + s * 0.3f * k * ca, hz = z - s * 0.3f * k * sa;
+        float ox = x + s * 0.45f * k * ca, oz = z - s * 0.45f * k * sa;
+        draw_tube(hx, y0 + 0.82f * k, hz, ox, y0 + 0.74f * k, oz, 0.03f * k, 0.03f * k, metal);
+        draw_tube(ox, y0 + 0.74f * k, oz, hx, y0 + 0.58f * k, hz, 0.03f * k, 0.03f * k, metal);
+    }
+}
+
+/* Pluie de confettis : positions pseudo-aleatoires stables, chute et tourbillon. */
+static void draw_confetti(void)
+{
+    int n = cine.confetti > 96 ? 96 : cine.confetti;
+    unsigned int c0 = render_rgb(cine.confetti_col[0]), c1 = render_rgb(cine.confetti_col[1]);
+    unsigned int c2 = RGBA(250, 245, 230, 255);
+    for (int i = 0; i < n; i++) {
+        unsigned int h = (unsigned int)i * 2654435761u;
+        float rx = ((h >> 4) & 1023) / 1023.0f - 0.5f, rz = ((h >> 14) & 1023) / 1023.0f - 0.5f;
+        float sp = 0.6f + ((h >> 24) & 255) / 255.0f * 0.8f;
+        float fall = fmodf(anim_time * sp + rx * 7.0f + 8.0f, 6.0f);
+        float px = cine.at[0] + rx * 14.0f + sinf(anim_time * 2.0f + i) * 0.4f;
+        float pz = cine.at[2] + rz * 10.0f + cosf(anim_time * 1.7f + i) * 0.4f;
+        unsigned int c = i % 3 == 0 ? c0 : i % 3 == 1 ? c1 : c2;
+        draw_box(px, 6.0f - fall, pz, 0.09f, 0.02f, 0.06f, anim_time * 3.0f + i, c);
+    }
+}
+
+/* Joueur le plus proche du ballon (gros plan du ralenti). */
+static int nearest_to_ball(const Match *m)
+{
+    int best = -1;
+    float bd = 1e9f;
+    for (int i = 0; i < m->num_players; i++) {
+        float dx = m->players[i].x - m->ball.x, dz = m->players[i].z - m->ball.z, d = dx * dx + dz * dz;
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
 }
 
 static void update_camera(const Match *m, float dt)
 {
+    if (cine_on) {
+        cam_eye = (ScePspFVector3){ cine.eye[0], cine.eye[1], cine.eye[2] };
+        cam_at = (ScePspFVector3){ cine.at[0], cine.at[1], cine.at[2] };
+        return;
+    }
     if (replay_cam) {
-        /* ralenti : camera basse et proche, en diagonale depuis le cote du but */
         float side = m->ball.x >= 0.0f ? 1.0f : -1.0f;
         float a = replay_cut ? 1.0f : fminf(1.0f, 3.0f * dt + 0.02f);
         replay_cut = 0;
-        cam_at.x += (m->ball.x - cam_at.x) * a;
-        cam_at.y += (fminf(m->ball.y, 1.5f) * 0.5f + 0.6f - cam_at.y) * a;
-        cam_at.z += (m->ball.z - cam_at.z) * a;
-        float ex = cam_at.x + side * 5.5f, ey = 3.2f, ez = cam_at.z + 8.5f;
+        float tx = m->ball.x, ty = fminf(m->ball.y, 1.5f) * 0.5f + 0.6f, tz = m->ball.z;
+        float ex, ey, ez;
+        switch (replay_cam) {
+        case REPLAY_CAM_GOAL:      /* derriere le but, a hauteur d'homme : le tir arrive vers la camera */
+            ex = side * (m->hl + 5.5f); ey = 2.6f; ez = m->ball.z * 0.35f;
+            break;
+        case REPLAY_CAM_HIGH:      /* plan large en hauteur : toute l'action */
+            tx = m->ball.x * 0.6f; ty = 0.0f; tz = m->ball.z * 0.5f;
+            ex = tx * 0.7f; ey = 10.5f; ez = tz + 12.0f;
+            break;
+        case REPLAY_CAM_CLOSE: {   /* gros plan sur le joueur au ballon */
+            int k = nearest_to_ball(m);
+            if (k >= 0) { tx = (m->players[k].x + m->ball.x) * 0.5f; tz = (m->players[k].z + m->ball.z) * 0.5f; }
+            ty = 1.0f;
+            ex = tx - side * 2.6f; ey = 1.7f; ez = tz + 4.2f;
+            break;
+        }
+        default:                   /* basse et proche, en diagonale depuis le cote du but */
+            ex = tx + side * 5.5f; ey = 3.2f; ez = tz + 8.5f;
+            break;
+        }
+        cam_at.x += (tx - cam_at.x) * a;
+        cam_at.y += (ty - cam_at.y) * a;
+        cam_at.z += (tz - cam_at.z) * a;
+        if (replay_cam == REPLAY_CAM_SIDE) { ex = cam_at.x + side * 5.5f; ez = cam_at.z + 8.5f; }
         cam_eye.x += (ex - cam_eye.x) * a;
         cam_eye.y += (ey - cam_eye.y) * a;
         cam_eye.z += (ez - cam_eye.z) * a;
@@ -1124,11 +1227,16 @@ void render_scene(const Match *m, float dt)
     draw_goal(m, m->hl);
     uint32_t keepers[2];
     keeper_colors(m, keepers);
-    next_switch = m->state == STATE_PLAYING && !m->setpiece ? match_switch_candidate(m) : -1;
-    draw_aim_arrow(m);
+    next_switch = m->state == STATE_PLAYING && !m->setpiece && !cine_on ? match_switch_candidate(m) : -1;
+    if (!cine_on) draw_aim_arrow(m);
     for (int i = 0; i < m->num_players; i++)
         draw_player(m, i, keepers, dt);
 
+    if (cine_on) {
+        if (cine.trophy) draw_trophy();
+        if (cine.confetti) draw_confetti();
+        if (cine.hide_ball) return;
+    }
     const Ball *b = &m->ball;
     float bs = fmaxf(0.12f, 0.26f - b->y * 0.03f);
     draw_soft_shadow(b->x + b->y * 0.3f, b->z - b->y * 0.45f, bs, bs * 0.85f, (int)fmaxf(50.0f, 170.0f - b->y * 30.0f));

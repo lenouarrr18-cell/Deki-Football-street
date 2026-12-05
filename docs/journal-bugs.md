@@ -36,6 +36,9 @@
 | 32 | 3.0 (dév.) | Relecture d'une carrière : places vides de prospects remplies d'attributs à 50 | la validation corrigeait aussi les joueurs vides | joueurs sans nom remis à zéro | corrigé (trouvé par `unit_test`) |
 | 33 | 3.0 (dév.) | Menu des emplacements lu hors bornes en revenant du menu principal | curseur hérité de l'écran précédent | curseur borné à chaque écran de carrière | corrigé (trouvé par ASan dans `ui_smoke_test`) |
 | 34 | 3.0 (dév.) | Colonnes des classements et listes décalées | alignement par espaces avec une police proportionnelle | colonnes placées au pixel, nombres alignés à droite | corrigé (vu sur les captures) |
+| 35 | 3.1 (dév.) | Coupe dorée avec des reflets verts, bouclier creux | éclaircissement des couleurs sans plafond (débordement des composantes) ; disque dessiné comme un tube ouvert | éclaircissement borné, disque plein en deux cônes plats, fond de coupe | corrigé (vu sur les captures) |
+| 36 | 3.1 (dév.) | Textes des bandeaux tele dessinés hors de l'écran pendant leur entrée | glissement depuis l'extérieur de l'écran | glissements courts, bandeau masqué tant qu'il est presque transparent | corrigé (trouvé par `ui_smoke_test`) |
+| 37 | 3.1 (dév.) | Commentaire plus large que son bandeau avec un nom de club très long | nom complet dans les phrases de contexte | abréviation du club si le nom est trop long | corrigé (trouvé par `ui_smoke_test`) |
 
 Liste complète des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md).
 

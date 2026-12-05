@@ -32,6 +32,7 @@ void render_end(void) {}
 void render_clear(unsigned int c) { for (int y = 0; y < SCR_HEIGHT; y++) for (int x = 0; x < SCR_WIDTH; x++) blend_px(x, y, c | 0xFF000000u); }
 void render_set_camera(int a, int b, int c) { (void)a; (void)b; (void)c; }
 void render_set_replay_camera(int on) { (void)on; }
+void render_set_cine(const RenderCine *c) { (void)c; }
 void input_set_preset(int p) { (void)p; }
 unsigned int render_rgb(uint32_t rgb) { return RGBA((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255); }
 
@@ -427,6 +428,7 @@ int main(int argc, char **argv)
     in.back = 1; step(&in);
     cursor = MAIN_EXHIBITION; in.confirm = 1; step(&in);
     in.start = 1; step(&in);                 /* lancer le match */
+    in.confirm = 1; step(&in);               /* passer l'avant-match */
     int saved = 0, shot = 0;
     for (int fr = 0; fr < 60 * 60 * 6 && screen == SCREEN_MATCH; fr++) {
         in.move_x = 1.0f;

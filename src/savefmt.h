@@ -13,7 +13,7 @@
 
 /* ---------- options ---------- */
 
-#define OPTIONS_VERSION 4
+#define OPTIONS_VERSION 5
 #define OPTIONS_MAX_BYTES 64
 
 typedef struct {
@@ -27,6 +27,7 @@ typedef struct {
     int switch_mode;            /* changement de joueur : 0 manuel, 1 semi-assiste, 2 assiste (v3) */
     int show_radar;             /* radar du terrain en bas de l'ecran (v4) */
     int replays;                /* ralenti automatique apres un but (v4) */
+    int tv;                     /* presentation tele : avant-match, mi-temps, fin de match (v5) */
 } Options;
 
 void options_default(Options *o);

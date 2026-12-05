@@ -1,4 +1,4 @@
-# Manuel du joueur — DEKI FOOTBALL STREET 3.0
+# Manuel du joueur — DEKI FOOTBALL STREET 3.1
 
 Football de rue africain en 3D pour PSP et PPSSPP. Du 2 contre 2 au 6 contre 6, sur béton,
 terre battue, synthétique ou terrain urbain, avec des buts de handball ou des petits poteaux.
@@ -19,7 +19,8 @@ bas fait défiler des astuces.
 - **Tutoriel** : 7 étapes guidées (déplacement, sprint, passe, geste, tir, tacle, changement de joueur).
 - **Éditeur de clubs** : jusqu'à 8 clubs personnalisés.
 - **Options** : volumes séparés (général, musique, effets), fps, caméra, préréglage des commandes,
-  changement de joueur (manuel, semi-assisté, assisté), radar du terrain, ralenti après un but.
+  changement de joueur (manuel, semi-assisté, assisté), radar du terrain, ralenti après un but,
+  présentation télé (avant-match, mi-temps, fin de match, trophées).
 - **Commandes** et **Crédits**.
 
 Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/regles.md`.
@@ -32,8 +33,32 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   étiquette au-dessus de lui (numéro, nom, barre d'endurance). Un petit repère blanc indique le
   coéquipier que L sélectionnera.
 - Tir : maintenez le bouton pour remplir la jauge « TIR » (au-dessus du radar), relâchez pour frapper.
-- Après un but : bandeau aux couleurs de l'équipe, puis ralenti de l'action avec une caméra TV
-  (X pour passer ; désactivable dans les Options).
+- Après un but : bandeau aux couleurs de l'équipe, puis ralenti de l'action filmé comme à la
+  télévision : un premier passage depuis le bord du terrain, puis la fin de l'action rejouée plus
+  lentement depuis un autre angle. Gauche/Droite change d'angle (bord du terrain, derrière le but,
+  plan large, gros plan), X passe ; désactivable dans les Options. À la reprise, un bandeau rappelle
+  la minute, le buteur et son total (doublé, coup du chapeau).
+
+## Présentation télé
+
+Activée par défaut (Options > Présentation télé). X ou Rond passe chaque séquence ; START met en pause.
+
+- **Avant-match** : survol du stade avec le titre de la rencontre (match amical, journée de
+  championnat, tour de coupe, « Derby » contre le rival du club), entrée des deux équipes depuis le
+  tunnel, alignement face à la tribune, puis les compositions de chaque équipe (numéro, nom, poste)
+  pendant que la caméra longe la ligne. Pas d'avant-match pour le tutoriel, les ateliers
+  d'entraînement ni quand votre joueur entre à la mi-temps.
+- **Mi-temps** et **fin du match** : plan large du terrain, score, buteurs et statistiques comparées
+  (possession, tirs, passes réussies, tacles) ; à la fin, les vainqueurs fêtent leur victoire
+  (« But en or ! » quand la prolongation est tranchée ainsi).
+- **Commentaire** : en plus des faits de jeu, une phrase de contexte après chaque but (égalisation,
+  prise d'avantage, retournement, but tardif, festival, contre son camp), des phrases d'ambiance
+  pendant les temps calmes (domination, avance gérée, gardien sollicité), la dernière minute, les
+  dernières secondes, le but en or et les tirs au but.
+- **Trophées** : en carrière, un titre de champion, une coupe ou la coupe des nations ouvre une
+  cérémonie en 3D avant le bilan de la saison : trophée sur son socle, joueurs du club en fête,
+  confettis aux couleurs du club, caméra qui tourne autour de la scène.
+- Les menus s'enchaînent avec un volet animé.
 - Les gardiens se placent sur l'angle de tir et avancent quand le ballon approche ; ils sortent dans
   les pieds d'un attaquant seul, captent ou boxent les centres, reculent sur les lobes et plongent
   (ras du sol ou en lucarne) avec un temps de réaction qui dépend de leurs attributs. Une parade

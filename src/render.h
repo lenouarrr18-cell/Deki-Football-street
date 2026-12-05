@@ -27,8 +27,26 @@ void render_end(void);
 unsigned int render_rgb(uint32_t rgb);
 /* Reglages de camera (§6.5), valeurs 0..4. */
 void render_set_camera(int distance, int height, int speed);
-/* camera de ralenti (basse, proche du ballon) */
-void render_set_replay_camera(int on);
+/* Camera de ralenti : 0 = camera du match, sinon un angle REPLAY_CAM_*. */
+enum { REPLAY_CAM_OFF, REPLAY_CAM_SIDE, REPLAY_CAM_GOAL, REPLAY_CAM_HIGH, REPLAY_CAM_CLOSE, REPLAY_CAM_COUNT };
+void render_set_replay_camera(int mode);
+
+/* Mise en scene « tele » (avant-match, ceremonie du trophee) : camera libre, poses imposees,
+ * ballon et reperes caches, trophee et confettis. render_set_cine(NULL) rend la main au match. */
+#define CINE_POSE_ENGINE (-1)       /* pose calculee par le moteur (marche, immobile...) */
+typedef struct {
+    float eye[3], at[3];            /* camera */
+    int hide_ball;
+    int pose_on;
+    signed char pose[MAX_PLAYERS];  /* CINE_POSE_ENGINE ou celebration 0..3 (sauts, avion, genoux, joie) */
+    float pose_t;                   /* temps ecoule dans la celebration */
+    int trophy;                     /* 0 aucun, 1 coupe, 2 bouclier de championnat */
+    float trophy_pos[3], trophy_scale;
+    uint32_t trophy_color;          /* 0xRRGGBB */
+    int confetti;                   /* nombre de confettis (0..96) */
+    uint32_t confetti_col[2];
+} RenderCine;
+void render_set_cine(const RenderCine *c);
 /* Apercu 3D d'un joueur (editeur), a droite de l'ecran ; a appeler apres render_begin. */
 /* Motif et couleur secondaire du maillot du prochain apercu (remis a uni apres chaque apercu). */
 void render_set_preview_kit(int pattern, uint32_t second);

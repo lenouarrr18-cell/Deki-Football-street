@@ -41,6 +41,7 @@ void render_end(void) {}
 unsigned int render_rgb(uint32_t rgb) { return rgb; }
 void render_set_camera(int a, int b, int c) { (void)a; (void)b; (void)c; }
 void render_set_replay_camera(int on) { (void)on; }
+void render_set_cine(const RenderCine *c) { (void)c; }
 void render_player_preview(const PlayerData *d, uint32_t a, uint32_t b, float r) { (void)d; (void)a; (void)b; (void)r; }
 void render_logo(int x, int y, int s, int sh, uint32_t a, uint32_t b) { (void)x; (void)y; (void)s; (void)sh; (void)a; (void)b; }
 void render_player_preview_pose(const PlayerData *d, uint32_t a, uint32_t b, float r, int p, float s)
@@ -107,9 +108,11 @@ static void test_home_navigation(void)
 }
 
 /* joue le match en cours (IA pour tout le monde, avec quelques actions humaines) */
+static int tv_frames, trophies;
 static void play_out(void)
 {
     for (int f = 0; f < 60 * 60 * 30 && screen == SCREEN_MATCH; f++) {
+        if (tv_active()) tv_frames++;
         Key k = (f % 97 == 0) ? K_SQ : (f % 61 == 0) ? K_X : (f % 233 == 0) ? K_TRI : K_NONE;
         frame(k, (f / 90) % 2 ? 1.0f : -0.3f, (f / 50) % 3 - 1.0f, f % 300 < 100);
     }
@@ -168,6 +171,13 @@ static void season_step(int play)
             cursor = 0; press(K_UP); press(K_UP); press(K_X);
         }
         press(K_X);
+    } else if (screen == SCREEN_CAREER_TROPHY) {
+        /* ceremonie du trophee : quelques secondes de scene 3D puis le bilan */
+        trophies++;
+        wait(180);
+        press(K_X);
+        CHECK(screen == SCREEN_CAREER_SEASON_END, "trophee puis bilan (%d)", screen);
+        cursor = 0; press(K_X);
     } else if (screen == SCREEN_CAREER_SEASON_END) {
         cursor = 0; press(K_X);
     } else if (screen == SCREEN_CAREER_OFFERS) {
@@ -226,6 +236,7 @@ int main(void)
     presses(K_DOWN, 2); press(K_RIGHT); /* sorties */
     press(K_START);
     CHECK(screen == SCREEN_MATCH && game.settings.bounds == BOUNDS_OUTS, "match exhibition lance");
+    CHECK(tv_active(), "avant-match tele");
     CHECK(strcmp(game.teams[0].name, custom.clubs[0].name) == 0, "club cree a domicile");
     wait(200);
     press(K_START); CHECK(screen == SCREEN_PAUSE, "pause");
@@ -237,8 +248,13 @@ int main(void)
     play_out();
     CHECK(screen == SCREEN_RESULT, "resultat d'exhibition (%d)", screen);
     printf("Exhibition : %s %d - %d %s\n", game.teams[0].name, game.score[0], game.score[1], game.teams[1].name);
+    CHECK(tv_frames > 0, "mi-temps ou fin de match tele (%d images)", tv_frames);
     press(K_X);                       /* rejouer */
     CHECK(screen == SCREEN_MATCH, "rejouer");
+    wait(2);
+    CHECK(tv_active(), "avant-match du match rejoue");
+    press(K_X);
+    CHECK(!tv_active() && screen == SCREEN_MATCH, "avant-match passe avec X");
     press(K_START); cursor = 0; press(K_UP); press(K_X);   /* quitter */
     CHECK(screen == SCREEN_MAIN, "quitter au menu");
 
@@ -325,6 +341,7 @@ int main(void)
     Options o;
     CHECK(save_load_options(&o) == SAVE_OK, "options sauvegardees");
 
+    printf("Ceremonies du trophee : %d\n", trophies);
     printf("Textes hors ecran : %d\n", overflow_count);
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");

@@ -77,6 +77,14 @@ Le tir part seul quand la jauge est pleine.
 
 Caméra (§6.5) : distance, hauteur et réactivité réglables dans *Options* (0 à 4).
 
+Présentation télé (3.1) :
+
+| Moment | Commandes |
+|---|---|
+| Avant-match, mi-temps, fin du match | X ou Rond : passer ; START : pause |
+| Ralenti après un but | Gauche/Droite : angle (bord du terrain, derrière le but, plan large, gros plan) ; X, Rond ou START : passer |
+| Cérémonie du trophée | X, Rond ou START : continuer vers le bilan |
+
 Carrières (3.0) :
 
 | Écran | Commandes |

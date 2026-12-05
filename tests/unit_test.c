@@ -88,6 +88,13 @@ static void test_options_v1(void)
     n = blob_pack(buf, sizeof buf, 3, pl3, 19);
     CHECK(options_deserialize(&o, buf, n) == 1 && o.switch_mode == 2 && o.show_radar == 1 && o.replays == 1,
           "options v3 mal relues en v4");
+    /* v5 : presentation tele ; un fichier v4 la garde activee */
+    a.tv = 0;
+    n = options_serialize(&a, buf, sizeof buf);
+    CHECK(options_deserialize(&o, buf, n) == 1 && o.tv == 0, "options v5 mal relues");
+    unsigned char pl4[21] = { 4, 0, 3, 1, 0, 8, 6, 8, 1, 1, 1, 2, 2, 2, 0, 1, 0, 0, 2, 1, 0 };
+    n = blob_pack(buf, sizeof buf, 4, pl4, 21);
+    CHECK(options_deserialize(&o, buf, n) == 1 && o.replays == 0 && o.tv == 1, "options v4 mal relues en v5");
 }
 
 static void test_career_save(void)

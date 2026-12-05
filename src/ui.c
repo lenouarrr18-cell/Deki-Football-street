@@ -76,8 +76,32 @@ static int in_menus(Screen s)
     return s != SCREEN_MATCH && s != SCREEN_PAUSE && s != SCREEN_SUBS;
 }
 
+/* transition animee entre deux ecrans de menu : volet oblique qui balaie l'ecran */
+#define WIPE_TIME 0.32f
+static float wipe_t;
+
+static void draw_wipe(float dt)
+{
+    if (wipe_t <= 0.0f) return;
+    float k = 1.0f - wipe_t / WIPE_TIME;      /* 0 -> 1 */
+    wipe_t -= dt;
+    float x = -140.0f + k * (SCR_WIDTH + 280.0f);
+    int al = (int)(200 * (1.0f - k));
+    /* ombre du volet derriere lui, bande doree, bande turquoise */
+    float q[8] = { x - 220.0f, 0.0f, x, 0.0f, x - 60.0f, (float)SCR_HEIGHT, x - 280.0f, (float)SCR_HEIGHT };
+    unsigned int qc[4] = { RGBA(4, 8, 22, 0), RGBA(4, 8, 22, al), RGBA(4, 8, 22, al), RGBA(4, 8, 22, 0) };
+    render_quad(q, qc);
+    float b[8] = { x, 0.0f, x + 14.0f, 0.0f, x - 46.0f, (float)SCR_HEIGHT, x - 60.0f, (float)SCR_HEIGHT };
+    unsigned int bc[4] = { ACCENT, ACCENT, ui_shade(ACCENT, -40), ui_shade(ACCENT, -40) };
+    render_quad(b, bc);
+    float t[8] = { x + 20.0f, 0.0f, x + 25.0f, 0.0f, x - 35.0f, (float)SCR_HEIGHT, x - 40.0f, (float)SCR_HEIGHT };
+    unsigned int tc[4] = { TEAL, TEAL, TEAL, TEAL };
+    render_quad(t, tc);
+}
+
 void go(Screen s)
 {
+    if (s != screen && in_menus(s) && in_menus(screen)) wipe_t = WIPE_TIME;
     screen = s;
     cursor = 0;
     synth_set_music(in_menus(s) && s != SCREEN_RESULT ? 1 : 0);
@@ -114,9 +138,16 @@ static void play_match_sounds(const Match *m)
 static char comment_text[64];
 static float comment_timer, card_timer, kickoff_timer, crowd_boost, save_popup_clock;
 static int card_player = -1, card_red;
+/* commentaire enrichi : phrase de contexte apres un but, ambiance pendant les temps calmes, reperes du chrono */
+static char goal_comment[64];
+static float quiet_timer;
+static int ambient_i, trailed[2], cue_last, prev_golden, prev_shootout;
 
 static void comment_reset(void)
 {
+    goal_comment[0] = 0;
+    quiet_timer = 0.0f;
+    ambient_i = trailed[0] = trailed[1] = cue_last = prev_golden = prev_shootout = 0;
     comment_text[0] = 0;
     comment_timer = card_timer = crowd_boost = 0.0f;
     kickoff_timer = 1.6f;
@@ -124,9 +155,93 @@ static void comment_reset(void)
     save_popup_clock = 1e9f;
 }
 
+/* nom d'equipe pour le commentaire : abreviation si le nom est trop long pour le bandeau */
+static const char *team_label(const Match *m, int t)
+{
+    return render_text_width(m->teams[t].name, 1) > 110 ? m->teams[t].abbr : m->teams[t].name;
+}
+
+static void comment_say(const char *text)
+{
+    snprintf(comment_text, sizeof comment_text, "%s", text);
+    comment_timer = COMMENT_TIME + 0.6f;
+    quiet_timer = 0.0f;
+}
+
+/* Phrase de contexte d'un but : affichee une fois la celebration (et le ralenti) terminee. */
+static void goal_context(const Match *m)
+{
+    int t = m->last_scorer_team, o = 1 - t;
+    int st = m->score[t], so = m->score[o];
+    float total = m->settings.duration_min * 60.0f;
+    const char *team = team_label(m, t);
+    int tally = m->scorer >= 0 ? m->teams[t].stats[m->players[m->scorer].squad_index].goals : 0;
+    const char *who = m->scorer >= 0 ? m->players[m->scorer].data.name : team;
+    if (m->scorer < 0) snprintf(goal_comment, sizeof goal_comment, "Contre son camp ! Cadeau pour %s", team);
+    else if (tally >= 3) snprintf(goal_comment, sizeof goal_comment, "Coup du chapeau pour %s !", who);
+    else if (trailed[t] && st == so + 1) snprintf(goal_comment, sizeof goal_comment, "Quel retournement de %s !", team);
+    else if (tally == 2) snprintf(goal_comment, sizeof goal_comment, "Doublé de %s !", who);
+    else if (st == so) snprintf(goal_comment, sizeof goal_comment, "%s égalise ! Tout est à refaire", team);
+    else if (m->time_left < total * 0.15f && st == so + 1) snprintf(goal_comment, sizeof goal_comment, "But tardif ! %s passe devant", team);
+    else if (st == so + 1) snprintf(goal_comment, sizeof goal_comment, "%s prend l'avantage !", team);
+    else if (st >= so + 3) snprintf(goal_comment, sizeof goal_comment, "Festival de %s !", team);
+    else if (st < so) snprintf(goal_comment, sizeof goal_comment, "%s réduit l'écart", team);
+    else snprintf(goal_comment, sizeof goal_comment, "%s fait le break", team);
+    if (so > st) trailed[t] = 1;
+    if (st > so) trailed[o] = 1;
+}
+
+/* Temps calme : une phrase d'ambiance selon la physionomie du match. */
+static void comment_ambient(const Match *m)
+{
+    unsigned v[2][8];
+    ui_team_stats(m, v);
+    float total = m->settings.duration_min * 60.0f, el = total - m->time_left;
+    char buf[64];
+    static const char *const generic[4] = { "Le public pousse derrière son équipe", "Ça joue vite sur ce terrain !",
+                                            "Les entraîneurs donnent de la voix", "Le match cherche son rythme" };
+    int dom = v[0][0] >= 62 ? 0 : v[1][0] >= 62 ? 1 : -1;
+    int lead = m->score[0] > m->score[1] ? 0 : m->score[1] > m->score[0] ? 1 : -1;
+    switch (ambient_i++ % 4) {
+    case 0:
+        if (dom >= 0) { snprintf(buf, sizeof buf, "%s confisque le ballon", team_label(m, dom)); comment_say(buf); return; }
+        break;
+    case 1:
+        if (lead >= 0) { snprintf(buf, sizeof buf, "%s gère son avance", team_label(m, lead)); comment_say(buf); return; }
+        if (el > total * 0.4f && m->score[0] == 0 && m->score[1] == 0) { comment_say("Toujours 0-0, les défenses tiennent"); return; }
+        break;
+    case 2:
+        for (int t = 0; t < 2; t++)
+            if (v[1 - t][1] >= v[t][1] + 4) {
+                snprintf(buf, sizeof buf, "Le gardien de %s est très sollicité", team_label(m, t));
+                comment_say(buf);
+                return;
+            }
+        break;
+    default:
+        break;
+    }
+    comment_say(generic[(ambient_i / 4) % 4]);
+}
+
 /* Une phrase courte pour chaque fait de jeu (bandeau de commentaire). */
 static void comment_update(const Match *m, float dt)
 {
+    if (m->events & EV_GOAL && !m->so_live) goal_context(m);
+    if (goal_comment[0] && m->state != STATE_GOAL) { comment_say(goal_comment); goal_comment[0] = 0; }
+    if (m->golden_goal && !prev_golden && !m->shootout) comment_say("Prolongation : le prochain but est en or !");
+    if (m->shootout && !prev_shootout) comment_say("Place à la séance de tirs au but !");
+    prev_golden = m->golden_goal;
+    prev_shootout = m->shootout;
+    /* reperes du chrono : derniere minute, dernieres secondes */
+    if (m->state == STATE_PLAYING && !m->golden_goal && !m->shootout) {
+        int cue = m->time_left <= 10.0f ? 2 : m->time_left <= 60.0f && m->settings.duration_min > 1 ? 1 : 0;
+        if (cue > cue_last) comment_say(cue == 2 ? "Dernières secondes !" : "Plus qu'une minute à jouer !");
+        cue_last = cue;
+    }
+    quiet_timer += dt;
+    if (quiet_timer > 11.0f && comment_timer <= 0.0f && m->state == STATE_PLAYING && !m->setpiece && !m->shootout)
+        comment_ambient(m);
     if (comment_timer > 0.0f) comment_timer -= dt;
     if (card_timer > 0.0f) card_timer -= dt;
     if (kickoff_timer > 0.0f) kickoff_timer -= dt;
@@ -158,6 +273,7 @@ static void comment_update(const Match *m, float dt)
     if (m->highlight == HL_SHOT && comment_timer > 1.2f) return;
     snprintf(comment_text, sizeof comment_text, f, m->players[m->highlight_player].data.name);
     comment_timer = COMMENT_TIME;
+    quiet_timer = 0.0f;
 }
 
 static void draw_comment(const Match *m)
@@ -484,6 +600,7 @@ void start_game(const MatchSettings *s, const TeamSetup *home, const TeamSetup *
     game.switch_mode = options.switch_mode;
     slowmo_timer = 0.0f;
     comment_reset();
+    tv_match_start(ctx);
     go(SCREEN_MATCH);
     update_crowd(&game);
     sfx(SFX_WHISTLE);
@@ -615,7 +732,7 @@ static const char *setting_label(int row, char *buf, int n)
 /* ---------- options ---------- */
 
 enum { OPT_MASTER, OPT_MUSIC, OPT_SFX, OPT_FPS, OPT_CAM_DIST, OPT_CAM_HEIGHT, OPT_CAM_SPEED, OPT_PRESET,
-       OPT_SWITCH, OPT_RADAR, OPT_REPLAY, OPT_BACK, OPT_COUNT };
+       OPT_SWITCH, OPT_RADAR, OPT_REPLAY, OPT_TV, OPT_BACK, OPT_COUNT };
 
 static const char *const switch_names[3] = { "Manuel", "Semi-assisté", "Assisté" };
 
@@ -633,6 +750,7 @@ static void change_option(int row, int delta)
     case OPT_SWITCH:     options.switch_mode = wrap(options.switch_mode + delta, 3); break;
     case OPT_RADAR:      options.show_radar = !options.show_radar; break;
     case OPT_REPLAY:     options.replays = !options.replays; break;
+    case OPT_TV:         options.tv = !options.tv; break;
     default: return;
     }
     apply_settings();
@@ -644,20 +762,22 @@ static void draw_options(void)
     static const StrId names[OPT_SWITCH] = { S_VOL_MASTER, S_VOL_MUSIC, S_VOL_SFX, S_SHOW_FPS, S_CAM_DISTANCE,
                                              S_CAM_HEIGHT, S_CAM_SPEED, S_PRESET };
     const int vals[OPT_COUNT] = { options.vol_master, options.vol_music, options.vol_sfx, 0,
-                                  options.cam_distance, options.cam_height, options.cam_speed, 0, 0, 0, 0, 0 };
+                                  options.cam_distance, options.cam_height, options.cam_speed, 0, 0, 0, 0, 0, 0 };
     char buf[16];
     draw_panel(40, 22, 400, 228);
     draw_heading(30, TR(S_OPTIONS));
     for (int i = 0; i < OPT_COUNT; i++) {
-        int y = 56 + i * 16;
+        int y = 54 + i * 15;
         int sel = i == cursor;
-        if (sel) draw_select(50, y - 4, 380, 15);
+        if (sel) draw_select(50, y - 3, 380, 14);
         if (i == OPT_BACK) { render_text_centered(y, 1, sel ? ACCENT : WHITE, TR(S_BACK)); continue; }
         const char *label = i == OPT_SWITCH ? "Changement de joueur" : i == OPT_RADAR ? "Radar du terrain"
-                          : i == OPT_REPLAY ? "Ralenti après un but" : TR(names[i]);
+                          : i == OPT_REPLAY ? "Ralenti après un but" : i == OPT_TV ? "Présentation télé"
+                          : TR(names[i]);
         render_text(62, y, 1, sel ? WHITE : GREY, label);
-        if (i == OPT_RADAR || i == OPT_REPLAY) {
-            render_text(330, y, 1, WHITE, TR((i == OPT_RADAR ? options.show_radar : options.replays) ? S_YES : S_NO));
+        if (i == OPT_RADAR || i == OPT_REPLAY || i == OPT_TV) {
+            int on = i == OPT_RADAR ? options.show_radar : i == OPT_REPLAY ? options.replays : options.tv;
+            render_text(330, y, 1, WHITE, TR(on ? S_YES : S_NO));
         } else if (i == OPT_SWITCH) {
             render_text(330, y, 1, WHITE, switch_names[clampi(options.switch_mode, 0, 2)]);
         } else if (i == OPT_FPS) {
@@ -705,7 +825,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 3.0",
+        "DEKI FOOTBALL STREET - version 3.1",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
@@ -844,8 +964,10 @@ static void draw_tutorial(void)
 #define GOAL_BANNER_TIME GOAL_PAUSE
 static Match replay_buf[REPLAY_FRAMES];
 static int replay_head, replay_count;
-static int replay_on, replay_done, replay_prev_state;
-static float replay_pos, replay_len, replay_blink;
+static int replay_on, replay_done, replay_prev_state, replay_pass, replay_angle;
+static float replay_pos, replay_len, replay_blink, replay_angle_t;
+static const char *const angle_names[REPLAY_CAM_COUNT] = { "", "Bord du terrain", "Derrière le but", "Plan large",
+                                                            "Gros plan" };
 
 static int replay_active(void) { return replay_on; }
 
@@ -891,12 +1013,31 @@ static int replay_update(const InputState *in, float dt)
             replay_pos = 0.0f;
             replay_len = (float)replay_count;
             replay_blink = 0.0f;
-            render_set_replay_camera(1);
+            replay_pass = 0;
+            replay_angle = REPLAY_CAM_SIDE;
+            replay_angle_t = 0.0f;
+            render_set_replay_camera(replay_angle);
         }
         return replay_on;
     }
     replay_blink += dt;
-    replay_pos += dt * 60.0f * 0.45f;          /* ralenti a 45 % */
+    replay_angle_t += dt;
+    /* Gauche / Droite : changer d'angle a tout moment */
+    if (in->left || in->right) {
+        replay_angle = wrap(replay_angle - 1 + (in->right ? 1 : -1), REPLAY_CAM_COUNT - 1) + 1;
+        replay_angle_t = 0.0f;
+        render_set_replay_camera(replay_angle);
+        sfx(SFX_MENU_MOVE);
+    }
+    /* premier passage au ralenti a 45 %, second passage plus lent sur la fin de l'action, sous un autre angle */
+    replay_pos += dt * 60.0f * (replay_pass ? 0.35f : 0.45f);
+    if (replay_pos >= replay_len - 1.0f && replay_pass == 0 && replay_len > 90.0f) {
+        replay_pass = 1;
+        replay_pos = replay_len * 0.6f;
+        replay_angle = replay_angle == REPLAY_CAM_GOAL ? REPLAY_CAM_CLOSE : REPLAY_CAM_GOAL;
+        replay_angle_t = 0.0f;
+        render_set_replay_camera(replay_angle);
+    }
     if (in->confirm || in->back || in->start || replay_pos >= replay_len - 1.0f) {
         if (in->confirm || in->start) sfx(SFX_MENU_OK);
         replay_stop();
@@ -915,7 +1056,16 @@ static void draw_replay_overlay(void)
     ui_slant(x - 10, 30, 6, 22, 8, TEAL, TEAL);
     if ((int)(replay_blink * 2.5f) % 2 == 0) render_rect(x + 10, 37, 7, 7, RGBA(220, 30, 30, 255));
     render_text(x + 24, 35, 1, RGBA(18, 18, 24, 255), "RALENTI");
-    render_text(12, SCR_HEIGHT - 16, 1, GREY, "X : passer");
+    render_text(12, SCR_HEIGHT - 16, 1, GREY, "X : passer   Gauche/Droite : angle");
+    /* nom de l'angle : apparait a chaque changement de plan */
+    if (replay_angle_t < 2.0f) {
+        float k = fminf(1.0f, replay_angle_t * 6.0f) * fminf(1.0f, (2.0f - replay_angle_t) * 3.0f);
+        const char *an = angle_names[replay_angle % REPLAY_CAM_COUNT];
+        int w = render_text_width(an, 1) + 20;
+        ui_slant(12, 30, w, 16, 4, RGBA(10, 18, 42, (int)(225 * k)), RGBA(3, 6, 18, (int)(235 * k)));
+        render_text(22, 34, 1, RGBA(255, 255, 255, (int)(255 * k)), an);
+    }
+    render_text(SCR_WIDTH - 12 - render_text_width("Passage 1/2", 1), 60, 1, DIM, replay_pass ? "Passage 2/2" : "Passage 1/2");
     float f = replay_len > 1.0f ? replay_pos / (replay_len - 1.0f) : 1.0f;
     render_rect(SCR_WIDTH - 132, SCR_HEIGHT - 12, 120, 3, RGBA(255, 255, 255, 60));
     render_rect(SCR_WIDTH - 132, SCR_HEIGHT - 12, (int)(120 * fminf(1.0f, f)), 3, ACCENT);
@@ -1052,7 +1202,10 @@ static void draw_hud(const Match *m, float fps)
     if (match_ctx == CTX_TUTORIAL) draw_tutorial();
     else draw_scoreboard(m);
 
-    if (match_ctx != CTX_TUTORIAL) { draw_cards(m); draw_comment(m); draw_kickoff_banner(m); draw_setpiece_hint(m); draw_shootout(m); }
+    if (match_ctx != CTX_TUTORIAL) {
+        draw_cards(m); draw_comment(m); draw_kickoff_banner(m); draw_setpiece_hint(m); draw_shootout(m);
+        tv_draw_hud();
+    }
     radar_top = SCR_HEIGHT;
     if (options.show_radar && match_ctx != CTX_TUTORIAL) draw_radar(m);
     draw_name_tag(m);
@@ -1125,7 +1278,7 @@ static void draw_hud(const Match *m, float fps)
 
 /* Statistiques comparees des deux equipes : possession (%), tirs (cadres), passes, tacles,
  * interceptions, arrets, cartons. */
-static void team_stats(const Match *m, unsigned v[2][8])
+void ui_team_stats(const Match *m, unsigned v[2][8])
 {
     memset(v, 0, sizeof(unsigned) * 16);
     float pt = m->possession[0] + m->possession[1];
@@ -1143,7 +1296,7 @@ static void team_stats(const Match *m, unsigned v[2][8])
 static void draw_live_stats(const Match *m, int x, int y, int w, int h)
 {
     unsigned v[2][8];
-    team_stats(m, v);
+    ui_team_stats(m, v);
     static const char *const labels[6] = { "Possession", "Tirs (cadrés)", "Passes réussies", "Tacles", "Interceptions", "Arrêts" };
     static const int idx[6] = { 0, 1, 3, 4, 5, 6 };
     draw_panel(x, y, w, h);
@@ -1258,7 +1411,7 @@ static void draw_result(void)
     /* resume du match : possession, tirs (cadres), cartons */
     {
         unsigned v[2][8];
-        team_stats(&game, v);
+        ui_team_stats(&game, v);
         snprintf(buf, sizeof buf, "Possession %u%% - %u%%   Tirs %u (%u) - %u (%u)   Cartons %u - %u",
                  v[0][0], v[1][0], v[0][1], v[0][2], v[1][1], v[1][2], v[0][7], v[1][7]);
         render_text_centered(88, 1, GREY, buf);
@@ -1420,7 +1573,7 @@ void ui_update(const InputState *in, float dt)
         if (in->left) change_option(cursor, -1);
         if (in->right) change_option(cursor, +1);
         if (in->confirm && (cursor == OPT_FPS || cursor == OPT_PRESET || cursor == OPT_SWITCH ||
-                             cursor == OPT_RADAR || cursor == OPT_REPLAY)) change_option(cursor, 1);
+                             cursor == OPT_RADAR || cursor == OPT_REPLAY || cursor == OPT_TV)) change_option(cursor, 1);
         if (in->back || in->start || (in->confirm && cursor == OPT_BACK)) {
             sfx(SFX_MENU_OK);
             persist_options();
@@ -1452,9 +1605,13 @@ void ui_update(const InputState *in, float dt)
 
     case SCREEN_MATCH:
         if (in->start) { sfx(SFX_MENU_OK); go(SCREEN_PAUSE); build_pause(); break; }
+        if (tv_update(in, dt)) break;         /* sequence tele (avant-match, mi-temps, fin) */
+        if (game.state == STATE_ENDED && match_ctx != CTX_TUTORIAL) { finish_match(); break; }
         if (replay_update(in, dt)) break;     /* ralenti en cours : le match attend */
         match_scale = slowmo_timer > 0.0f ? 0.3f : 1.0f;
         match_update(&game, in, dt * match_scale);
+        if (game.events & EV_GOAL) tv_goal_scored(&game);
+        tv_halftime_check(&game);
         replay_record(&game);
         if (slowmo_timer > 0.0f) slowmo_timer -= dt;
         comment_update(&game, dt);
@@ -1467,7 +1624,7 @@ void ui_update(const InputState *in, float dt)
         play_match_sounds(&game);
         update_crowd(&game);
         if (match_ctx == CTX_TUTORIAL) update_tutorial(in, dt);
-        else if (game.state == STATE_ENDED) finish_match();
+        else if (game.state == STATE_ENDED && !tv_fulltime_pending()) finish_match();
         break;
 
     case SCREEN_PAUSE:
@@ -1577,6 +1734,7 @@ void ui_draw(float dt, float fps)
         break;
 
     case SCREEN_MATCH:
+        if (tv_active()) { tv_draw(dt); break; }
         if (replay_on) {
             render_scene(replay_frame(), dt * 0.45f);
             draw_replay_overlay();
@@ -1618,6 +1776,7 @@ void ui_draw(float dt, float fps)
         break;
     }
 
+    draw_wipe(dt);
     if (toast_timer > 0.0f) {
         int w = render_text_width(toast_text, 1) + 16;
         render_rect((SCR_WIDTH - w) / 2, 236, w, 16, RGBA(150, 30, 20, 220));

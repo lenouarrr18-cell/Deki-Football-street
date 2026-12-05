@@ -22,7 +22,8 @@ typedef enum {
     SCREEN_CAREER_MENU, SCREEN_CAREER_PICK, SCREEN_CAREER_HUB, SCREEN_CAREER_PREMATCH, SCREEN_CAREER_POSTMATCH,
     SCREEN_CAREER_TABLE, SCREEN_CAREER_SQUAD, SCREEN_CAREER_TACTICS, SCREEN_CAREER_MARKET, SCREEN_CAREER_OFFERS,
     SCREEN_CAREER_CLUB, SCREEN_CAREER_SCOUT, SCREEN_CAREER_TRAINING, SCREEN_CAREER_PROGRESS, SCREEN_CAREER_SHOP,
-    SCREEN_CAREER_INBOX, SCREEN_CAREER_EVENT, SCREEN_CAREER_SEASON_END, SCREEN_CAREER_HISTORY, SCREEN_CAREER_LEGEND,
+    SCREEN_CAREER_INBOX, SCREEN_CAREER_EVENT, SCREEN_CAREER_SEASON_END, SCREEN_CAREER_HISTORY, SCREEN_CAREER_TROPHY,
+    SCREEN_CAREER_LEGEND,
     SCREEN_EDITOR_MENU, SCREEN_EDIT_CLUB, SCREEN_EDIT_SQUAD, SCREEN_EDIT_PLAYER, SCREEN_KEYBOARD
 } Screen;
 
@@ -99,6 +100,24 @@ int career_is_player_mode(void);
 int career_in_drill(void);
 /* Carriere equipe : mentalite / style du club applique en match (pause > Tactique). */
 void career_tactics_changed(int mentality, int style);
+
+/* Statistiques comparees : possession (%), tirs, cadres, passes, tacles, interceptions, arrets, cartons. */
+void ui_team_stats(const Match *m, unsigned v[2][8]);
+
+/* presentation tele (ui_tv.c) */
+void tv_match_start(MatchContext ctx);          /* appele par start_game : avant-match au premier tour */
+void tv_set_title(const char *title);           /* titre de l'avant-match (competition, journee) */
+int tv_update(const InputState *in, float dt);  /* 1 tant qu'une sequence occupe l'ecran du match */
+int tv_active(void);
+void tv_draw(float dt);
+void tv_draw_hud(void);                         /* bandeau de but (dans le HUD du match) */
+void tv_halftime_check(const Match *m);         /* apres chaque mise a jour du match */
+int tv_fulltime_pending(void);                  /* 1 : sequence de fin lancee, finish_match plus tard */
+void tv_goal_scored(const Match *m);
+/* Ceremonie du trophee (kind : 1 coupe, 2 bouclier) ; done est appele quand le joueur continue. */
+void tv_trophy_open(const ClubData *club, int kind, const char *head, const char *sub, void (*done)(void));
+void tv_trophy_update(const InputState *in, float dt);
+void tv_trophy_draw(float dt);
 
 /* editeurs (ui_editor.c) */
 void editor_open(void);

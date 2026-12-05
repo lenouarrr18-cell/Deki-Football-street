@@ -439,6 +439,13 @@ static void launch_match(void)
         }
     }
     start_game(&s, &h, &a, CTX_CAREER);
+    {
+        char tb[40], tt[56];
+        comp_label(&f, tb, sizeof tb);
+        if (f.comp != COMP_INTL && career.cs[career.club].rival % WORLD_CLUBS == f.opp) snprintf(tt, sizeof tt, "Derby - %s", tb);
+        else snprintf(tt, sizeof tt, "%s", tb);
+        tv_set_title(tt);
+    }
     m_live = 1;
     drill_active = 0;
     m_first_half[0] = m_first_half[1] = 0;
@@ -624,12 +631,41 @@ static const char *hub_label(HubItem h)
     }
 }
 
+/* Ceremonie du trophee avant le bilan, une fois par saison gagnee (titre, coupe ou coupe des nations). */
+static int trophy_season = -1;
+
+static void to_season_end(void) { go(SCREEN_CAREER_SEASON_END); cursor = 0; }
+
+static void open_season_end(void)
+{
+    const SeasonRecord *r = career.history_count ? &career.history[career.history_count - 1] : NULL;
+    int league = career.cs[career.club].last_pos == 1, cup = r && r->cup == 3, intl = r && r->intl == 2;
+    if (!options.tv || trophy_season == career.season || !(league || cup || intl)) { to_season_end(); return; }
+    trophy_season = career.season;
+    char sub[64];
+    if (intl) {
+        static ClubData nat;
+        career_national_club(&career, -1, &nat);
+        snprintf(sub, sizeof sub, "%s - Coupe des nations, saison %d", nat.name, career.season + 1);
+        tv_trophy_open(&nat, 1, "CHAMPIONS D'AFRIQUE !", sub, to_season_end);
+        return;
+    }
+    static ClubData me;
+    uint8_t map[SQUAD_SIZE], avail[SQUAD_SIZE];
+    career_match_club(&career, career.club, &me, map, avail);
+    if (league && cup) snprintf(sub, sizeof sub, "%s - %s et %s, saison %d", me.name, tier_names[udiv()], cup_names[udiv()], career.season + 1);
+    else if (league) snprintf(sub, sizeof sub, "%s - %s, saison %d", me.name, tier_names[udiv()], career.season + 1);
+    else snprintf(sub, sizeof sub, "%s - %s, saison %d", me.name, cup_names[udiv()], career.season + 1);
+    tv_trophy_open(&me, league ? 2 : 1, league && cup ? "LE DOUBLÉ !" : league ? "CHAMPIONS !" : "VAINQUEURS DE LA COUPE !",
+                   sub, to_season_end);
+}
+
 static void hub_select(HubItem h)
 {
     retire_confirm = h == H_RETIRE ? retire_confirm : 0;
     switch (h) {
     case H_NEXT:       go(SCREEN_CAREER_PREMATCH); cursor = 0; break;
-    case H_SEASON_END: go(SCREEN_CAREER_SEASON_END); cursor = 0; break;
+    case H_SEASON_END: open_season_end(); break;
     case H_INBOX:      go(SCREEN_CAREER_INBOX); cursor = 0; list_scroll = 0; career_inbox_read(&career, 0); break;
     case H_TABLE:      go(SCREEN_CAREER_TABLE); table_tab = 0; table_div = udiv(); break;
     case H_SQUAD:      go(SCREEN_CAREER_SQUAD); cursor = 0; sub_cursor = -1; break;
@@ -1368,7 +1404,6 @@ static void draw_legend(void)
 
 void career_update(const InputState *in, float dt)
 {
-    (void)dt;
     switch (screen) {
     case SCREEN_CAREER_MENU:       update_menu(in); break;
     case SCREEN_CAREER_PICK:       update_pick(in); break;
@@ -1389,6 +1424,7 @@ void career_update(const InputState *in, float dt)
     case SCREEN_CAREER_EVENT:      update_event(in); break;
     case SCREEN_CAREER_SEASON_END: update_season_end(in); break;
     case SCREEN_CAREER_HISTORY:    update_history(in); break;
+    case SCREEN_CAREER_TROPHY:     tv_trophy_update(in, dt); break;
     case SCREEN_CAREER_LEGEND:     update_legend(in); break;
     default: break;
     }
@@ -1396,6 +1432,7 @@ void career_update(const InputState *in, float dt)
 
 void career_draw(float dt)
 {
+    if (screen == SCREEN_CAREER_TROPHY) { tv_trophy_draw(dt); return; }
     draw_backdrop(dt);
     switch (screen) {
     case SCREEN_CAREER_MENU:       draw_menu(); break;

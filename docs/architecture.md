@@ -37,7 +37,7 @@ et testée sur PC ; seules quelques couches minces parlent au matériel.
 | `savefmt.c` | formats versionnés avec CRC32 (options, clubs, carrières), validation des valeurs | non |
 | `synth.c` | effets, ambiance de public, boucle musicale, mixage 16 voix | non |
 | `lang.h`, `lang_fr.c` | table des textes de l'interface (localisation) | non |
-| `ui*.c` | écrans ; `ui_home.c` menu principal en tuiles ; `ui_career.c` (emplacements, tableau de bord, avant / après match, classements, messages, événements, fin de saison, palmarès, lancement des matchs), `ui_career_team.c` (effectif, tactique, transferts, offres, club, recrutement), `ui_career_player.c` (progression, boutique, ateliers) ; `ui_internal.h` et `ui_career_internal.h` partagent l'état | via render/save |
+| `ui*.c` | écrans ; `ui_home.c` menu principal en tuiles ; `ui_career.c` (emplacements, tableau de bord, avant / après match, classements, messages, événements, fin de saison, palmarès, lancement des matchs), `ui_career_team.c` (effectif, tactique, transferts, offres, club, recrutement), `ui_career_player.c` (progression, boutique, ateliers), `ui_tv.c` (présentation télé : avant-match, mi-temps, fin de match, bandeau de but, cérémonie du trophée) ; `ui_internal.h` et `ui_career_internal.h` partagent l'état | via render/save |
 
 ## Boucle de jeu
 
@@ -162,4 +162,21 @@ mélange, profondeur, découpage) pour voir le terrain, le décor, les joueurs e
 
 `ui.c` copie chaque image du `Match` (environ 2 Ko) dans un tampon circulaire de 4 s pendant le jeu.
 Après le bandeau du but, le match est figé et les images sont rejouées à 45 % avec une caméra basse
-(`render_set_replay_camera`) ; X, Rond ou START passent. Le tampon est vidé à chaque remise en jeu.
+(`render_set_replay_camera(REPLAY_CAM_SIDE)`), puis les 40 % de fin à 35 % depuis un autre angle
+(`REPLAY_CAM_GOAL` ou `REPLAY_CAM_CLOSE`) ; Gauche/Droite choisit l'angle (bord du terrain, derrière
+le but, plan large, gros plan) ; X, Rond ou START passent. Le tampon est vidé à chaque remise en jeu.
+
+## Présentation télé (3.1)
+
+`render_set_cine(const RenderCine *)` remplace la caméra du match par une caméra libre (œil, cible)
+et peut imposer à chaque joueur une célébration (`pose[i]`, temps `pose_t`), cacher le ballon et les
+repères de contrôle, dessiner un trophée (coupe ou bouclier en tubes et cônes, socle) et une pluie de
+confettis ; `render_set_cine(NULL)` rend la main au match. `ui_tv.c` construit ses plans sur une
+**copie** du `Match` (animations remises à zéro, joueurs déplacés : file depuis le tunnel, ligne face à
+la tribune, arc autour du trophée), si bien que le vrai match n'est jamais modifié. Les séquences
+(avant-match, mi-temps, fin) sont appelées depuis l'écran du match dans `ui.c` : `tv_update` retourne 1
+tant qu'une séquence occupe l'écran (le match ne tourne pas), `tv_halftime_check` détecte le passage de
+la moitié du chrono, `tv_fulltime_pending` retarde `finish_match` jusqu'à la fin du plan. L'avant-match
+est décidé à la première image (après les réglages de `launch_match` : atelier, entrée à la mi-temps).
+La cérémonie du trophée est l'écran `SCREEN_CAREER_TROPHY` (scène construite avec `match_init` pour le
+club, seulement ses joueurs). Les transitions de menu sont un volet dessiné par `ui_draw` après `go()`.
