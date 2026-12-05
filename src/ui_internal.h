@@ -91,6 +91,7 @@ void start_game_seeded(const MatchSettings *s, const TeamSetup *home, const Team
 /* menu principal (ui_home.c) */
 void home_navigate(const InputState *in);
 void home_draw(float dt, const char *const *titles);
+void home_reset_anim(void);                     /* rejoue l'entree animee des tuiles */
 
 /* carrieres (ui_career.c) */
 void career_open(int mode);

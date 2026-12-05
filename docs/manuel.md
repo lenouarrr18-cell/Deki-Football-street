@@ -43,6 +43,23 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   plan large, gros plan), X passe ; désactivable dans les Options. À la reprise, un bandeau rappelle
   la minute, le buteur et son total (doublé, coup du chapeau).
 
+## Ce qui change en 5.0 (vraie 3D, stade, réalisme)
+
+- **Caméra télé** : elle pivote depuis la tribune au lieu de glisser. Elle regarde où va le jeu, zoome
+  vers les buts et sur les balles arrêtées, et tremble sur les buts et les poteaux. Distance, hauteur
+  et réactivité se règlent toujours dans les Options.
+- **Ombres portées** : chaque joueur projette sa vraie silhouette au sol, deux ombres sous les
+  projecteurs la nuit. Les poteaux et la barre aussi.
+- **Stade** :
+  - tribune à gradins avec toit, et virages derrière les buts (option Public) ;
+  - supporters en 3D aux couleurs de leur équipe. Ils se lèvent sur les occasions, lancent la ola et
+    sautent écharpe tendue quand leur équipe marque. Ceux de l'adversaire restent assis ;
+  - pylônes d'éclairage, brouillard au loin, collines, ville et nuages ;
+  - terrain usé devant les buts.
+- **Menus** : le stade survolé en 3D derrière des tuiles en verre, qui entrent en cascade.
+- **Ballon** : il ralentit dans l'air sur les frappes lourdes, freine à chaque rebond et finit par
+  s'arrêter. L'IA ne fait ses remplacements qu'à l'arrêt du jeu.
+
 ## Ce qui change en 4.1 (gameplay)
 
 - **L'IA sprinte** quand l'action le demande : pour aller au porteur, recevoir une passe, porter une

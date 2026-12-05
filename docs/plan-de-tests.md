@@ -13,7 +13,7 @@
 | `anim_test` | 546 poses (course, frappe des deux pieds, tête, volée, piqué, tacle debout et glissé, déséquilibre, jockey, inclinaison, gestes, protection, gardien, plongeon des deux côtés, poing, sortie, relance, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
 | `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (emplacements, tous les écrans du tableau de bord, 2 saisons jouées / simulées, limogeage, remplacement d'une carrière, cérémonie du trophée), carrière joueur (atelier joué, matchs, progression, retraite, devenir entraîneur) ; modes de jeu (match à deux face à face et duo joués avec la manette partagée, salle d'attente ad hoc, tournoi complet, roi du terrain, défi du jour, match à thème) ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 4.1)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 5.0)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -23,6 +23,20 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
 
+### Nouveautés 5.0 (vraie 3D, stade, réalisme)
+- [ ] Caméra : quand le jeu va vers un but, la caméra pivote (la tribune et les virages défilent en perspective) et zoome ; elle tremble sur un but ou un poteau
+- [ ] Ombres : la silhouette des joueurs au sol suit leurs gestes (course, tacle, plongeon) ; deux ombres par joueur de nuit (synthétique, soirée) ; pas de zone plus sombre là où deux ombres se croisent
+- [ ] Tribune à gradins et toit ; virages derrière les buts avec Public normal ou plein ; aucun virage avec Public clairsemé
+- [ ] Supporters : couleurs des deux équipes ; debout sur une occasion ; ola de temps en temps ; sur un but, seuls les supporters de l'équipe qui marque sautent avec l'écharpe
+- [ ] Pylônes aux quatre coins ; la nuit, lampes allumées avec halo
+- [ ] Brouillard : immeubles et collines lointains un peu voilés, davantage sous la pluie et dans la poussière
+- [ ] Terrain plus usé devant les buts et au rond central
+- [ ] Menus : stade survolé derrière les tuiles, tuiles en verre, entrée en cascade au retour au menu, reflet sur la tuile choisie
+- [ ] Ballon : une longue frappe ralentit en fin de course ; un ballon qui roule finit par s'arrêter
+- [ ] Remplacements de l'IA : jamais en pleine action (seulement sur balle arrêtée ou ballon dans les mains du gardien)
+- [ ] fps affiché en 6v6, stade plein, de nuit : noter la valeur dans le journal des bugs
+- [ ] Crédits : « version 5.0 »
+
 ### Nouveautés 4.1 (gameplay)
 - [ ] L'IA fait des passes qui arrivent (moins de ballons perdus dans les pieds adverses) ; ses receveurs viennent au-devant du ballon
 - [ ] En sprintant balle au pied, on n'est plus intouchable : l'IA sprinte aussi, la touche de balle s'allonge, et un défenseur se place entre vous et le but
@@ -31,7 +45,6 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Fautes : surtout les tacles par derrière ; environ 2 par match
 - [ ] Match à deux face à face en Légende : aucun camp avantagé
 - [ ] Statistiques de fin de match : les tirs cadrés sont plausibles (environ la moitié des tirs)
-- [ ] Crédits : « version 4.1 »
 
 ### Nouveautés 4.0
 - [ ] Match à deux, face à face : J1 (stick + L, anneau cyan) et J2 (boutons + R, anneau orange) jouent chacun leur équipe ; appui bref = passe, appui long = tir chargé (jauge « J2 » pour le second), tacle sans ballon ; sprint

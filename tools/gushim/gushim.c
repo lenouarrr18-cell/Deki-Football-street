@@ -34,6 +34,12 @@ static float tex_su = 1, tex_sv = 1, tex_ou, tex_ov;
 static const unsigned int *clut;
 static unsigned int clut_mask = 0xFF;
 
+static int depth_func = 7, depth_mask;          /* GU_GEQUAL par defaut ; masque 1 = pas d'ecriture */
+static float fog_near = 1e9f, fog_far = 2e9f;
+static unsigned int fog_color;
+static int blend_src = 2, blend_dst = 3;
+static unsigned int blend_sfix, blend_dfix;
+
 static float mats[4][16];
 static int mat_mode;
 
@@ -112,7 +118,10 @@ int sceDisplayWaitVblankStart(void) { return 0; }
 void sceGuInit(void) {}
 void sceGuTerm(void) {}
 void sceGuStart(int cid, void *list) { (void)cid; (void)list; arena_used = 0; }
-int sceGuFinish(void) { return 0; }
+static int arena_peak;
+int sceGuFinish(void) { if (arena_used > arena_peak) arena_peak = arena_used; return 0; }
+/* pic de memoire de liste d'affichage par image (sceGuGetMemory), pour verifier le budget PSP */
+int gushim_list_peak(void) { return arena_peak; }
 int sceGuSync(int a, int b) { (void)a; (void)b; return 0; }
 void *sceGuSwapBuffers(void) { return 0; }
 int sceGuDisplay(int s) { (void)s; return 0; }
@@ -123,9 +132,14 @@ void sceGuOffset(unsigned int a, unsigned int b) { (void)a; (void)b; }
 void sceGuViewport(int a, int b, int c, int d) { (void)a; (void)b; (void)c; (void)d; }
 void sceGuDepthRange(int a, int b) { (void)a; (void)b; }
 void sceGuScissor(int a, int b, int c, int d) { (void)a; (void)b; (void)c; (void)d; }
-void sceGuDepthFunc(int f) { (void)f; }
+void sceGuDepthFunc(int f) { depth_func = f; }
+void sceGuDepthMask(int m) { depth_mask = m; }
+void sceGuFog(float n, float f, unsigned int c) { fog_near = n; fog_far = f; fog_color = c; }
 void sceGuShadeModel(int m) { shade_model = m; }
-void sceGuBlendFunc(int a, int b, int c, unsigned int d, unsigned int e) { (void)a; (void)b; (void)c; (void)d; (void)e; }
+void sceGuBlendFunc(int a, int b, int c, unsigned int d, unsigned int e)
+{
+    (void)a; blend_src = b; blend_dst = c; blend_sfix = d; blend_dfix = e;
+}
 void sceGuEnable(int s) { if (s >= 0 && s < 16) enabled[s] = 1; }
 void sceGuDisable(int s) { if (s >= 0 && s < 16) enabled[s] = 0; }
 void sceGuColor(unsigned int c) { cur_color = c; }
@@ -232,22 +246,31 @@ typedef struct {
     float x, y, z, w;       /* espace de decoupage (3D) ou ecran (2D, w = 1) */
     float c[4];             /* couleur 0..1 */
     float u, v;             /* texels */
+    float fog;              /* 1 = pas de brouillard, 0 = couleur du brouillard */
 } V;
 
 static void plot(int x, int y, float z, const float c[4], int depth)
 {
     if (x < 0 || y < 0 || x >= W || y >= H) return;
     if (depth) {
-        if (z > zb[y][x]) return;
-        zb[y][x] = z;
+        /* profondeur inversee sur PSP (plage 65535..0) : GEQUAL = plus proche ou egal, GREATER = strictement */
+        float d = zb[y][x];
+        int pass = depth_func == GU_GREATER ? z < d : depth_func == GU_ALWAYS ? 1 : depth_func == GU_EQUAL ? z == d : z <= d;
+        if (!pass) return;
+        if (!depth_mask) zb[y][x] = z;
     }
     unsigned int d = fb[y][x];
     float a = enabled[GU_BLEND] ? c[3] : 1.0f;
-    if (a <= 0.0f) return;
+    if (enabled[GU_BLEND] && blend_dst != GU_FIX && a <= 0.0f) return;
     unsigned int o = 0xFF000000u;
     for (int k = 0; k < 3; k++) {
-        float dst = ((d >> (k * 8)) & 255) / 255.0f;
-        float v = c[k] * a + dst * (1.0f - a);
+        float dst = ((d >> (k * 8)) & 255) / 255.0f, v;
+        if (!enabled[GU_BLEND]) v = c[k];
+        else {
+            float sf = blend_src == GU_FIX ? ((blend_sfix >> (k * 8)) & 255) / 255.0f : a;
+            float df = blend_dst == GU_FIX ? ((blend_dfix >> (k * 8)) & 255) / 255.0f : 1.0f - a;
+            v = c[k] * sf + dst * df;
+        }
         int iv = (int)(v * 255.0f + 0.5f);
         iv = iv < 0 ? 0 : iv > 255 ? 255 : iv;
         o |= (unsigned int)iv << (k * 8);
@@ -301,6 +324,10 @@ static void raster_tri(const V *a, const V *b, const V *c, int textured, int dep
             float u = p0 * a->u + p1 * b->u + p2 * c->u, v = p0 * a->v + p1 * b->v + p2 * c->v;
             float out[4];
             shade_frag(col, u, v, textured, out);
+            if (persp && enabled[GU_FOG]) {
+                float f = p0 * a->fog + p1 * b->fog + p2 * c->fog;
+                for (int k = 0; k < 3; k++) out[k] = out[k] * f + ((fog_color >> (k * 8)) & 255) / 255.0f * (1.0f - f);
+            }
             plot(x, y, z, out, depth);
         }
 }
@@ -336,6 +363,7 @@ static V lerpv(const V *a, const V *b, float t)
     o.z = a->z + (b->z - a->z) * t; o.w = a->w + (b->w - a->w) * t;
     for (int k = 0; k < 4; k++) o.c[k] = a->c[k] + (b->c[k] - a->c[k]) * t;
     o.u = a->u + (b->u - a->u) * t; o.v = a->v + (b->v - a->v) * t;
+    o.fog = a->fog + (b->fog - a->fog) * t;
     return o;
 }
 
@@ -413,6 +441,7 @@ static void draw(int prim, int vtype, int count, const void *vertices, int use_m
         unsigned int col = cur_color;
         if (cfmt && (two_d || !enabled[GU_LIGHTING] || color_material)) memcpy(&col, p + off_c, 4);
         V v;
+        v.fog = 1.0f;
         for (int k = 0; k < 4; k++) v.c[k] = ((col >> (k * 8)) & 255) / 255.0f;
         if (lit) {
             float wn[3];
@@ -430,6 +459,12 @@ static void draw(int prim, int vtype, int count, const void *vertices, int use_m
             v.y = m[1] * pos[0] + m[5] * pos[1] + m[9] * pos[2] + m[13];
             v.z = m[2] * pos[0] + m[6] * pos[1] + m[10] * pos[2] + m[14];
             v.w = m[3] * pos[0] + m[7] * pos[1] + m[11] * pos[2] + m[15];
+            if (enabled[GU_FOG]) {
+                /* distance dans l'espace camera, comme le GE */
+                float vz = -(mv[2] * pos[0] + mv[6] * pos[1] + mv[10] * pos[2] + mv[14]);
+                float f = (fog_far - vz) / (fog_far - fog_near);
+                v.fog = f < 0 ? 0 : f > 1 ? 1 : f;
+            }
             v.u = (uv[0] * tex_su + tex_ou) * tex_w;
             v.v = (uv[1] * tex_sv + tex_ov) * tex_h;
         }

@@ -1447,6 +1447,10 @@ static void update_ball(Match *m, float dt)
         b->y = BALL_RADIUS;
         if (b->vy < -1.5f) {
             b->vy = -b->vy * fminf(0.85f, restitution[surf] * rest_k);
+            /* au rebond le ballon perd aussi de la vitesse horizontale (frottement au contact) */
+            static const float keep[SURFACE_COUNT] = { 0.93f, 0.86f, 0.9f, 0.94f };
+            b->vx *= keep[surf];
+            b->vz *= keep[surf];
             if (surf == SURFACE_DIRT) {   /* rebond irregulier sur la terre */
                 b->vx += (rnd(m) - 0.5f) * 0.6f;
                 b->vz += (rnd(m) - 0.5f) * 0.6f;
@@ -1456,6 +1460,21 @@ static void update_ball(Match *m, float dt)
     float k = on_ground ? (1.0f - friction[surf] * fric_k * dt) : (1.0f - 0.1f * dt);
     b->vx *= k;
     b->vz *= k;
+    if (!on_ground) {
+        /* trainee de l'air, en carre de la vitesse : une frappe lourde ralentit sur sa fin de course */
+        float sp = sqrtf(b->vx * b->vx + b->vy * b->vy + b->vz * b->vz);
+        if (sp > 12.0f) {
+            float d = 0.004f * (sp - 12.0f) * dt;
+            b->vx -= b->vx * d; b->vy -= b->vy * d; b->vz -= b->vz * d;
+        }
+    } else {
+        /* resistance au roulement : decelaration constante, le ballon finit par s'arreter net */
+        float sp = sqrtf(b->vx * b->vx + b->vz * b->vz);
+        if (sp > 0.0f) {
+            float ns = fmaxf(0.0f, sp - 0.3f * fric_k * dt);
+            b->vx *= ns / sp; b->vz *= ns / sp;
+        }
+    }
     b->roll += sqrtf(b->vx * b->vx + b->vz * b->vz) * dt / BALL_RADIUS;
     if (b->roll > 6.2832f) b->roll -= 6.2832f;
 
@@ -2343,6 +2362,9 @@ static void ai_substitutions(Match *m, float dt)
 {
     m->sub_check_timer -= dt;
     if (m->sub_check_timer > 0.0f) return;
+    /* comme au vrai football : on ne change qu'a l'arret du jeu (balle arretee ou ballon dans les mains
+     * du gardien), jamais en pleine action */
+    if (!m->setpiece && m->ball.held_by < 0) return;
     m->sub_check_timer = 4.0f;
     for (int t = 0; t < 2; t++) {
         MatchTeam *mt = &m->teams[t];

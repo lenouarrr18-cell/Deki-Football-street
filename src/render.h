@@ -33,6 +33,8 @@ void render_set_ambience(int stadium, int crowd, uint32_t banner);
 /* Camera de ralenti : 0 = camera du match, sinon un angle REPLAY_CAM_*. */
 enum { REPLAY_CAM_OFF, REPLAY_CAM_SIDE, REPLAY_CAM_GOAL, REPLAY_CAM_HIGH, REPLAY_CAM_CLOSE, REPLAY_CAM_COUNT };
 void render_set_replay_camera(int mode);
+/* Camera de survol (5.0) : fond des menus, elle tourne lentement autour du stade. */
+void render_set_flyover(int on);
 
 /* Mise en scene « tele » (avant-match, ceremonie du trophee) : camera libre, poses imposees,
  * ballon et reperes caches, trophee et confettis. render_set_cine(NULL) rend la main au match. */

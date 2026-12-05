@@ -288,6 +288,54 @@ static void v4_scenes(void)
     go(SCREEN_MAIN);
 }
 
+/* Plans du stade sans HUD : jeu vers un but (camera qui pivote), celebration du public, nuit. */
+static void stadium_render(int frames)
+{
+    for (int f = 0; f < frames; f++) {
+        render_begin();
+        render_scene(&game, 1.0f / 60.0f);
+        render_end();
+    }
+}
+
+static void stadium_shots(int surface, const char *tag)
+{
+    InputState in;
+    char name[64];
+    memset(&in, 0, sizeof in);
+    options.exhibition.surface = surface;
+    options.exhibition.bounds = BOUNDS_WALLS;
+    options.exhibition.team_size = 5;
+    options.crowd = 2;
+    render_set_ambience(options.stadium, options.crowd, 0xFFD020);
+    cursor = MAIN_EXHIBITION; in.confirm = 1; step(&in);
+    in.start = 1; step(&in);
+    in.confirm = 1; step(&in);
+    for (int k = 0; k < 30; k++) step(&in);
+    /* action devant le but de droite */
+    game.state = STATE_PLAYING; game.setpiece = 0;
+    game.ball.x = game.hl - 4.0f; game.ball.z = 1.5f; game.ball.y = 0.11f;
+    game.ball.vx = game.ball.vz = game.ball.vy = 0.0f; game.ball.controller = -1;
+    game.players[2].x = game.hl - 4.6f; game.players[2].z = 1.2f;
+    game.players[game.team_size + 1].x = game.hl - 2.8f; game.players[game.team_size + 1].z = 0.8f;
+    stadium_render(90);
+    snprintf(name, sizeof name, "stade_%s_but_droit", tag); snap(name);
+    game.ball.x = -game.hl + 5.0f; game.ball.z = -2.0f;
+    game.players[2].x = -game.hl + 5.5f; game.players[2].z = -2.2f;
+    stadium_render(90);
+    snprintf(name, sizeof name, "stade_%s_but_gauche", tag); snap(name);
+    /* but : le public de l'equipe qui marque saute, echarpes tendues */
+    game.ball.x = game.hl + 0.4f; game.ball.z = 0.3f; game.ball.y = 0.5f;
+    game.scorer = 2; game.state = STATE_GOAL; game.state_timer = GOAL_PAUSE - 1.0f;
+    stadium_render(30);
+    snprintf(name, sizeof name, "stade_%s_celebration", tag); snap(name);
+    game.state = STATE_PLAYING;
+    in.start = 1; step(&in);
+    for (int k = 0; k < 4; k++) { in.down = 1; step(&in); }
+    in.confirm = 1; step(&in);
+    for (int k = 0; k < 3; k++) step(&in);
+}
+
 int main(int argc, char **argv)
 {
     dir = argc > 1 ? argv[1] : ".";
@@ -300,6 +348,20 @@ int main(int argc, char **argv)
     if (argc > 2 && strcmp(argv[2], "balles") == 0) { set_pieces(); return 0; }   /* balles arretees seules */
     if (argc > 2 && strcmp(argv[2], "tele") == 0) { tv_scenes(); return 0; }       /* presentation tele seule */
     if (argc > 2 && strcmp(argv[2], "quatre") == 0) { v4_scenes(); return 0; }     /* nouveautes 4.0 */
+    if (argc > 2 && strcmp(argv[2], "vite") == 0) {                                  /* apercu rapide du rendu */
+        snap("scene_menu");
+        play(SURFACE_DIRT, BOUNDS_WALLS, "scene_terre", 0);
+        play(SURFACE_SYNTHETIC, BOUNDS_WALLS, "scene_synthe", 0);
+        play(SURFACE_CONCRETE, BOUNDS_OUTS, "scene_beton", 0);
+        play(SURFACE_URBAN, BOUNDS_WALLS, "scene_urbain", 0);
+        stadium_shots(SURFACE_DIRT, "jour");
+        stadium_shots(SURFACE_SYNTHETIC, "nuit");
+        {
+            extern int gushim_list_peak(void);
+            fprintf(stderr, "liste d'affichage : pic %d Ko par image (PSP : 1024 Ko)\n", gushim_list_peak() / 1024);
+        }
+        return 0;
+    }
     snap("scene_menu");
     play(SURFACE_DIRT, BOUNDS_WALLS, "scene_terre", 1);
     play(SURFACE_CONCRETE, BOUNDS_OUTS, "scene_beton", 0);

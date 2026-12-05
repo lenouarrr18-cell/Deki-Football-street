@@ -149,6 +149,12 @@ Un joueur = environ 2 300 sommets en bandes de triangles et 13 matrices ; en 6v6
 de l'ordre de 30 000 sommets éclairés, à surveiller dans PPSSPP (fps affiché). Le décor reste en boîtes
 ombrées par face, sans éclairage.
 
+En 5.0, s'ajoutent :
+- l'ombre portée de chaque joueur, soit le même nombre de sommets, non éclairés (deux ombres la nuit) ;
+- jusqu'à environ 1 000 supporters (12 à 18 sommets chacun, un appel de dessin par tribune).
+
+Le pic de liste d'affichage mesuré est de 444 Ko sur 1 024 Ko.
+
 ## Tests
 
 `scripts/test.sh` (aussi lancé par l'intégration continue) :
@@ -236,3 +242,42 @@ météo et thèmes de l'exhibition).
   `Match.shot_taker` : tir cadré compté à l'arrivée.
 - `skill()` est neutre en face-à-face (second humain dans l'équipe 1) ; `reset_humans()` après un but.
 - Outil de mesure : `tools/gameplay_stats.c` (`scripts/gameplay-stats.sh`).
+
+## Vraie 3D, stade et public (5.0)
+
+Voir [`refonte-5.0.md`](refonte-5.0.md).
+
+- **Caméra** (`update_camera`, render.c) :
+  - travelling à 45 % et panoramique pour le reste ;
+  - anticipation lissée (`cam_lead_x/z`) ;
+  - zoom : `cam_fov` varie entre 32 et 56° pour compenser la distance ;
+  - tremblement (`cam_shake`) ;
+  - plan proche reculé à 2,5 m en match, pour la précision du z sur 16 bits ;
+  - `render_project` utilise le même champ ;
+  - `render_set_flyover` : caméra de grue du fond des menus.
+- **Ombres portées** :
+  - `shadow_matrix` écrase la géométrie sur le plan y = 0,04 le long de la lumière ;
+  - `draw_body_ex(..., proj)` redessine le squelette sans couleur ni texture ;
+  - `GU_GREATER` pendant la passe d'ombres : un pixel d'ombre déjà posé refuse les suivants, donc pas
+    de double assombrissement ;
+  - les poses sont calculées une fois par image (`frame_anim`), pour que l'ombre et le corps partagent
+    la même ;
+  - de nuit : les deux pylônes les plus proches (`floodlight_pos`).
+- **Atmosphère** :
+  - `fog_on` : `sceGuFog` vers la couleur de l'horizon ;
+  - `draw_far_scenery` : collines, ville, nuages, dessinés sans écriture de profondeur
+    (`sceGuDepthMask`) ;
+  - `draw_sky` : trois teintes, horizon projeté ;
+  - `setup_scene_lights` : soleil, contre-jour et lumière du sol (`GU_LIGHT2`) selon la palette et la
+    météo.
+- **Stade** :
+  - `draw_tiered_stand(Stand)` : gradins par morceaux de 4 m, et supporters en plans tournés vers la
+    caméra, en un seul `GU_TRIANGLES` par tribune ;
+  - équipe soutenue tirée d'un hachage du siège (`fan_team`) ;
+  - réactions : `crowd_excite`, ola périodique, but (`scorer`) ;
+  - `draw_stand_roof`, `draw_end_stands`, `draw_floodlight` (halo additif `GU_FIX`) ;
+  - usure du sol : `ground_wear` dans `build_ground`.
+- **Émulateur** (`tools/gushim`) : fonctions de profondeur, masque de profondeur, brouillard par
+  sommet, facteurs de mélange `GU_FIX`, et pic de liste d'affichage par image (`gushim_list_peak`).
+- **Ballon** (`update_ball`) : traînée quadratique au-delà de 12 m/s, perte horizontale au rebond par
+  surface, décélération de roulement de 0,3 m/s². `ai_substitutions` attend l'arrêt du jeu.

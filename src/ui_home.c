@@ -54,6 +54,18 @@ static const char *const ticker_lines[] = {
 #define TICKER_COUNT (int)(sizeof ticker_lines / sizeof ticker_lines[0])
 
 static float home_time;
+static float enter_t;              /* temps depuis l'arrivee sur le menu (entree des tuiles) */
+
+void home_reset_anim(void) { enter_t = 0.0f; }
+
+/* Courbe d'entree : depart rapide, arrivee amortie avec un leger depassement. */
+static float ease_back(float t)
+{
+    if (t <= 0.0f) return 0.0f;
+    if (t >= 1.0f) return 1.0f;
+    float u = t - 1.0f;
+    return 1.0f + 2.2f * u * u * u + 1.2f * u * u;
+}
 
 /* Va vers la tuile la plus proche dans la direction demandee : d'abord l'ecart entre les bords
  * (la rangee ou colonne voisine), puis le decalage lateral des centres. */
@@ -94,10 +106,15 @@ static void draw_tile(int i, const char *title)
     const Tile *t = &tiles[i];
     int sel = i == cursor;
     int lift = sel ? 2 : 0;
-    int x = t->x, y = t->y - lift, w = t->w, h = t->h;
+    /* entree en cascade depuis la gauche */
+    float e = ease_back((enter_t - i * 0.045f) / 0.4f);
+    int slide = (int)((1.0f - e) * -320.0f);
+    int x = t->x + slide, y = t->y - lift, w = t->w, h = t->h;
     unsigned int base = t->color | 0xFF000000u;
     render_rect(x + 3, t->y + 3, w, h, RGBA(0, 0, 0, 120));                 /* ombre portee */
-    ui_grad(x, y, w, h, ui_alpha(ui_shade(base, sel ? 60 : 25), 240), ui_alpha(ui_shade(base, sel ? -15 : -55), 245));
+    if (x + w < 0) return;
+    /* verre teinte : le stade en 3D reste visible derriere les tuiles non choisies */
+    ui_grad(x, y, w, h, ui_alpha(ui_shade(base, sel ? 60 : 25), sel ? 240 : 175), ui_alpha(ui_shade(base, sel ? -15 : -55), sel ? 245 : 200));
     ui_grad(x, y, w, h / 2, RGBA(255, 255, 255, sel ? 46 : 30), RGBA(255, 255, 255, 0));   /* reflet */
     /* bandes obliques decoratives */
     int sk = h / 2 < 30 ? h / 2 : 30;
@@ -114,6 +131,13 @@ static void draw_tile(int i, const char *title)
         render_rect(x - 2, y, 2, h, c);
         render_rect(x + w, y, 2, h, c);
         render_rect(x, y, w, 1, RGBA(255, 255, 255, 120));
+        /* reflet qui balaie la tuile toutes les 2,5 s */
+        float sw = fmodf(home_time, 2.5f) / 0.6f;
+        if (sw < 1.0f) {
+            int bw = 16, bsk = h / 2 < 24 ? h / 2 : 24;
+            int bx = x + (int)(sw * (float)(w - bw - bsk));
+            ui_slant(bx, y, bw, h, bsk, RGBA(255, 255, 255, 70), RGBA(255, 255, 255, 18));
+        }
     }
     int big = h >= 50;
     int wide = w > 200;
@@ -182,6 +206,7 @@ static const PlayerData *featured_player(const ClubData *c)
 void home_draw(float dt, const char *const *titles)
 {
     home_time += dt;
+    enter_t += dt;
     draw_backdrop(dt);
 
     /* bandeau du haut : bloc DEKI incline facon habillage TV */
@@ -207,10 +232,12 @@ void home_draw(float dt, const char *const *titles)
 
     /* fenetre de presentation */
     const Tile *sel = &tiles[cursor];
-    int wx = 296, wy = 40, ww = 172, wh = 196;
-    draw_panel(wx, wy, ww, wh);
-    /* projecteur derriere le joueur */
-    ui_grad(wx + 1, wy + 2, ww - 2, wh - 40, ui_alpha(sel->color, 0), ui_alpha(sel->color, 120));
+    int wx = 296 + (int)((1.0f - ease_back((enter_t - 0.15f) / 0.45f)) * 200.0f), wy = 40, ww = 172, wh = 196;
+    /* fenetre vitree : on voit le stade ; halo de projecteur derriere le joueur */
+    render_rect(wx + 3, wy + 3, ww, wh, RGBA(0, 0, 0, 60));
+    ui_grad(wx, wy, ww, wh, RGBA(8, 16, 40, 110), RGBA(4, 8, 22, 170));
+    render_rect(wx, wy, ww, 2, ACCENT);
+    ui_grad(wx + 1, wy + 2, ww - 2, wh - 40, ui_alpha(sel->color, 0), ui_alpha(sel->color, 110));
     ui_slant(wx, wy + 2, render_text_width(titles[cursor], 1) + 26, 16, 8, ui_shade(ACCENT, 20), ui_shade(ACCENT, -40));
     render_text(wx + 8, wy + 6, 1, RGBA(18, 18, 24, 255), titles[cursor]);
     const PlayerData *star = featured_player(club);

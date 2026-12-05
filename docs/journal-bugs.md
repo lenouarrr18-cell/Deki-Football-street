@@ -50,8 +50,14 @@
 | 46 | 4.0 | Face-à-face : la difficulté avantageait le joueur 2 | difficulté toujours appliquée à l'équipe 1 | neutre entre deux humains | corrigé (4.1) |
 | 47 | 4.0 | Après un but, un humain pouvait reprendre le gardien ou un joueur exclu | numéros codés en dur | joueur de champ actif choisi | corrigé (4.1, `sim_test`) |
 | 48 | 4.0 | Presque toutes les fautes classées « par derrière » | orientation comparée au lieu des positions | tacleur dans le dos du porteur | corrigé (4.1) |
+| 49 | 5.0 (dév.) | Caméra télé beaucoup trop zoomée au coup d'envoi | distance de référence du zoom calculée avec un facteur 0,49 en trop | référence = distance réelle au centre du terrain | corrigé (vu sur les captures) |
+| 50 | 5.0 (dév.) | Ombres de nuit trois fois trop longues | projecteurs supposés à 9,5 m de haut | pylônes de 16 m, ombre bornée | corrigé (vu sur les captures) |
+| 51 | 5.0 (dév.) | Supporters qui semblaient flotter au-dessus des virages pendant la ola | soulèvement trop fort (22 cm en plus de la position debout) | 12 cm | corrigé (vu sur les captures) |
+| 52 | 4.1 | L'IA remplaçait un joueur en pleine action | remplacements vérifiés toutes les 4 s, sans condition de jeu | seulement sur balle arrêtée ou ballon dans les mains du gardien | corrigé (5.0) |
+| 53 | 4.1 | Fond des menus presque invisible | voile à 75 % et tuiles opaques | voile en dégradé, tuiles en verre | corrigé (5.0) |
+| 54 | 4.1 | Sur un but, tout le public sautait, même les supporters de l'équipe qui encaisse | texture de public animée en bloc | supporters 3D par équipe | corrigé (5.0) |
 
-Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1) et [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1).
+Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) et [`refonte-5.0.md`](refonte-5.0.md) (5.0).
 
 ## Signaler un bug
 

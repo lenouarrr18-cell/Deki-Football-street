@@ -103,6 +103,7 @@ static void draw_wipe(float dt)
 void go(Screen s)
 {
     if (s != screen && in_menus(s) && in_menus(screen)) wipe_t = WIPE_TIME;
+    if (s == SCREEN_MAIN && screen != SCREEN_MAIN) home_reset_anim();
     screen = s;
     cursor = 0;
     synth_set_music(in_menus(s) && s != SCREEN_RESULT ? 1 : (s == SCREEN_MATCH && options.match_music ? 2 : 0));
@@ -471,10 +472,16 @@ static void run_demo(float dt)
 
 void draw_backdrop(float dt)
 {
+    /* le stade en 3D survole par une camera de grue, derriere les menus */
+    render_set_flyover(1);
     render_scene(&demo, dt);
-    /* voile bleu nuit, plus dense en haut et en bas (look retransmission) */
-    ui_grad(0, 0, SCR_WIDTH, SCR_HEIGHT / 2, RGBA(4, 10, 30, 190), RGBA(4, 10, 30, 90));
-    ui_grad(0, SCR_HEIGHT / 2, SCR_WIDTH, SCR_HEIGHT / 2, RGBA(4, 10, 30, 90), RGBA(4, 10, 30, 200));
+    render_set_flyover(0);
+    /* voile : dense a gauche (lisibilite des menus), leger a droite ; bandes sombres en haut et en bas */
+    float xy[8] = { 0.0f, 0.0f, (float)SCR_WIDTH, 0.0f, (float)SCR_WIDTH, (float)SCR_HEIGHT, 0.0f, (float)SCR_HEIGHT };
+    unsigned int c[4] = { RGBA(4, 10, 30, 175), RGBA(4, 10, 30, 70), RGBA(4, 10, 30, 70), RGBA(4, 10, 30, 175) };
+    render_quad(xy, c);
+    ui_grad(0, 0, SCR_WIDTH, 60, RGBA(2, 6, 20, 140), RGBA(2, 6, 20, 0));
+    ui_grad(0, SCR_HEIGHT - 70, SCR_WIDTH, 70, RGBA(2, 6, 20, 0), RGBA(2, 6, 20, 170));
 }
 
 /* ---------- style ---------- */
@@ -877,7 +884,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 4.1",
+        "DEKI FOOTBALL STREET - version 5.0",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",

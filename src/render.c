@@ -144,6 +144,11 @@ static void build_weather_palette(int surf, int weather)
 static void *draw_buffer = (void *)0;
 static ScePspFVector3 cam_eye = { 0.0f, 14.0f, 18.0f };
 static ScePspFVector3 cam_at = { 0.0f, 0.0f, 0.0f };
+static float cam_fov = 50.0f;       /* champ vertical (degres), varie avec le zoom de la camera tele */
+static float cam_near = 1.0f;       /* plan proche : recule en plan large pour la precision du z */
+static float cam_lead_x, cam_lead_z;    /* anticipation du jeu (vitesse du ballon lissee) */
+static float cam_shake;             /* tremblement sur les buts, poteaux et frappes lourdes */
+static float cam_zoom = 1.0f;       /* zoom lisse */
 static float anim_time = 0.0f;
 static int cam_distance = 2, cam_height = 2, cam_speed = 2;
 static RenderCine cine;             /* mise en scene « tele » active si cine_on */
@@ -195,6 +200,28 @@ static float ground_light(float x, float z, float hl, float hw, int walls)
     return f;
 }
 
+/* Usure du terrain : herbe pelee devant les buts et au rond central, irreguliere (bruit de valeur). */
+static unsigned int shade(unsigned int c, float f);
+static float hashf2(int x, int z)
+{
+    unsigned int h = (unsigned int)(x * 73856093) ^ (unsigned int)(z * 19349663);
+    h ^= h >> 13; h *= 1274126177u; h ^= h >> 16;
+    return (float)(h & 0xFFFF) / 65535.0f;
+}
+
+static float ground_wear(float x, float z, float hl)
+{
+    float gx = hl - fabsf(x), w = 0.0f;
+    float g = expf(-(gx * gx) / 10.0f - (z * z) / 6.0f);           /* surface de but */
+    float c = expf(-(x * x + z * z) / 7.0f) * 0.5f;                 /* rond central */
+    float lane = expf(-(z * z) / 3.0f) * 0.18f;                     /* axe du terrain, tres pietine */
+    w = g + c + lane;
+    w *= 0.65f + 0.7f * hashf2((int)floorf(x * 1.3f), (int)floorf(z * 1.3f));
+    return fminf(0.85f, w);
+}
+
+static int built_wear_surface;
+
 static void build_ground(float hl, float hw, int walls)
 {
     /* Grille de petites tuiles : evite les gros triangles mal clippes par le GE de la PSP.
@@ -220,7 +247,16 @@ static void build_ground(float hl, float hw, int walls)
                 TCVtx *v = &ground_vtx[n++];
                 v->u = vx * 0.25f;
                 v->v = vz * 0.25f;
-                v->color = scale_rgb(c, boost * (inside ? ground_light(vx, vz, hl, hw, walls) : 0.8f));
+                unsigned int cc = c;
+                if (inside) {
+                    /* synthetique et terre : la matiere apparait ; beton et urbain : traces sombres */
+                    float w = ground_wear(vx, vz, hl);
+                    unsigned int worn = built_wear_surface == SURFACE_SYNTHETIC ? RGBA(150, 132, 84, 255)
+                                      : built_wear_surface == SURFACE_DIRT ? RGBA(160, 92, 52, 255)
+                                      : shade(c, 0.82f);
+                    cc = mix_col(c, worn, w * (built_wear_surface == SURFACE_SYNTHETIC ? 0.55f : 0.45f));
+                }
+                v->color = scale_rgb(cc, boost * (inside ? ground_light(vx, vz, hl, hw, walls) : 0.8f));
                 v->x = vx;
                 v->y = 0.0f;
                 v->z = vz;
@@ -291,6 +327,7 @@ static void ensure_field(const Match *m)
         return;
     build_weather_palette(surf, weather);
     if (surf != built_surface) scenery_ground(ground_tex, surf);
+    built_wear_surface = surf;
     build_ground(m->hl, m->hw, m->settings.bounds == BOUNDS_WALLS);
     build_lines(m->hl, m->hw, m->has_keeper);
     built_hl = m->hl; built_hw = m->hw; built_surface = surf; built_keeper = m->has_keeper;
@@ -321,26 +358,138 @@ static void bind_tex(const unsigned int *tex, int w, int h, int wrap_u, int wrap
     sceGuTexOffset(0.0f, 0.0f);
 }
 
-/* Ciel : degrade plein ecran dessine avant la scene. */
+/* Ciel : degrade plein ecran dessine avant la scene, en trois teintes (zenith, milieu, lueur d'horizon).
+ * La ligne d'horizon suit la camera (inclinaison et zoom) pour coller au paysage 3D. */
+int render_project(float x, float y, float z, float *sx, float *sy);
 static void draw_sky(void)
 {
+    float fx = cam_at.x - cam_eye.x, fz = cam_at.z - cam_eye.z, fl = sqrtf(fx * fx + fz * fz) + 1e-5f;
+    float sx, hy = 150.0f;
+    if (render_project(cam_eye.x + fx / fl * 2000.0f, cam_eye.y, cam_eye.z + fz / fl * 2000.0f, &sx, &hy) == 0) hy = 150.0f;
+    hy = fmaxf(-40.0f, fminf((float)SCR_HEIGHT, hy));
+    unsigned int mid = mix_col(pal->sky, pal->horizon, 0.45f);
+    unsigned int glow = mix_col(pal->horizon, RGBA(255, 255, 255, 255), pal->night ? 0.05f : 0.25f);
     sceGuDisable(GU_DEPTH_TEST);
     sceGuDisable(GU_TEXTURE_2D);
-    CVtx *v = (CVtx *)sceGuGetMemory(8 * sizeof(CVtx));
-    float hy = 150.0f;
-    v[0] = (CVtx){ pal->sky, 0.0f, 0.0f, 0.0f };
-    v[1] = (CVtx){ pal->sky, (float)SCR_WIDTH, 0.0f, 0.0f };
-    v[2] = (CVtx){ pal->horizon, 0.0f, hy, 0.0f };
-    v[3] = (CVtx){ pal->horizon, (float)SCR_WIDTH, hy, 0.0f };
-    v[4] = v[2];
-    v[5] = v[3];
-    v[6] = (CVtx){ pal->horizon, 0.0f, (float)SCR_HEIGHT, 0.0f };
-    v[7] = (CVtx){ pal->horizon, (float)SCR_WIDTH, (float)SCR_HEIGHT, 0.0f };
+    float ys[4] = { 0.0f, hy * 0.55f, hy, (float)SCR_HEIGHT };
+    unsigned int cs[4] = { pal->sky, mid, glow, pal->horizon };
     sceGuShadeModel(GU_SMOOTH);
-    sceGuDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 4, 0, v);
-    sceGuDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 4, 0, v + 4);
+    for (int k = 0; k < 3; k++) {
+        if (ys[k + 1] <= ys[k]) continue;
+        CVtx *v = (CVtx *)sceGuGetMemory(4 * sizeof(CVtx));
+        v[0] = (CVtx){ cs[k], 0.0f, ys[k], 0.0f };
+        v[1] = (CVtx){ cs[k], (float)SCR_WIDTH, ys[k], 0.0f };
+        v[2] = (CVtx){ cs[k + 1], 0.0f, ys[k + 1], 0.0f };
+        v[3] = (CVtx){ cs[k + 1], (float)SCR_WIDTH, ys[k + 1], 0.0f };
+        sceGuDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 4, 0, v);
+    }
     sceGuShadeModel(GU_FLAT);
     sceGuEnable(GU_DEPTH_TEST);
+}
+
+/* Brouillard de profondeur (perspective atmospherique) : les plans lointains se fondent dans la couleur
+ * de l'horizon. Plus dense sous la pluie et dans la poussiere. */
+static void fog_on(void)
+{
+    float n = 32.0f, f = 165.0f;
+    if (cur_weather == WEATHER_RAIN) { n = 14.0f; f = 95.0f; }
+    else if (cur_weather == WEATHER_DUST) { n = 16.0f; f = 100.0f; }
+    else if (pal->night) { n = 30.0f; f = 150.0f; }
+    sceGuFog(n, f, pal->horizon);
+    sceGuEnable(GU_FOG);
+}
+
+static float hash1(int k)
+{
+    unsigned int h = (unsigned int)k * 2654435761u;
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+    return (float)(h & 0xFFFF) / 65535.0f;
+}
+
+/* Arriere-plans lointains : collines (ou montagnes) a 120 m, ville a 70 m, nuages a 170 m.
+ * Ils defilent moins vite que le stade quand la camera pivote : c'est la parallaxe. */
+static void draw_far_scenery(const Match *m)
+{
+    int urban = m->settings.surface == SURFACE_URBAN || amb_stadium == 3;
+    unsigned int hill = pal->night ? RGBA(20, 28, 44, 255) : (urban ? RGBA(110, 118, 128, 255) : RGBA(88, 120, 96, 255));
+    unsigned int hill_top = mix_col(hill, pal->horizon, 0.25f);
+    sceGumMatrixMode(GU_MODEL);
+    sceGumLoadIdentity();
+    sceGuShadeModel(GU_SMOOTH);
+    /* collines : bande en arc de cercle derriere le stade, de -170 a +170 degres autour de l'arriere */
+    {
+        const int N = 48;
+        CVtx *v = (CVtx *)sceGuGetMemory((N + 1) * 2 * sizeof(CVtx));
+        for (int k = 0; k <= N; k++) {
+            float a = 3.1416f * (0.06f + 0.88f * k / N);          /* angle depuis +x vers -z */
+            float r = 125.0f;
+            float x = cosf(a) * r, z = -sinf(a) * r + 10.0f;
+            float h = 9.0f + 7.0f * sinf(k * 0.7f) * sinf(k * 0.23f + 1.0f) + 5.0f * hash1(k + 7);
+            if (amb_stadium == 2 && fabsf(a - 1.5708f) < 0.7f) h = 1.0f;   /* la mer devant : horizon degage */
+            v[k * 2] = (CVtx){ hill_top, x, h, z };
+            v[k * 2 + 1] = (CVtx){ hill, x, -1.0f, z };
+        }
+        sceGumDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, (N + 1) * 2, 0, v);
+    }
+    /* ville lointaine : blocs plats face au terrain, fenetres allumees la nuit */
+    {
+        const int N = 26;
+        CVtx *v = (CVtx *)sceGuGetMemory(N * 6 * sizeof(CVtx));
+        int n = 0;
+        for (int k = 0; k < N; k++) {
+            float x = -95.0f + k * 7.6f + hash1(k * 3) * 3.0f;
+            float w = 4.0f + hash1(k * 5) * 5.0f;
+            float h = (urban ? 16.0f : 8.0f) + hash1(k * 11) * (urban ? 30.0f : 14.0f);
+            if (amb_stadium == 2 && fabsf(x) < 60.0f) continue;          /* front de mer */
+            float z = -72.0f - hash1(k * 13) * 12.0f;
+            unsigned int c = mix_col(pal->night ? RGBA(30, 34, 50, 255) : RGBA(150, 146, 140, 255),
+                                     pal->night ? RGBA(40, 44, 64, 255) : RGBA(196, 186, 170, 255), hash1(k * 17));
+            unsigned int ct = shade(c, 1.08f);
+            v[n++] = (CVtx){ c, x, 0.0f, z };  v[n++] = (CVtx){ c, x + w, 0.0f, z };  v[n++] = (CVtx){ ct, x + w, h, z };
+            v[n++] = (CVtx){ c, x, 0.0f, z };  v[n++] = (CVtx){ ct, x + w, h, z };    v[n++] = (CVtx){ ct, x, h, z };
+        }
+        sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, n, 0, v);
+        if (pal->night) {
+            CVtx *w = (CVtx *)sceGuGetMemory(N * 8 * 6 * sizeof(CVtx));
+            int q = 0;
+            for (int k = 0; k < N; k++) {
+                float x = -95.0f + k * 7.6f + hash1(k * 3) * 3.0f, bw = 4.0f + hash1(k * 5) * 5.0f;
+                float h = (urban ? 16.0f : 8.0f) + hash1(k * 11) * (urban ? 30.0f : 14.0f);
+                if (amb_stadium == 2 && fabsf(x) < 60.0f) continue;
+                float z = -72.0f - hash1(k * 13) * 12.0f + 0.1f;
+                for (int j = 0; j < 8; j++) {
+                    if (hash1(k * 31 + j) < 0.45f) continue;
+                    float wx = x + 0.6f + hash1(k * 7 + j) * (bw - 1.6f), wy = 1.5f + hash1(k * 19 + j * 3) * (h - 3.0f);
+                    unsigned int lc = RGBA(255, 214, 140, 255);
+                    w[q++] = (CVtx){ lc, wx, wy, z }; w[q++] = (CVtx){ lc, wx + 0.9f, wy, z }; w[q++] = (CVtx){ lc, wx + 0.9f, wy + 0.9f, z };
+                    w[q++] = (CVtx){ lc, wx, wy, z }; w[q++] = (CVtx){ lc, wx + 0.9f, wy + 0.9f, z }; w[q++] = (CVtx){ lc, wx, wy + 0.9f, z };
+                }
+            }
+            if (q) sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, q, 0, w);
+        }
+    }
+    /* nuages (de jour) : grappes de disques doux, hors brouillard, qui derivent lentement */
+    if (!pal->night && cur_weather != WEATHER_DUST) {
+        sceGuDisable(GU_FOG);
+        unsigned int cc = cur_weather == WEATHER_RAIN ? RGBA(120, 124, 132, 0) : RGBA(255, 255, 255, 0);
+        int alpha = cur_weather == WEATHER_RAIN ? 200 : 150;
+        for (int c = 0; c < 7; c++) {
+            float cx = -180.0f + fmodf(c * 61.0f + anim_time * 0.8f, 360.0f);
+            float cz = -160.0f - hash1(c) * 20.0f, cy = 42.0f + hash1(c + 9) * 22.0f;
+            for (int b = 0; b < 4; b++) {
+                float bx = cx + (b - 1.5f) * 9.0f, by = cy + hash1(c * 4 + b) * 4.0f, r = 9.0f + hash1(c * 5 + b) * 6.0f;
+                CVtx *v = (CVtx *)sceGuGetMemory(14 * sizeof(CVtx));
+                v[0] = (CVtx){ (cc & 0xFFFFFFu) | ((unsigned)alpha << 24), bx, by, cz };
+                for (int k = 0; k <= 12; k++) {
+                    float a = k * 6.2832f / 12.0f;
+                    v[k + 1] = (CVtx){ cc, bx + cosf(a) * r * 1.6f, by + sinf(a) * r * 0.55f, cz };
+                }
+                sceGumDrawArray(GU_TRIANGLE_FAN, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 14, 0, v);
+            }
+        }
+        sceGuEnable(GU_FOG);
+    }
+    sceGuShadeModel(GU_FLAT);
 }
 
 /* Quadrilatere texture dans le monde (a, b, c, d dans l'ordre du contour), couleur multipliee. */
@@ -555,10 +704,12 @@ static void lighting(int on)
         sceGuEnable(GU_LIGHTING);
         sceGuEnable(GU_LIGHT0);
         sceGuEnable(GU_LIGHT1);
+        sceGuEnable(GU_LIGHT2);
         sceGuShadeModel(GU_SMOOTH);
     } else {
         sceGuDisable(GU_LIGHT0);
         sceGuDisable(GU_LIGHT1);
+        sceGuDisable(GU_LIGHT2);
         sceGuDisable(GU_LIGHTING);
         sceGuShadeModel(GU_FLAT);
     }
@@ -573,25 +724,67 @@ static void load_model(const Mat4 *m)
 }
 
 /* Dessine un joueur complet a la position (x, z), oriente selon face. */
-static void draw_body(float x, float z, float face, const AnimInput *a, const PlayerData *d, int keeper,
-                      unsigned int shirt, unsigned int shorts, const KitInfo *ki)
+/* Matrice d'ombre portee : ecrase la geometrie sur le sol (y = SHADOW_Y) le long de la lumiere.
+ * (sx, sz) = deplacement de l'ombre par metre de hauteur. */
+#define SHADOW_Y 0.04f
+static void shadow_matrix(Mat4 *o, float sx, float sz)
+{
+    mat_identity(o);
+    o->m[4] = sx; o->m[5] = 0.0f; o->m[6] = sz;
+    o->m[13] = SHADOW_Y;
+}
+
+/* Debut / fin d'une passe d'ombres portees : noir translucide, et le test de profondeur strict empeche
+ * deux triangles d'ombre de se superposer (pas de zones plus sombres aux recouvrements). */
+static void shadow_begin(int alpha)
+{
+    lighting(0);
+    sceGuDisable(GU_TEXTURE_2D);
+    sceGuEnable(GU_BLEND);
+    sceGuDepthFunc(GU_GREATER);
+    sceGuColor(RGBA(6, 8, 14, alpha));
+}
+
+static void shadow_end(void)
+{
+    sceGuDepthFunc(GU_GEQUAL);
+}
+
+/* Dessine un joueur complet a la position (x, z), oriente selon face.
+ * Avec proj (matrice d'ombre), dessine seulement sa silhouette ecrasee au sol, sans couleur ni texture. */
+static void draw_body_ex(float x, float z, float face, const AnimInput *a, const PlayerData *d, int keeper,
+                         unsigned int shirt, unsigned int shorts, const KitInfo *ki, const Mat4 *proj)
 {
     Skeleton sk;
     BodyPart parts[56];
     Kit kit;
-    Mat4 t, r, root, w;
+    Mat4 t, r, root, w, base;
     anim_skeleton(a, &sk);
     int n = mesh_body_parts(d->hair, d->accessory, keeper, parts, 56);
     make_kit(&kit, d, shirt, shorts);
     mat_translate(&t, x, 0.0f, z);
     mat_rot_y(&r, face);
-    mat_mul(&root, &t, &r);
+    mat_mul(&base, &t, &r);
+    if (proj) mat_mul(&root, proj, &base);
+    else root = base;
     int bone = -1;
     for (int i = 0; i < n; i++) {
         if ((int)parts[i].bone != bone) {
             bone = parts[i].bone;
             mat_mul(&w, &root, &sk.bone[bone]);
             load_model(&w);
+        }
+        if (proj) {
+            const Mesh *me = mesh_get(parts[i].mesh);
+            if (parts[i].mesh == M_TORSO) {
+                int count;
+                const TNVtx *tv = mesh_torso_tex(&count);
+                sceGumDrawArray(GU_TRIANGLE_STRIP, GU_TEXTURE_32BITF | GU_NORMAL_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
+                                count, 0, tv);
+            } else {
+                sceGumDrawArray(GU_TRIANGLE_STRIP, GU_NORMAL_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_3D, me->count, 0, me->v);
+            }
+            continue;
         }
         if (parts[i].mesh == M_TORSO && ki) {
             /* buste texture : motif du club et numeros */
@@ -617,6 +810,12 @@ static void draw_body(float x, float z, float face, const AnimInput *a, const Pl
         sceGumDrawArray(GU_TRIANGLE_STRIP, GU_NORMAL_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
                         me->count, 0, me->v);
     }
+}
+
+static void draw_body(float x, float z, float face, const AnimInput *a, const PlayerData *d, int keeper,
+                      unsigned int shirt, unsigned int shorts, const KitInfo *ki)
+{
+    draw_body_ex(x, z, face, a, d, keeper, shirt, shorts, ki, (const Mat4 *)0);
 }
 
 static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
@@ -672,6 +871,88 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
     return a;
 }
 
+/* Poses de l'image calculees une seule fois (l'ombre et le corps doivent partager la meme pose). */
+static AnimInput frame_anim[MAX_PLAYERS];
+static float frame_face[MAX_PLAYERS];
+
+/* Soleil : direction vers la lumiere (meme valeur que l'eclairage). L'ombre part a l'oppose. */
+#define SUN_X (-0.338f)
+#define SUN_Y 0.845f
+#define SUN_Z 0.507f
+
+/* Projecteurs (nuit) : deux pylones par cote, comme dans draw_decor. */
+static void floodlight_pos(const Match *m, int k, float *x, float *z)
+{
+    float zs = m->settings.bounds == BOUNDS_OUTS ? -m->hw - 2.6f : -m->hw - 0.5f;
+    *x = (k & 1 ? 1.0f : -1.0f) * (m->hl + 5.0f);
+    *z = k & 2 ? m->hw + 5.0f : zs - 3.0f;
+}
+
+/* Ombres portees des joueurs, du ballon et des buts : de jour, une ombre nette vers l'arriere-droite ;
+ * de nuit, une ombre plus claire par projecteur proche (les deux plus proches). */
+static void draw_cast_shadows(const Match *m, const uint32_t keepers[2])
+{
+    Mat4 sm;
+    int night = pal->night;
+    int alpha = night ? 62 : (cur_weather == WEATHER_RAIN ? 60 : 105);
+    shadow_begin(alpha);
+    for (int i = 0; i < m->num_players; i++) {
+        const Player *p = &m->players[i];
+        if (p->x < -m->hl - 30.0f) continue;          /* joueur hors du terrain (banc) */
+        int keeper = p->role == ROLE_GOALKEEPER;
+        if (!night) {
+            shadow_matrix(&sm, -SUN_X / SUN_Y, -SUN_Z / SUN_Y);
+            draw_body_ex(p->x, p->z, frame_face[i], &frame_anim[i], &p->data, keeper, 0, 0, (const KitInfo *)0, &sm);
+        } else {
+            /* les deux projecteurs les plus proches */
+            float best[2] = { 1e9f, 1e9f };
+            int bi[2] = { 0, 1 };
+            for (int k = 0; k < 4; k++) {
+                float lx, lz;
+                floodlight_pos(m, k, &lx, &lz);
+                float d = (lx - p->x) * (lx - p->x) + (lz - p->z) * (lz - p->z);
+                if (d < best[0]) { best[1] = best[0]; bi[1] = bi[0]; best[0] = d; bi[0] = k; }
+                else if (d < best[1]) { best[1] = d; bi[1] = k; }
+            }
+            for (int q = 0; q < 2; q++) {
+                float lx, lz;
+                floodlight_pos(m, bi[q], &lx, &lz);
+                /* pylones de 16 m : ombre allongee mais bornee pour rester lisible */
+                float ox = (p->x - lx) / 16.0f, oz = (p->z - lz) / 16.0f, ol = sqrtf(ox * ox + oz * oz);
+                if (ol > 0.9f) { ox *= 0.9f / ol; oz *= 0.9f / ol; }
+                shadow_matrix(&sm, ox, oz);
+                draw_body_ex(p->x, p->z, frame_face[i], &frame_anim[i], &p->data, keeper, 0, 0, (const KitInfo *)0, &sm);
+            }
+        }
+    }
+    (void)keepers;
+    /* poteaux et barre du but : bandes sombres projetees */
+    if (!night) {
+        float ox = -SUN_X / SUN_Y, oz = -SUN_Z / SUN_Y;
+        for (int side = -1; side <= 1; side += 2) {
+            float gx = side * m->hl, hw = m->goal_hw, h = m->goal_h, r = m->has_keeper ? 0.07f : 0.05f;
+            float px[3][2] = { { gx, -hw }, { gx, hw }, { gx + ox * h, -hw + oz * h } };
+            float tx = gx + ox * h;
+            float seg[3][4] = { { gx, -hw, tx, -hw + oz * h }, { gx, hw, tx, hw + oz * h },
+                                { tx, -hw + oz * h, tx, hw + oz * h } };
+            (void)px;
+            sceGumMatrixMode(GU_MODEL);
+            sceGumLoadIdentity();
+            for (int k = 0; k < 3; k++) {
+                float dx = seg[k][2] - seg[k][0], dz = seg[k][3] - seg[k][1], l = sqrtf(dx * dx + dz * dz) + 1e-5f;
+                float nx = -dz / l * r * 1.2f, nz = dx / l * r * 1.2f;
+                Vtx *v = (Vtx *)sceGuGetMemory(4 * sizeof(Vtx));
+                v[0] = (Vtx){ seg[k][0] - nx, SHADOW_Y, seg[k][1] - nz };
+                v[1] = (Vtx){ seg[k][0] + nx, SHADOW_Y, seg[k][1] + nz };
+                v[2] = (Vtx){ seg[k][2] - nx, SHADOW_Y, seg[k][3] - nz };
+                v[3] = (Vtx){ seg[k][2] + nx, SHADOW_Y, seg[k][3] + nz };
+                sceGumDrawArray(GU_TRIANGLE_STRIP, GU_VERTEX_32BITF | GU_TRANSFORM_3D, 4, 0, v);
+            }
+        }
+    }
+    shadow_end();
+}
+
 static void draw_player(const Match *m, int i, const uint32_t keepers[2], float dt)
 {
     const Player *p = &m->players[i];
@@ -679,12 +960,13 @@ static void draw_player(const Match *m, int i, const uint32_t keepers[2], float 
     int keeper = p->role == ROLE_GOALKEEPER;
     unsigned int shirt = render_rgb(keeper ? keepers[p->team] : t->shirt);
     unsigned int shorts = render_rgb(t->shorts);
-    float face;
-    AnimInput a = anim_from_match(m, i, dt, &face);
+    float face = frame_face[i];
+    AnimInput a = frame_anim[i];
+    (void)dt;
 
     lighting(0);
-    draw_soft_shadow(p->x + 0.14f, p->z - 0.2f, 0.55f, 0.45f, pal->night ? 120 : 150);
-    if (pal->night) draw_soft_shadow(p->x - 0.2f, p->z + 0.18f, 0.5f, 0.4f, 60);   /* second projecteur */
+    /* ombre de contact (occlusion au pied du joueur) ; l'ombre portee est dessinee a part */
+    draw_soft_shadow(p->x + 0.05f, p->z - 0.06f, 0.42f, 0.34f, pal->night ? 110 : 120);
     if (i == m->human && !cine_on) {
         float pop = m->switch_flash < 0.3f ? (0.3f - m->switch_flash) * 3.0f : 0.0f;
         draw_marker_ring(p->x, p->z, p->face, pop + 0.5f + 0.5f * sinf(anim_time * 6.0f), COL_MARKER);
@@ -923,47 +1205,263 @@ static void draw_ad_boards(const Match *m)
     sceGuDisable(GU_TEXTURE_2D);
 }
 
-/* Tribune inclinee pleine de supporters derriere le terrain ; elle saute quand on marque. */
+/* ---------- Stade : tribunes a gradins et public en 3D (5.0) ---------- */
 /* Excitation du public : monte sur les occasions, retombe doucement. */
 static float crowd_excite;
+static float stand_depth = 4.2f;    /* profondeur de la tribune principale (pour reculer le decor) */
 
-static void draw_stand(const Match *m, float z_front, float x_half)
+/* Quadrilatere colore ajoute a un tableau de triangles (4 coins dans l'ordre du contour). */
+static int quad_cv(CVtx *v, int n, const float a[3], const float b[3], const float c[3], const float d[3],
+                   unsigned int ca, unsigned int cb)
 {
-    float y0 = 1.0f, y1 = 4.6f, z1 = z_front - 4.2f;
-    /* structure : dessous sombre et mur du fond */
-    draw_box(0.0f, y0 * 0.5f, z_front - 0.3f, x_half * 2.0f, y0, 0.6f, 0.0f, RGBA(70, 70, 76, 255));
-    draw_box(0.0f, (y1 + 1.4f) * 0.5f, z1 - 0.4f, x_half * 2.0f, y1 + 1.4f, 0.8f, 0.0f, RGBA(88, 84, 80, 255));
-    bind_tex(crowd_tex, CROWD_W, CROWD_H, GU_REPEAT, GU_REPEAT);
-    unsigned int tint = pal->night ? RGBA(170, 175, 200, 255) : RGBA(235, 230, 225, 255);
-    /* segments de 4 m (une repetition de la texture) : le GE decoupe mal les tres grands triangles */
-    int segs = (int)ceilf(x_half * 2.0f / 4.0f);
+    v[n++] = (CVtx){ ca, a[0], a[1], a[2] }; v[n++] = (CVtx){ ca, b[0], b[1], b[2] }; v[n++] = (CVtx){ cb, c[0], c[1], c[2] };
+    v[n++] = (CVtx){ ca, a[0], a[1], a[2] }; v[n++] = (CVtx){ cb, c[0], c[1], c[2] }; v[n++] = (CVtx){ cb, d[0], d[1], d[2] };
+    return n;
+}
+
+static void draw_cv(const CVtx *v, int n)
+{
+    if (n <= 0) return;
     sceGumMatrixMode(GU_MODEL);
     sceGumLoadIdentity();
     sceGuShadeModel(GU_SMOOTH);
-    for (int k = 0; k < segs; k++) {
-        float xa = -x_half + k * 4.0f, xb = fminf(x_half, xa + 4.0f), ub = (xb - xa) / 4.0f;
-        /* le public ondule doucement ; il saute sur les buts et se leve sur les occasions */
-        float jump = 0.006f * sinf(anim_time * 2.3f + k * 1.7f + z_front);
-        if (m->state == STATE_GOAL) jump += fabsf(sinf(anim_time * 10.0f + k * 0.9f)) * 0.06f;
-        else jump += crowd_excite * fabsf(sinf(anim_time * 8.0f + k * 1.3f)) * 0.045f;
-        sceGuTexOffset(0.0f, jump);
-        TCVtx *v = (TCVtx *)sceGuGetMemory(4 * sizeof(TCVtx));
-        v[0] = (TCVtx){ 0.0f, 0.0f, shade(tint, 0.8f), xa, y1, z1 };
-        v[1] = (TCVtx){ ub, 0.0f, shade(tint, 0.8f), xb, y1, z1 };
-        v[2] = (TCVtx){ 0.0f, 1.0f, tint, xa, y0, z_front };
-        v[3] = (TCVtx){ ub, 1.0f, tint, xb, y0, z_front };
-        sceGumDrawArray(GU_TRIANGLE_STRIP, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 4, 0, v);
-    }
+    sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, n, 0, v);
     sceGuShadeModel(GU_FLAT);
-    sceGuTexOffset(0.0f, 0.0f);
-    sceGuDisable(GU_TEXTURE_2D);
-    /* toit de la tribune */
-    draw_box(0.0f, y1 + 1.5f, z1 + 1.2f, x_half * 2.0f + 0.4f, 0.12f, 3.2f, 0.0f, RGBA(200, 200, 205, 255));
+}
+
+/* Equipe que soutient le spectateur : 0, 1 ou -1 (neutre). bias : penchant vers l'equipe 0 (0..1). */
+static int fan_team(int seat, float bias)
+{
+    float h = hash1(seat * 7 + 3);
+    if (h < bias) return 0;
+    if (h < bias + (1.0f - bias) * 0.7f) return 1;
+    return -1;
+}
+
+typedef struct {
+    float ox, oz;           /* origine de la tribune (bord avant, centre) */
+    float fx, fz;           /* direction vers le terrain */
+    float half;             /* demi-longueur */
+    int rows;
+    float rise, tread, base;    /* marche : hauteur, profondeur ; hauteur du premier rang */
+    float bias0, bias_slope;    /* soutien de l'equipe 0 au centre, variation le long de la tribune */
+    int seed;
+} Stand;
+
+/* Tribune a gradins : marches en beton, mur avant, et un supporter par siege occupe.
+ * Les supporters (corps, tete, echarpe) sont des plans orientes vers la camera, regroupes en un seul
+ * dessin par tribune. Ils ondulent, se levent sur les occasions, font la ola, et sautent echarpe tendue
+ * quand leur equipe marque. */
+static void draw_tiered_stand(const Match *m, const Stand *st)
+{
+    float rx = -st->fz, rz = st->fx;              /* droite de la tribune, vue du terrain : (-fz, fx) */
+    float bx = -st->fx, bz = -st->fz;             /* vers l'arriere */
+    int segs = (int)ceilf(st->half * 2.0f / 4.0f);
+    /* marches */
+    {
+        int max = (st->rows + 2) * segs * 12;
+        CVtx *v = (CVtx *)sceGuGetMemory(max * (int)sizeof(CVtx));
+        int n = 0;
+        unsigned int concrete = pal->night ? RGBA(78, 80, 92, 255) : RGBA(150, 146, 140, 255);
+        for (int r = 0; r < st->rows; r++) {
+            float d0 = 0.6f + r * st->tread, d1 = d0 + st->tread;
+            float y0 = st->base + r * st->rise, y1 = y0 + st->rise;
+            float sh = 1.0f - 0.35f * r / (float)st->rows;        /* l'arriere est a l'ombre du toit */
+            unsigned int riser = shade(concrete, 0.72f * sh), top = shade(concrete, 0.95f * sh);
+            for (int k = 0; k < segs; k++) {
+                float sa = -st->half + k * 4.0f, sb = fminf(st->half, sa + 4.0f);
+                float A[3] = { st->ox + rx * sa + bx * d0, y0, st->oz + rz * sa + bz * d0 };
+                float B[3] = { st->ox + rx * sb + bx * d0, y0, st->oz + rz * sb + bz * d0 };
+                float C[3] = { B[0], y1, B[2] }, D[3] = { A[0], y1, A[2] };
+                n = quad_cv(v, n, D, C, B, A, riser, shade(riser, 0.85f));                       /* contremarche */
+                float E[3] = { st->ox + rx * sb + bx * d1, y1, st->oz + rz * sb + bz * d1 };
+                float F[3] = { st->ox + rx * sa + bx * d1, y1, st->oz + rz * sa + bz * d1 };
+                n = quad_cv(v, n, D, C, E, F, top, top);                                        /* marche */
+            }
+        }
+        /* mur avant (sous le premier rang) */
+        unsigned int wallc = pal->night ? RGBA(40, 44, 60, 255) : RGBA(60, 64, 76, 255);
+        for (int k = 0; k < segs; k++) {
+            float sa = -st->half + k * 4.0f, sb = fminf(st->half, sa + 4.0f);
+            float A[3] = { st->ox + rx * sa + bx * 0.6f, st->base, st->oz + rz * sa + bz * 0.6f };
+            float B[3] = { st->ox + rx * sb + bx * 0.6f, st->base, st->oz + rz * sb + bz * 0.6f };
+            float C[3] = { B[0], 0.0f, B[2] }, D[3] = { A[0], 0.0f, A[2] };
+            n = quad_cv(v, n, A, B, C, D, wallc, shade(wallc, 0.7f));
+        }
+        draw_cv(v, n);
+    }
+    /* supporters */
+    int per_row = (int)(st->half * 2.0f / 0.62f);
+    static const float fill_rate[3] = { 0.45f, 0.75f, 0.95f };
+    float fill = fill_rate[amb_crowd];
+    int max = st->rows * per_row * 18;
+    CVtx *v = (CVtx *)sceGuGetMemory(max * (int)sizeof(CVtx));
+    int n = 0;
+    /* plans tournes vers la camera (billboard horizontal) */
+    float cx = cam_eye.x - st->ox, cz = cam_eye.z - st->oz, cl = sqrtf(cx * cx + cz * cz) + 1e-4f;
+    float px = -cz / cl, pz = cx / cl;            /* axe horizontal des plans */
+    if (px * rx + pz * rz < 0.0f) { px = -px; pz = -pz; }
+    int goal = m->state == STATE_GOAL;
+    int goal_team = m->scorer >= 0 ? m->players[m->scorer].team : m->last_scorer_team;
+    float wave_t = fmodf(anim_time + st->seed * 3.0f, 26.0f);
+    int wave = !goal && wave_t < 7.0f && crowd_excite < 0.25f && m->state == STATE_PLAYING;
+    float wave_s = -st->half - 4.0f + wave_t / 7.0f * (st->half * 2.0f + 8.0f);
+    uint32_t shirts[2] = { m->teams[0].shirt, m->teams[1].shirt };
+    uint32_t seconds[2] = { m->teams[0].second, m->teams[1].second };
+    static const unsigned int casual[6] = { RGBA(240, 240, 236, 255), RGBA(40, 40, 46, 255), RGBA(200, 60, 50, 255),
+                                            RGBA(60, 110, 190, 255), RGBA(236, 190, 60, 255), RGBA(120, 160, 90, 255) };
+    static const unsigned int skins[4] = { RGBA(92, 58, 38, 255), RGBA(120, 78, 50, 255), RGBA(70, 44, 30, 255),
+                                           RGBA(150, 104, 70, 255) };
+    float light = pal->night ? 0.78f : 1.0f;
+    for (int r = 0; r < st->rows; r++) {
+        float d = 0.6f + r * st->tread + st->tread * 0.45f;
+        float y_seat = st->base + r * st->rise;
+        float row_light = light * (1.0f - 0.3f * r / (float)st->rows);
+        for (int k = 0; k < per_row; k++) {
+            int seat = st->seed * 4099 + r * 211 + k;
+            if (hash1(seat) > fill) continue;
+            float s = -st->half + (k + 0.5f) * 0.62f + (hash1(seat + 1) - 0.5f) * 0.18f;
+            float bias = fmaxf(0.05f, fminf(0.95f, st->bias0 + st->bias_slope * s / st->half));
+            int team = fan_team(seat, bias);
+            unsigned int shirt = team >= 0 ? render_rgb(hash1(seat + 5) < 0.75f ? shirts[team] : seconds[team])
+                                           : casual[(int)(hash1(seat + 5) * 5.99f)];
+            if (team < 0 && hash1(seat + 9) < 0.15f) shirt = render_rgb(amb_banner);
+            unsigned int skin = skins[(int)(hash1(seat + 2) * 3.99f)];
+            /* posture : assis, debout, sautant */
+            float ph = hash1(seat + 3) * 6.2832f;
+            float stand = hash1(seat + 4) < 0.25f + 0.5f * (amb_crowd == 2) ? 0.3f : 0.0f;   /* certains restent debout */
+            float hop = 0.02f * sinf(anim_time * (1.6f + hash1(seat + 6)) + ph);
+            int scarf = 0;
+            if (goal) {
+                if (team == goal_team) { stand = 0.3f; hop = fabsf(sinf(anim_time * 9.0f + ph)) * 0.35f; scarf = 1; }
+                else if (team >= 0) { stand = 0.0f; hop = -0.05f; }                  /* abattus */
+                else { stand = 0.3f; hop = fabsf(sinf(anim_time * 7.0f + ph)) * 0.12f; }
+            } else if (crowd_excite > 0.05f) {
+                stand = 0.3f;
+                hop += crowd_excite * fabsf(sinf(anim_time * 8.0f + ph)) * 0.18f;
+                scarf = crowd_excite > 0.6f && team >= 0 && hash1(seat + 8) < 0.5f;
+            }
+            if (wave) {
+                float dw = s - wave_s, l = expf(-dw * dw / 5.0f);
+                stand = fmaxf(stand, 0.3f * l);
+                hop += 0.12f * l;
+                if (l > 0.5f) scarf = 1;
+            }
+            float wx = st->ox + rx * s + bx * d, wz = st->oz + rz * s + bz * d;
+            float y0 = y_seat + 0.12f + stand + hop, y1 = y0 + 0.5f + stand * 0.5f;
+            /* buste en trapeze (epaules plus larges que la taille), tete plus petite : silhouette humaine */
+            float hw = 0.16f + hash1(seat + 7) * 0.04f, ww = hw * 0.7f;
+            float var = 0.85f + 0.25f * hash1(seat + 11);
+            unsigned int c_top = shade(shirt, row_light * var), c_bot = shade(shirt, row_light * 0.65f * var);
+            float A[3] = { wx - px * hw, y1, wz - pz * hw }, B[3] = { wx + px * hw, y1, wz + pz * hw };
+            float C[3] = { wx + px * ww, y0, wz + pz * ww }, D[3] = { wx - px * ww, y0, wz - pz * ww };
+            n = quad_cv(v, n, A, B, C, D, c_top, c_bot);
+            float hs = 0.085f;
+            float E[3] = { wx - px * hs, y1 + 0.2f, wz - pz * hs }, F[3] = { wx + px * hs, y1 + 0.2f, wz + pz * hs };
+            float G[3] = { wx + px * hs, y1 + 0.03f, wz + pz * hs }, H[3] = { wx - px * hs, y1 + 0.03f, wz - pz * hs };
+            unsigned int cs = shade(skin, row_light);
+            n = quad_cv(v, n, E, F, G, H, cs, shade(cs, 0.85f));
+            if (scarf) {
+                /* echarpe tendue a bout de bras au-dessus de la tete */
+                unsigned int sc = team >= 0 ? render_rgb(shirts[team]) : render_rgb(amb_banner);
+                float sw = 0.34f, sy = y1 + 0.42f + 0.04f * sinf(anim_time * 12.0f + ph);
+                float I[3] = { wx - px * sw, sy + 0.1f, wz - pz * sw }, J[3] = { wx + px * sw, sy + 0.1f, wz + pz * sw };
+                float K[3] = { wx + px * sw, sy, wz + pz * sw }, L[3] = { wx - px * sw, sy, wz - pz * sw };
+                n = quad_cv(v, n, I, J, K, L, shade(sc, row_light), shade(sc, row_light * 0.8f));
+            }
+        }
+    }
+    draw_cv(v, n);
+}
+
+/* Toit de la tribune principale : dalle en porte-a-faux, bandeau avant aux couleurs du stade, poteaux. */
+static void draw_stand_roof(float z_front, float half, float depth, float top)
+{
+    unsigned int under = pal->night ? RGBA(40, 42, 52, 255) : RGBA(96, 98, 106, 255);
+    unsigned int over = RGBA(214, 214, 220, 255);
+    int segs = (int)ceilf(half * 2.0f / 4.0f);
+    CVtx *v = (CVtx *)sceGuGetMemory(segs * 24 * (int)sizeof(CVtx));
+    int n = 0;
+    float zf = z_front - 1.4f, zb = z_front - depth - 0.6f, yf = top + 1.8f, yb = top + 1.2f;
+    unsigned int band = render_rgb(amb_banner);
+    for (int k = 0; k < segs; k++) {
+        float a = -half - 0.5f + k * 4.0f, b = fminf(half + 0.5f, a + 4.0f);
+        float A[3] = { a, yf, zf }, B[3] = { b, yf, zf }, C[3] = { b, yb, zb }, D[3] = { a, yb, zb };
+        n = quad_cv(v, n, A, B, C, D, under, shade(under, 0.6f));                  /* dessous */
+        float E[3] = { a, yf + 0.5f, zf }, F[3] = { b, yf + 0.5f, zf };
+        n = quad_cv(v, n, E, F, B, A, band, shade(band, 0.75f));                   /* bandeau */
+        float G[3] = { a, yb + 0.5f, zb }, Hh[3] = { b, yb + 0.5f, zb };
+        n = quad_cv(v, n, E, F, Hh, G, over, shade(over, 0.85f));                   /* dessus */
+        float I[3] = { a, 0.0f, zb }, J[3] = { b, 0.0f, zb };
+        n = quad_cv(v, n, G, Hh, J, I, RGBA(70, 70, 78, 255), RGBA(50, 50, 56, 255)); /* mur du fond */
+    }
+    draw_cv(v, n);
+    for (int k = 0; k <= (int)(half * 2.0f / 8.0f); k++) {
+        float x = -half + k * 8.0f;
+        draw_tube(x, 0.0f, zb + 0.3f, x, yb + 0.2f, zb + 0.3f, 0.12f, 0.12f, RGBA(180, 180, 186, 255));
+    }
+}
+
+static void draw_stand(const Match *m, float z_front, float x_half)
+{
+    static const int rows_by_crowd[3] = { 5, 8, 11 };
+    Stand st;
+    memset(&st, 0, sizeof st);
+    st.ox = 0.0f; st.oz = z_front; st.fx = 0.0f; st.fz = 1.0f;
+    st.half = x_half;
+    st.rows = rows_by_crowd[amb_crowd];
+    st.rise = 0.42f; st.tread = 0.75f; st.base = 1.0f;
+    st.bias0 = 0.55f; st.bias_slope = -0.3f;      /* les supporters de l'equipe 0 a gauche, ceux de l'equipe 1 a droite */
+    st.seed = 1;
+    stand_depth = 0.6f + st.rows * st.tread;
+    draw_tiered_stand(m, &st);
+    draw_stand_roof(z_front, x_half, stand_depth, st.base + st.rows * st.rise);
+}
+
+/* Tribunes derriere les buts (virages) : ultras de chaque equipe. */
+static void draw_end_stands(const Match *m)
+{
+    if (amb_crowd == 0) return;
+    float off = m->settings.bounds == BOUNDS_OUTS ? 3.4f : 1.6f;
+    for (int side = -1; side <= 1; side += 2) {
+        Stand st;
+        memset(&st, 0, sizeof st);
+        st.ox = side * (m->hl + off); st.oz = 0.0f;
+        st.fx = (float)-side; st.fz = 0.0f;
+        st.half = m->hw * (amb_crowd == 2 ? 0.95f : 0.6f);
+        st.rows = amb_crowd == 2 ? 6 : 3;
+        st.rise = 0.45f; st.tread = 0.75f; st.base = 0.9f;
+        st.bias0 = side < 0 ? 0.88f : 0.12f;          /* virage gauche : equipe 0, droit : equipe 1 */
+        st.seed = side < 0 ? 2 : 3;
+        draw_tiered_stand(m, &st);
+    }
+}
+
+/* Halo lumineux additif (projecteurs la nuit), tourne vers la camera. */
+static void draw_glow(float x, float y, float z, float r, unsigned int color, int alpha)
+{
+    float cx = cam_eye.x - x, cy = cam_eye.y - y, cz = cam_eye.z - z, cl = sqrtf(cx * cx + cy * cy + cz * cz) + 1e-4f;
+    cx /= cl; cy /= cl; cz /= cl;
+    float ux = -cz, uz = cx, ul = sqrtf(ux * ux + uz * uz) + 1e-4f;   /* axe horizontal */
+    ux /= ul; uz /= ul;
+    float vx = cy * uz, vy = cz * ux - cx * uz, vz = -cy * ux;       /* axe vertical du plan */
+    CVtx *v = (CVtx *)sceGuGetMemory(18 * sizeof(CVtx));
+    v[0] = (CVtx){ (color & 0xFFFFFFu) | ((unsigned)alpha << 24), x, y, z };
+    for (int k = 0; k <= 16; k++) {
+        float a = k * 6.2832f / 16.0f, c = cosf(a) * r, s = sinf(a) * r;
+        v[k + 1] = (CVtx){ color & 0xFFFFFFu, x + ux * c + vx * s, y + vy * s, z + uz * c + vz * s };
+    }
+    sceGumMatrixMode(GU_MODEL);
+    sceGumLoadIdentity();
+    sceGuShadeModel(GU_SMOOTH);
+    sceGumDrawArray(GU_TRIANGLE_FAN, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 18, 0, v);
+    sceGuShadeModel(GU_FLAT);
 }
 
 /* Immeuble : bloc colore, facade a fenetres texturee, toit avec reservoir ou antenne. */
 static void draw_building(float x, float z, float w, float h, float d, unsigned int color, int variant)
 {
+    if (pal->night) color = mix_col(shade(color, 0.42f), RGBA(30, 36, 70, 255), 0.25f);    /* facades dans la nuit */
     draw_box(x, h * 0.5f, z, w, h, d, 0.0f, color);
     bind_tex(facade_tex, FACADE_TEX, FACADE_TEX, GU_REPEAT, GU_REPEAT);
     float zf = z + d * 0.5f + 0.02f;
@@ -1017,12 +1515,36 @@ static void draw_palm(float x, float z, float lean, float height)
     sceGuShadeModel(GU_FLAT);
 }
 
-/* Pylone d'eclairage avec sa rampe de projecteurs (matchs de nuit). */
-static void draw_floodlight(float x, float z)
+/* Pylone d'eclairage de 16 m : treillis, rampe de 12 projecteurs orientee vers le terrain ; la nuit,
+ * les lampes brillent avec un halo additif. */
+static void draw_floodlight(float x, float z, int lit)
 {
-    draw_tube(x, 0.0f, z, x, 9.0f, z, 0.18f, 0.12f, RGBA(150, 150, 158, 255));
-    draw_box(x, 9.3f, z, 1.8f, 0.9f, 0.3f, 0.0f, RGBA(60, 60, 66, 255));
-    draw_box(x, 9.3f, z + 0.17f, 1.6f, 0.7f, 0.05f, 0.0f, RGBA(255, 252, 230, 255));
+    unsigned int steel = RGBA(150, 150, 158, 255);
+    draw_tube(x - 0.25f, 0.0f, z, x - 0.08f, 15.6f, z, 0.1f, 0.06f, steel);
+    draw_tube(x + 0.25f, 0.0f, z, x + 0.08f, 15.6f, z, 0.1f, 0.06f, steel);
+    for (int k = 1; k < 8; k++) {
+        float y = k * 1.95f, w = 0.25f - 0.17f * y / 15.6f;
+        draw_tube(x - w, y, z, x + w, y + 1.9f, z, 0.03f, 0.03f, steel);
+    }
+    /* rampe tournee vers le centre */
+    float a = atan2f(-z, -x);
+    draw_box(x, 16.2f, z, 2.6f, 1.6f, 0.3f, -a + 1.5708f, RGBA(56, 56, 62, 255));
+    float fx = cosf(a) * 0.17f, fz = sinf(a) * 0.17f, tx = -sinf(a), tz = cosf(a);
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 4; c++) {
+            float lx = x + fx + tx * (c - 1.5f) * 0.6f, lz = z + fz + tz * (c - 1.5f) * 0.6f, ly = 15.7f + r * 0.5f;
+            draw_box(lx, ly, lz, 0.42f, 0.36f, 0.06f, -a + 1.5708f, lit ? RGBA(255, 252, 228, 255) : RGBA(170, 176, 186, 255));
+        }
+    if (lit) {
+        sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_FIX, 0, 0xFFFFFF);
+        sceGuDepthMask(1);
+        sceGuDisable(GU_FOG);
+        draw_glow(x + fx * 3.0f, 16.2f, z + fz * 3.0f, 5.5f, RGBA(255, 240, 200, 255), 150);
+        draw_glow(x + fx * 3.0f, 16.2f, z + fz * 3.0f, 2.2f, RGBA(255, 255, 240, 255), 230);
+        sceGuEnable(GU_FOG);
+        sceGuDepthMask(0);
+        sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+    }
 }
 
 /* Decor autour du terrain (§5) : panneaux, tribune, immeubles a fenetres, palmiers, projecteurs. */
@@ -1042,34 +1564,29 @@ static void draw_decor(const Match *m)
     /* public : tribune plus ou moins longue */
     static const float stand_len[3] = { 0.45f, 0.8f, 1.0f };
     draw_stand(m, zs, hl * stand_len[amb_crowd]);
-    /* banderoles accrochees devant la tribune */
+    /* banderoles accrochees au mur avant de la tribune */
     {
         unsigned int bc = render_rgb(amb_banner);
         int nb = amb_crowd + 2;
         for (int k = 0; k < nb; k++) {
             float bx = (k - (nb - 1) * 0.5f) * hl * stand_len[amb_crowd] * 1.6f / nb;
-            float sway = 0.04f * sinf(anim_time * 2.0f + k);
-            draw_box(bx, 1.35f, zs - 0.62f + sway, 2.2f, 0.55f, 0.05f, 0.0f, (k & 1) ? bc : shade(bc, 0.75f));
-            draw_box(bx, 1.35f, zs - 0.6f + sway, 1.4f, 0.14f, 0.06f, 0.0f, RGBA(250, 250, 250, 255));
+            float sway = 0.03f * sinf(anim_time * 2.0f + k);
+            draw_box(bx, 0.55f, zs - 0.55f + sway, 2.2f, 0.6f, 0.05f, 0.0f, (k & 1) ? bc : shade(bc, 0.75f));
+            draw_box(bx, 0.55f, zs - 0.52f + sway, 1.4f, 0.14f, 0.06f, 0.0f, RGBA(250, 250, 250, 255));
         }
     }
-    /* supporters debout derriere les buts quand le stade est plein */
-    if (amb_crowd == 2) {
-        for (int side = -1; side <= 1; side += 2)
-            for (int k = 0; k < 9; k++) {
-                float fz = (k - 4) * 0.9f, fx = side * (hl + (m->settings.bounds == BOUNDS_OUTS ? 2.6f : 1.4f) + (k & 1) * 0.5f);
-                float hop = m->state == STATE_GOAL ? fabsf(sinf(anim_time * 9.0f + k)) * 0.25f : 0.03f * sinf(anim_time * 3.0f + k);
-                unsigned int shirt = (k % 3 == 0) ? render_rgb(amb_banner) : awnings[(k * 3 + (side > 0)) % 5];
-                draw_box(fx, 0.75f + hop, fz, 0.35f, 0.9f, 0.3f, 0.0f, shirt);
-                draw_box(fx, 1.32f + hop, fz, 0.22f, 0.24f, 0.22f, 0.0f, RGBA(96, 62, 40, 255));
-            }
-    }
+    /* virages derriere les buts */
+    draw_end_stands(m);
+    float end_x = amb_crowd == 0 ? hl + 3.5f
+                : hl + (m->settings.bounds == BOUNDS_OUTS ? 3.4f : 1.6f) + 0.6f + (amb_crowd == 2 ? 6 : 3) * 0.75f + 1.5f;
+    /* le decor recule derriere une tribune profonde */
+    float back = zs - fmaxf(0.0f, stand_depth + 0.6f - 4.2f) - 1.0f;
     int n = (int)(hl / 4.0f) + 2;
     if (amb_stadium == 2) {
         /* front de mer : la mer et une digue a la place des immeubles */
-        draw_box(0.0f, 0.05f, zs - 30.0f, 200.0f, 0.1f, 40.0f, 0.0f, pal->night ? RGBA(16, 30, 70, 255) : RGBA(40, 120, 190, 255));
-        draw_box(0.0f, 0.5f, zs - 9.0f, hl * 2.0f + 30.0f, 1.0f, 1.2f, 0.0f, RGBA(206, 196, 170, 255));
-        for (int k = -n; k <= n; k++) draw_palm(k * 6.0f + 2.0f, zs - 8.0f, (k & 1) ? 0.7f : -0.6f, 5.0f + (k & 3) * 0.5f);
+        draw_box(0.0f, 0.05f, back - 30.0f, 200.0f, 0.1f, 40.0f, 0.0f, pal->night ? RGBA(16, 30, 70, 255) : RGBA(40, 120, 190, 255));
+        draw_box(0.0f, 0.5f, back - 9.0f, hl * 2.0f + 30.0f, 1.0f, 1.2f, 0.0f, RGBA(206, 196, 170, 255));
+        for (int k = -n; k <= n; k++) draw_palm(k * 6.0f + 2.0f, back - 8.0f, (k & 1) ? 0.7f : -0.6f, 5.0f + (k & 3) * 0.5f);
     } else {
         /* immeubles derriere la tribune (plus hauts et gris dans la cite) */
         for (int k = -n; k <= n; k++) {
@@ -1078,7 +1595,7 @@ static void draw_decor(const Match *m)
             unsigned int col = building[(k + 12) % 6];
             if (amb_stadium == 3) { h = h * 1.9f + 6.0f; col = towers[(k + 12) % 3]; }
             if (amb_stadium == 1) h *= 0.8f;
-            draw_building(x, zs - 9.5f, 6.6f, h, 4.0f, col, k + 12);
+            draw_building(x, back - 9.5f, 6.6f, h, 4.0f, col, k + 12);
         }
     }
     if (amb_stadium == 1) {
@@ -1086,23 +1603,24 @@ static void draw_decor(const Match *m)
         for (int k = -n; k <= n; k++) {
             float x = k * 4.0f + 1.0f;
             unsigned int c = awnings[(k + 20) % 5];
-            draw_box(x, 0.5f, zs - 6.0f, 3.0f, 1.0f, 1.6f, 0.0f, RGBA(150, 110, 70, 255));
-            draw_box(x, 2.1f, zs - 6.0f, 3.4f, 0.12f, 2.2f, 0.0f, c);
-            draw_box(x - 1.6f, 1.05f, zs - 5.0f, 0.08f, 2.1f, 0.08f, 0.0f, RGBA(90, 70, 50, 255));
-            draw_box(x + 1.6f, 1.05f, zs - 5.0f, 0.08f, 2.1f, 0.08f, 0.0f, RGBA(90, 70, 50, 255));
+            draw_box(x, 0.5f, back - 6.0f, 3.0f, 1.0f, 1.6f, 0.0f, RGBA(150, 110, 70, 255));
+            draw_box(x, 2.1f, back - 6.0f, 3.4f, 0.12f, 2.2f, 0.0f, c);
+            draw_box(x - 1.6f, 1.05f, back - 5.0f, 0.08f, 2.1f, 0.08f, 0.0f, RGBA(90, 70, 50, 255));
+            draw_box(x + 1.6f, 1.05f, back - 5.0f, 0.08f, 2.1f, 0.08f, 0.0f, RGBA(90, 70, 50, 255));
         }
     }
     /* palmiers aux coins, plus nombreux en urbain */
     for (int sx = -1; sx <= 1; sx += 2) {
-        draw_palm(sx * (hl * 0.8f + 2.0f), zs - 1.5f, sx * 0.8f, 5.5f);
-        draw_palm(sx * (hl + 3.5f), -hw * 0.3f, -sx * 0.6f, 4.8f);
-        if (urban) draw_palm(sx * (hl + 3.5f), hw * 0.6f, -sx * 0.5f, 4.2f);
+        draw_palm(sx * (hl * stand_len[amb_crowd] + 2.5f), zs - 2.0f, sx * 0.8f, 5.5f);
+        draw_palm(sx * end_x, -hw * 0.3f, -sx * 0.6f, 4.8f);
+        if (urban) draw_palm(sx * end_x, hw * 0.6f, -sx * 0.5f, 4.2f);
     }
-    if (pal->night)
-        for (int sx = -1; sx <= 1; sx += 2) {
-            draw_floodlight(sx * (hl + 4.0f), zs - 2.0f);
-            draw_floodlight(sx * (hl + 4.0f), hw + 6.0f);
-        }
+    /* pylones d'eclairage aux quatre coins, allumes la nuit */
+    for (int k = 0; k < 4; k++) {
+        float lx, lz;
+        floodlight_pos(m, k, &lx, &lz);
+        draw_floodlight(lx, lz, pal->night);
+    }
 }
 
 /* Meteo par-dessus la scene : rideau de pluie, brume de poussiere qui derive, voile du soir. */
@@ -1252,8 +1770,49 @@ static int nearest_to_ball(const Match *m)
     return best;
 }
 
+/* Eclairage des joueurs selon l'heure et la meteo : soleil (chaud en fin de journee, blanc a midi,
+ * projecteurs froids la nuit), contre-jour qui detache les silhouettes, et lumiere renvoyee par le sol
+ * (le terrain teinte le dessous des corps : rouge sur la terre, vert sur le synthetique). */
+static void setup_scene_lights(void)
+{
+    unsigned int sun = RGBA(205, 198, 186, 255), amb = RGBA(92, 92, 104, 255), rim = RGBA(70, 85, 120, 255);
+    if (pal->night) { sun = RGBA(210, 214, 226, 255); amb = RGBA(70, 74, 96, 255); rim = RGBA(110, 120, 150, 255); }
+    else if (cur_weather == WEATHER_RAIN) { sun = RGBA(150, 154, 162, 255); amb = RGBA(110, 112, 120, 255); rim = RGBA(60, 66, 80, 255); }
+    else if (cur_weather == WEATHER_DUST) { sun = RGBA(214, 180, 130, 255); amb = RGBA(110, 96, 80, 255); }
+    else if (pal->horizon != palettes[SURFACE_DIRT].horizon) { sun = RGBA(222, 186, 150, 255); rim = RGBA(90, 80, 130, 255); }
+    sceGuLightColor(0, GU_DIFFUSE, sun);
+    sceGuAmbient(amb);
+    sceGuLightColor(1, GU_DIFFUSE, rim);
+    ScePspFVector3 up = { 0.0f, -1.0f, 0.0f };
+    sceGuLight(2, GU_DIRECTIONAL, GU_DIFFUSE, &up);
+    sceGuLightColor(2, GU_DIFFUSE, shade(mix_col(pal->tile_a, RGBA(0, 0, 0, 255), 0.0f), 0.32f));
+}
+
+static int flyover_on;
+static float flyover_t;
+void render_set_flyover(int on) { flyover_on = on; }
+
 static void update_camera(const Match *m, float dt)
 {
+    if (flyover_on && !cine_on && !replay_cam) {
+        /* survol du stade : arc lent devant la tribune, grue qui monte et descend, toujours vers le jeu */
+        flyover_t += dt;
+        float a = 0.95f * sinf(flyover_t * 0.055f);
+        float r = m->hl * 0.9f + 12.0f;
+        cam_eye.x = sinf(a) * r;
+        cam_eye.y = 5.5f + 2.5f * sinf(flyover_t * 0.09f + 1.0f);
+        cam_eye.z = cosf(a) * r * 0.85f + 1.0f;
+        float tx = m->ball.x * 0.35f, tz = m->ball.z * 0.25f - 3.0f;
+        float k = fminf(1.0f, 1.2f * dt);
+        cam_at.x += (tx - cam_at.x) * k;
+        cam_at.y = 1.5f;
+        cam_at.z += (tz - cam_at.z) * k;
+        cam_fov = 52.0f;
+        cam_near = 1.5f;
+        return;
+    }
+    cam_near = cine_on || replay_cam ? 1.0f : 2.5f;
+    if (cine_on || replay_cam) cam_fov = 50.0f;
     if (cine_on) {
         cam_eye = (ScePspFVector3){ cine.eye[0], cine.eye[1], cine.eye[2] };
         cam_at = (ScePspFVector3){ cine.at[0], cine.at[1], cine.at[2] };
@@ -1293,19 +1852,51 @@ static void update_camera(const Match *m, float dt)
         cam_eye.z += (ez - cam_eye.z) * a;
         return;
     }
-    /* Camera laterale qui suit le ballon (§6.5), lissee ; plus proche sur les petits terrains.
-     * Distance, hauteur et reactivite reglables dans les options. */
+    /* Camera tele (§6.5) : posee en tribune, elle PIVOTE et ZOOME pour suivre le jeu au lieu de glisser
+     * parallelement au terrain. Le pivot fait defiler les plans a des vitesses differentes (parallaxe) :
+     * c'est ce qui donne la sensation de vraie 3D. Distance, hauteur et reactivite reglables. */
     float k = fmaxf(0.75f, fminf(1.1f, m->hl / 20.0f)) * (0.8f + 0.1f * cam_distance);
-    float lim = fmaxf(0.0f, m->hl - 6.0f * k);
-    float tx = fmaxf(-lim, fminf(lim, m->ball.x));
-    float tz = m->ball.z * 0.45f;
     float a = fminf(1.0f, (1.5f + 0.8f * cam_speed) * dt);
+    /* anticipation : la camera regarde la ou le jeu va, pas la ou il est */
+    const Ball *b = &m->ball;
+    float lx = fmaxf(-4.0f, fminf(4.0f, b->vx * 0.32f)), lz = fmaxf(-2.0f, fminf(2.0f, b->vz * 0.18f));
+    if (m->state != STATE_PLAYING || m->setpiece) { lx = 0.0f; lz = 0.0f; }
+    float la = fminf(1.0f, 1.2f * dt);
+    cam_lead_x += (lx - cam_lead_x) * la;
+    cam_lead_z += (lz - cam_lead_z) * la;
+    float lim = fmaxf(0.0f, m->hl - 3.5f * k);
+    float tx = fmaxf(-lim, fminf(lim, b->x + cam_lead_x));
+    float tz = (b->z + cam_lead_z) * 0.45f - 1.6f * k;    /* cadre decale vers le fond : on voit la tribune */
     cam_at.x += (tx - cam_at.x) * a;
     cam_at.y = 0.0f;
     cam_at.z += (tz - cam_at.z) * a;
-    cam_eye.x = cam_at.x;
+    /* la camera ne suit qu'en partie (travelling a 45 %) : le reste est un panoramique */
+    float back = 14.0f * k;
+    cam_eye.x = cam_at.x * 0.45f;
     cam_eye.y = (6.4f + 1.6f * cam_height) * k;
-    cam_eye.z = cam_at.z + 14.0f * k;
+    cam_eye.z = (cam_at.z + 1.6f * k) * 0.3f + back;
+    /* zoom : compense l'eloignement quand le jeu part vers un but, se resserre sur les balles arretees,
+     * s'ouvre quand le ballon file */
+    float dx = cam_at.x - cam_eye.x, dz = cam_at.z - cam_eye.z;
+    float dist = sqrtf(dx * dx + dz * dz + cam_eye.y * cam_eye.y);
+    float dist0 = sqrtf((back + 1.6f * k) * (back + 1.6f * k) + cam_eye.y * cam_eye.y);
+    float spd = sqrtf(b->vx * b->vx + b->vz * b->vz);
+    float zoom = dist / dist0;
+    if (m->setpiece) zoom *= 1.12f;
+    zoom *= 1.0f - fminf(0.1f, spd * 0.006f);
+    cam_zoom += (zoom - cam_zoom) * fminf(1.0f, 1.5f * dt);
+    cam_fov = 2.0f * atanf(tanf(26.0f * GU_PI / 180.0f) / cam_zoom) * 180.0f / GU_PI;
+    cam_fov = fmaxf(32.0f, fminf(56.0f, cam_fov));
+    /* tremblement : poteau, but, frappe tres puissante */
+    if (m->events & EV_GOAL) cam_shake = 0.35f;
+    else if (m->events & EV_POST) cam_shake = fmaxf(cam_shake, 0.22f);
+    else if ((m->events & EV_KICK) && spd > 22.0f) cam_shake = fmaxf(cam_shake, 0.08f);
+    if (cam_shake > 0.0f) {
+        float sa = cam_shake * cam_shake;
+        cam_at.x += sinf(anim_time * 47.0f) * sa * 0.5f;
+        cam_at.y += sinf(anim_time * 61.0f + 1.3f) * sa * 0.35f;
+        cam_shake = fmaxf(0.0f, cam_shake - dt);
+    }
 }
 
 void render_set_camera(int distance, int height, int speed)
@@ -1357,6 +1948,10 @@ void render_init(void)
     ScePspFVector3 back = { 0.35f, 0.45f, -0.82f };
     sceGuLight(1, GU_DIRECTIONAL, GU_DIFFUSE, &back);
     sceGuLightColor(1, GU_DIFFUSE, RGBA(70, 85, 120, 255));
+    /* lumiere renvoyee par le sol (reglee a chaque image par setup_scene_lights) */
+    ScePspFVector3 below = { 0.0f, -1.0f, 0.0f };
+    sceGuLight(2, GU_DIRECTIONAL, GU_DIFFUSE, &below);
+    sceGuLightColor(2, GU_DIFFUSE, RGBA(40, 40, 40, 255));
     sceGuColorMaterial(0);
     sceGuFinish();
     sceGuSync(0, 0);
@@ -1378,6 +1973,7 @@ void render_scene(const Match *m, float dt)
     anim_time += dt;
     ensure_field(m);
     update_camera(m, dt);
+    setup_scene_lights();
     draw_sky();
 
     sceGuEnable(GU_DEPTH_TEST);
@@ -1386,7 +1982,7 @@ void render_scene(const Match *m, float dt)
 
     sceGumMatrixMode(GU_PROJECTION);
     sceGumLoadIdentity();
-    sceGumPerspective(50.0f, (float)SCR_WIDTH / (float)SCR_HEIGHT, 1.0f, 120.0f);
+    sceGumPerspective(cam_fov, (float)SCR_WIDTH / (float)SCR_HEIGHT, cam_near, 220.0f);
     sceGumMatrixMode(GU_VIEW);
     sceGumLoadIdentity();
     ScePspFVector3 up = { 0.0f, 1.0f, 0.0f };
@@ -1394,6 +1990,10 @@ void render_scene(const Match *m, float dt)
     sceGumMatrixMode(GU_MODEL);
     sceGumLoadIdentity();
 
+    fog_on();
+    sceGuDepthMask(1);              /* lointains : n'ecrivent pas la profondeur, tout passe devant */
+    draw_far_scenery(m);
+    sceGuDepthMask(0);
     bind_tex(ground_tex, GROUND_TEX, GROUND_TEX, GU_REPEAT, GU_REPEAT);
     sceGuShadeModel(GU_SMOOTH);
     sceGumDrawArray(GU_TRIANGLES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
@@ -1410,6 +2010,9 @@ void render_scene(const Match *m, float dt)
     uint32_t keepers[2];
     keeper_colors(m, keepers);
     next_switch = m->state == STATE_PLAYING && !m->setpiece && !cine_on ? match_switch_candidate(m) : -1;
+    for (int i = 0; i < m->num_players; i++)
+        frame_anim[i] = anim_from_match(m, i, dt, &frame_face[i]);
+    draw_cast_shadows(m, keepers);
     if (!cine_on) draw_aim_arrow(m);
     for (int i = 0; i < m->num_players; i++)
         draw_player(m, i, keepers, dt);
@@ -1417,7 +2020,7 @@ void render_scene(const Match *m, float dt)
     if (cine_on) {
         if (cine.trophy) draw_trophy();
         if (cine.confetti) draw_confetti();
-        if (cine.hide_ball) return;
+        if (cine.hide_ball) { sceGuDisable(GU_FOG); return; }
     }
     const Ball *b = &m->ball;
     float bs = fmaxf(0.12f, 0.26f - b->y * 0.03f);
@@ -1428,6 +2031,7 @@ void render_scene(const Match *m, float dt)
     draw_trail();
     update_ball_rotation(b, dt);
     draw_ball(b);
+    sceGuDisable(GU_FOG);
     draw_weather(dt);
 }
 
@@ -1533,6 +2137,7 @@ void render_logo(int x, int y, int size, int shape, uint32_t c1, uint32_t c2)
 
 static void begin_2d(int textured)
 {
+    sceGuDisable(GU_FOG);
     sceGuDisable(GU_DEPTH_TEST);
     sceGuEnable(GU_BLEND);
     if (textured) {
@@ -1581,7 +2186,7 @@ int render_project(float x, float y, float z, float *sx, float *sy)
     float dx = x - cam_eye.x, dy = y - cam_eye.y, dz = z - cam_eye.z;
     float d = dx * fx + dy * fy + dz * fz;
     if (d < 0.5f) return 0;
-    float f = SCR_HEIGHT * 0.5f / tanf(25.0f * GU_PI / 180.0f);
+    float f = SCR_HEIGHT * 0.5f / tanf(cam_fov * 0.5f * GU_PI / 180.0f);
     *sx = SCR_WIDTH * 0.5f + (dx * rx + dz * rz) * f / d;
     *sy = SCR_HEIGHT * 0.5f - (dx * ux + dy * uy + dz * uz) * f / d;
     return 1;

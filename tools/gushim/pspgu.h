@@ -116,6 +116,8 @@ void sceGuViewport(int cx, int cy, int width, int height);
 void sceGuDepthRange(int near, int far);
 void sceGuScissor(int x, int y, int w, int h);
 void sceGuDepthFunc(int function);
+void sceGuDepthMask(int mask);
+void sceGuFog(float near, float far, unsigned int color);
 void sceGuShadeModel(int mode);
 void sceGuBlendFunc(int op, int src, int dest, unsigned int srcfix, unsigned int destfix);
 void sceGuEnable(int state);
