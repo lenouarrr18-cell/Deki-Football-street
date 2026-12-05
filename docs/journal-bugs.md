@@ -43,8 +43,15 @@
 | 39 | 4.0 (dév.) | En duo, les deux humains finissaient sur le même joueur | le changement automatique (et celui après un carton rouge) ignorait le second humain | le second humain est exclu des candidats | corrigé (trouvé par `sim_test`) |
 | 40 | 4.0 (dév.) | Environ 25 % de buts en plus avec l'IA tactique | contre-attaques déclenchées trop souvent, projection trop forte | contre seulement si les deux tiers des adversaires sont devant le ballon, depuis son camp ; poussée réduite | corrigé (moyennes de buts revenues à celles de la 3.1) |
 | 41 | 4.0 (dév.) | Effets de pluie à peine visibles | voile et gouttes trop transparents | gouttes plus nombreuses, plus longues et plus opaques | corrigé (vu sur les captures) |
+| 42 | 4.0 | Rond maintenu (pressing d'un coéquipier) sans effet | demande effacée à chaque image et posée après la mise à jour des coéquipiers | demande rangée dans le match et appliquée à l'image suivante | corrigé (4.1, audit) |
+| 43 | 4.0 | Passes réussies : environ 30 % ; ballon sans propriétaire la moitié du temps | interception tirée à chaque image ; ballon qui s'éloigne capté par l'adversaire collé au passeur ; lignes de passe ignorées | un essai par défenseur, lecture des lignes de passe, receveur au-devant du ballon | corrigé (4.1, mesuré par `gameplay_stats`) |
+| 44 | 4.0 | Sprint balle au pied imbattable, même en Légende | l'IA ne sprintait jamais | sprint de l'IA payé en endurance, sprint balle au pied un peu plus lent | corrigé (4.1, bot « fonceur ») |
+| 45 | 4.0 | Tirs cadrés surestimés (jusqu'à 96 %) | décidés au départ du tir | comptés sur but ou arrêt | corrigé (4.1) |
+| 46 | 4.0 | Face-à-face : la difficulté avantageait le joueur 2 | difficulté toujours appliquée à l'équipe 1 | neutre entre deux humains | corrigé (4.1) |
+| 47 | 4.0 | Après un but, un humain pouvait reprendre le gardien ou un joueur exclu | numéros codés en dur | joueur de champ actif choisi | corrigé (4.1, `sim_test`) |
+| 48 | 4.0 | Presque toutes les fautes classées « par derrière » | orientation comparée au lieu des positions | tacleur dans le dos du porteur | corrigé (4.1) |
 
-Liste complète des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md).
+Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1) et [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1).
 
 ## Signaler un bug
 

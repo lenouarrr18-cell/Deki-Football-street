@@ -2,18 +2,18 @@
 
 ## 1. Tests automatiques (PC et intégration continue)
 
-`./scripts/test.sh` — doit afficher `OK` pour les six suites.
+`./scripts/test.sh` — doit afficher `OK` pour les six suites. `./scripts/gameplay-stats.sh` donne les mesures de gameplay (buts, tirs cadrés, passes réussies, fautes, sprint, humain simulé contre chaque difficulté) : voir [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md).
 
 | Suite | Vérifie |
 |---|---|
-| `sim_test` | plongeons des gardiens ; aucune parade dans son propre but ; poteaux ; tir placé enroulé, piqué, visée au stick ; cartons et exclusions temporaires (l'exclu ne touche plus le ballon, puis revient) ; une-deux et changement de joueur directionnel ; gestes selon la direction ; tir chargé (jauge) ; modes de changement de joueur (manuel, semi-assisté, assisté, L vers le candidat) ; 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
+| `sim_test` | 4.1 : plus de 70 % de passes réussies, tirs cadrés cohérents, sprint de l'IA, pressing demandé par le joueur, égalité en face-à-face, joueurs humains réattribués après un but ; plongeons des gardiens ; aucune parade dans son propre but ; poteaux ; tir placé enroulé, piqué, visée au stick ; cartons et exclusions temporaires (l'exclu ne touche plus le ballon, puis revient) ; une-deux et changement de joueur directionnel ; gestes selon la direction ; tir chargé (jauge) ; modes de changement de joueur (manuel, semi-assisté, assisté, L vers le candidat) ; 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
 | `career_test` | monde persistant : structure de la saison, carrière invaincue jusqu'à l'élite (5 championnats, 5 coupes), relégation et limogeage ; marché (recherche, contre-proposition, refus, agent libre, mercato fermé, installations, recruteur, vente, échanges) ; tous les événements et leurs choix ; carrière joueur jusqu'à la retraite et reconversion ; conversion des sauvegardes v1 ; équilibrage 3 × 20 saisons (champions variés, argent borné, âge moyen stable, note max ≤ 92) |
 | `unit_test` | options (v1 à v6), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation, chants de tribune et musique de match audibles |
 | `net_test` | manette partagée (appui bref = passe, appui long = tir chargé, tacle, directions du J2, sprint) ; paquets de commandes ; lockstep sur boucle locale avec 0 %, 25 % et 40 % de pertes et du retard : les deux consoles jouent exactement le même match, identique à une simulation de référence ; détection d'une désynchronisation ; abandon vu par l'autre console ; tournoi (200 tournois : 3 matchs de poule par équipe, un champion), roi du terrain, défis du jour (même jour = mêmes défis, tous les types tirés) |
 | `anim_test` | 546 poses (course, frappe des deux pieds, tête, volée, piqué, tacle debout et glissé, déséquilibre, jockey, inclinaison, gestes, protection, gardien, plongeon des deux côtés, poing, sortie, relance, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
 | `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (emplacements, tous les écrans du tableau de bord, 2 saisons jouées / simulées, limogeage, remplacement d'une carrière, cérémonie du trophée), carrière joueur (atelier joué, matchs, progression, retraite, devenir entraîneur) ; modes de jeu (match à deux face à face et duo joués avec la manette partagée, salle d'attente ad hoc, tournoi complet, roi du terrain, défi du jour, match à thème) ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 4.0)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 4.1)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -22,6 +22,16 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Menu principal : 9 tuiles (dont « Modes de jeu »), musique, match de démonstration derrière
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
+
+### Nouveautés 4.1 (gameplay)
+- [ ] L'IA fait des passes qui arrivent (moins de ballons perdus dans les pieds adverses) ; ses receveurs viennent au-devant du ballon
+- [ ] En sprintant balle au pied, on n'est plus intouchable : l'IA sprinte aussi, la touche de balle s'allonge, et un défenseur se place entre vous et le but
+- [ ] Rond maintenu en défense : un coéquipier part presser le porteur
+- [ ] Un défenseur IA pressé dans son camp remet parfois au gardien, qui relance
+- [ ] Fautes : surtout les tacles par derrière ; environ 2 par match
+- [ ] Match à deux face à face en Légende : aucun camp avantagé
+- [ ] Statistiques de fin de match : les tirs cadrés sont plausibles (environ la moitié des tirs)
+- [ ] Crédits : « version 4.1 »
 
 ### Nouveautés 4.0
 - [ ] Match à deux, face à face : J1 (stick + L, anneau cyan) et J2 (boutons + R, anneau orange) jouent chacun leur équipe ; appui bref = passe, appui long = tir chargé (jauge « J2 » pour le second), tacle sans ballon ; sprint
@@ -34,7 +44,6 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Météo : pluie (traits de pluie, sol sombre, ballon qui file), poussière (brume ocre), soirée (ciel couchant, projecteurs) ; aussi en exhibition (ligne « Météo »)
 - [ ] IA : contre-attaques, pressing haut, bloc bas quand elle mène ; « Avantage ! » ; jaune au cumul de fautes ; niveau Légende
 - [ ] Ambiance : claps et « o-lé » des tribunes, musique de match (désactivable), 4 décors de stade, public clairsemé / plein (supporters derrière les buts), couleur des banderoles ; conservés après redémarrage
-- [ ] Crédits : « version 4.0 »
 
 ### Nouveautés 3.1 (présentation télé)
 - [ ] Avant-match : survol, entrée des joueurs, alignement, compositions des deux équipes ; X passe ; START met en pause puis reprend la séquence

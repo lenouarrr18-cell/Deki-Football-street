@@ -43,6 +43,20 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   plan large, gros plan), X passe ; désactivable dans les Options. À la reprise, un bandeau rappelle
   la minute, le buteur et son total (doublé, coup du chapeau).
 
+## Ce qui change en 4.1 (gameplay)
+
+- **L'IA sprinte** quand l'action le demande : pour aller au porteur, recevoir une passe, porter une
+  contre-attaque, se replier. Comme vous, elle le paie en endurance. Balle au pied, votre sprint est un
+  peu moins rapide et la touche de balle s'allonge : protégez le ballon (R sans direction), passez ou
+  dribblez plutôt que de foncer tout droit.
+- **Passes de l'IA** : elle regarde si un adversaire peut couper la passe avant de la tenter, et ses
+  receveurs viennent au-devant du ballon. Pressée dans son camp, elle peut remettre à son gardien.
+- **Défense de l'IA** : le dernier défenseur se place entre le porteur et le but, les défenseurs vont
+  au contact pour tacler, et taclent rarement par derrière.
+- **Rond maintenu** en défense envoie bien un coéquipier presser le porteur.
+- **Match à deux face à face** : la difficulté ne favorise plus aucun camp.
+- Statistiques : un tir est « cadré » s'il finit au fond ou dans les mains (ou les gants) du gardien.
+
 ## Modes de jeu (4.0)
 
 - **Match à deux** : deux joueurs sur la même PSP. Formule « Face à face » (J1 contre J2) ou

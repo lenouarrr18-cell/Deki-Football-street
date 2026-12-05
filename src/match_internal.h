@@ -64,10 +64,12 @@ static inline float field_scale(const Match *m) { return m->hl / 20.0f; }
 /* attribut normalise 0..1 */
 static inline float A(const Player *p, int attr) { return p->data.attr[attr] / 100.0f; }
 
-/* La difficulte s'applique a l'equipe adverse (equipe 1). */
+/* La difficulte s'applique a l'equipe adverse (equipe 1), sauf en face a face entre deux humains (local ou
+ * ad hoc) : les deux camps sont alors a egalite, quel que soit le reglage. */
 static inline float skill(const Match *m, int team)
 {
     static const float f[DIFF_COUNT] = { 0.82f, 1.0f, 1.1f, 1.2f };
+    if (m->human2 >= 0 && m->players[m->human2].team == 1) return 1.0f;
     int d = m->settings.difficulty;
     return team == 1 ? f[d < 0 ? 0 : d >= DIFF_COUNT ? DIFF_COUNT - 1 : d] : 1.0f;
 }

@@ -17,6 +17,7 @@ $CC $CFLAGS $SAN -Isrc -o build-tests/ui_smoke_test tests/ui_smoke_test.c src/ui
 $CC $CFLAGS $SAN -Isrc -o build-tests/net_test tests/net_test.c src/coop.c src/modes.c src/net.c src/net_loop.c src/match.c src/match_setpiece.c src/match_keeper.c src/data.c -lm
 $CC $CFLAGS $SAN -Isrc -o build-tests/anim_test tests/anim_test.c src/anim.c src/mesh.c -lm
 $CC $CFLAGS -Isrc -o build-tests/preview tools/preview.c src/anim.c src/mesh.c src/kit.c src/font.c src/font_data.c -lm
+$CC $CFLAGS -Isrc -o build-tests/gameplay_stats tools/gameplay_stats.c src/match.c src/match_setpiece.c src/match_keeper.c src/data.c -lm
 
 echo "== Logique de match"; ./build-tests/sim_test
 echo "== Carrieres"; ./build-tests/career_test

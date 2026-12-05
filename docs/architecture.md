@@ -220,3 +220,19 @@ jouent une séquence rythmée dans le fil audio ; `synth_set_music(2)` choisit l
 
 **Sauvegarde** : options v6 (records des modes, défis du jour, décor, public, banderoles, musique,
 météo et thèmes de l'exhibition).
+
+## Audit du gameplay (4.1)
+
+- `pass_lane()` (match.c) estime si un adversaire peut couper une passe, en comparant sa distance à la
+  trajectoire au temps de vol du ballon. `choose_receiver()` s'en sert, et l'IA ne passe pas si la ligne
+  est fermée. `pass_lead()` vise la position du receveur à l'arrivée du ballon.
+- Interceptions : `Ball.inter_mask`, un essai par défenseur et par passe. Un ballon frappé qui s'éloigne
+  d'un joueur ne peut plus être capté par lui.
+- `ai_sprint()` : sprint de l'IA, coût en endurance ; `run_speed()` ne compte la difficulté qu'aux trois
+  quarts sur la vitesse.
+- Couverture du dernier défenseur, porteur qui évite, passe en retrait au gardien : `ai_field_target_raw()`
+  et `ai_on_ball()`.
+- `Match.press_mate[2]` / `press_next[2]` : pressing demandé par un humain, appliqué à l'image suivante.
+  `Match.shot_taker` : tir cadré compté à l'arrivée.
+- `skill()` est neutre en face-à-face (second humain dans l'équipe 1) ; `reset_humans()` après un but.
+- Outil de mesure : `tools/gameplay_stats.c` (`scripts/gameplay-stats.sh`).

@@ -14,6 +14,7 @@
 
 const InputState *cur_in;            /* commandes de l'image en cours (volee du joueur humain) */
 static int nearest_opponent(Match *m, int pi, float *dist);
+static void reset_humans(Match *m);
 
 PlayerStats *stats_of(Match *m, int slot)
 {
@@ -571,7 +572,9 @@ static void dribble(Match *m, int pi)
     Player *p = &m->players[pi];
     Ball *b = &m->ball;
     float ox = sinf(p->face), oz = cosf(p->face);
-    float reach = 0.55f;
+    /* plus on court vite, plus la touche est longue (le ballon s'ecarte du pied : plus facile a chiper) */
+    float pv = sqrtf(p->vx * p->vx + p->vz * p->vz);
+    float reach = 0.55f + 0.06f * fmaxf(0.0f, pv - 6.0f);
     if (p->shielding) {
         /* protection : le corps entre l'adversaire et le ballon */
         int o = nearest_opponent(m, pi, NULL);
@@ -1037,7 +1040,8 @@ static void ai_field_target_raw(Match *m, int pi, float *tx, float *tz, float *s
         float sp = ai_sprint(m, p, AI_SPEED * 1.15f);
         float fr = 1.0f;
         *tx = b->target_x; *tz = b->target_z;
-        for (float t = 0.1f; t < 1.6f; t += 0.1f) {
+        for (int k = 1; k < 16; k++) {
+            float t = 0.1f * (float)k;
             fr *= 1.0f - 1.4f * 0.1f;   /* frottement moyen du ballon au sol */
             float px = b->x + b->vx * t * (1.0f + fr) * 0.5f, pz = b->z + b->vz * t * (1.0f + fr) * 0.5f;
             if (fabsf(px) > m->hl || fabsf(pz) > m->hw) break;
@@ -1472,7 +1476,7 @@ static void update_ball(Match *m, float dt)
     if (m->settings.bounds == BOUNDS_OUTS) {
         if (fabsf(b->x) > hl + BALL_RADIUS && in_mouth) { score_goal(m, b->x > 0 ? 0 : 1); return; }
         if (fabsf(b->z) > hw + BALL_RADIUS) {
-            int team = b->last_team >= 0 ? 1 - b->last_team : 0;
+            int team = b->last_team >= 0 ? 1 - b->last_team : (b->x > 0.0f ? 1 : 0);
             start_restart(m, RESTART_THROWIN, team, clampf(b->x, -hl + 0.6f, hl - 0.6f), signf(b->z) * (hw - 0.2f), -1);
             return;
         }
@@ -1720,6 +1724,7 @@ static void resolve_control(Match *m)
                 float p_ok = 0.55f + 0.6f * (A(t, ATTR_DEFENSE) - A(v, ATTR_BALANCE)) - (v->shielding ? 0.25f : 0.0f);
                 if (slide) p_ok += 0.1f;
                 if (v->skill_timer > 0.0f) p_ok -= 0.2f;
+                if (v->vx * v->vx + v->vz * v->vz > 49.0f) p_ok += 0.08f;   /* porteur lance : touche longue */
                 if (t->traits & TRAIT_WALL) p_ok += 0.1f;
                 won = rnd(m) < clampf(p_ok, 0.15f, 0.92f);
                 /* tacle par derriere : le tacleur est dans le dos du porteur (position, et non plus simple regard
@@ -1866,6 +1871,7 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
     if (in->sprint && moving && p->stamina > 0.0f) {
         float f = p->stamina < 0.25f ? p->stamina / 0.25f : 1.0f;
         *speed = base + (sprint - base) * f;
+        if (b->controller == i) *speed *= 0.92f;   /* balle au pied, on sprinte un peu moins vite */
     }
 
     if (b->controller == i) {
@@ -2457,7 +2463,11 @@ static void match_step(Match *m, const InputState *in, const InputState *in2, fl
     case STATE_GOAL:
         m->state_timer -= dt;
         /* le joueur choisit sa celebration (§6.2) */
-        if (in && in->skill && m->human >= 0 && m->last_scorer_team == 0) m->celebration = (m->celebration + 1) % 3;
+        if (in && in->skill && m->human >= 0 && m->last_scorer_team == m->players[m->human].team)
+            m->celebration = (m->celebration + 1) % 3;
+        if (in2 && in2->skill && m->human2 >= 0 && m->last_scorer_team == m->players[m->human2].team &&
+            m->last_scorer_team != (m->human >= 0 ? m->players[m->human].team : -1))
+            m->celebration = (m->celebration + 1) % 3;
         update_celebration(m, dt);
         if (m->state_timer <= 0.0f) {
             if (m->so_live) { so_result(m, 1); break; }
@@ -2467,8 +2477,7 @@ static void match_step(Match *m, const InputState *in, const InputState *in2, fl
                 break;
             }
             reset_positions(m);
-            if (m->human >= 0 && !m->lock_human) m->human = m->team_size - 1;
-            if (m->human2 >= 0) m->human2 = m->players[m->human2].team == 0 ? m->team_size - 2 : 2 * m->team_size - 1;
+            reset_humans(m);
             m->state = STATE_PLAYING;
             m->events |= EV_KICKOFF;
         }
@@ -2515,6 +2524,29 @@ void match_set_mentality(Match *m, int team, int mentality)
     for (int i = team * m->team_size; i < (team + 1) * m->team_size; i++)
         if (m->players[i].role == ROLE_FIELD) m->players[i].home_x += shift;
     mt->mentality = mentality;
+}
+
+/* Apres un but : chaque humain reprend un joueur de champ actif de son equipe (avant : des indices fixes,
+ * qui pouvaient designer le gardien en duo a petit effectif, ou un joueur exclu). */
+static int pick_field(const Match *m, int team, int prefer, int avoid)
+{
+    if (prefer >= 0 && prefer != avoid && m->players[prefer].role == ROLE_FIELD && active(&m->players[prefer])) return prefer;
+    for (int i = (team + 1) * m->team_size - 1; i >= team * m->team_size; i--)
+        if (i != avoid && m->players[i].role == ROLE_FIELD && active(&m->players[i])) return i;
+    return prefer;
+}
+
+static void reset_humans(Match *m)
+{
+    if (m->human >= 0 && !m->lock_human) {
+        int t = m->players[m->human].team;
+        m->human = pick_field(m, t, (t + 1) * m->team_size - 1, m->human2);
+    }
+    if (m->human2 >= 0) {
+        int t = m->players[m->human2].team;
+        m->human2 = pick_field(m, t, t == 0 ? m->team_size - 2 : 2 * m->team_size - 1, m->human);
+    }
+    m->shot_charge = m->shot_charge2 = -1.0f;
 }
 
 void match_set_second_human(Match *m, int team)

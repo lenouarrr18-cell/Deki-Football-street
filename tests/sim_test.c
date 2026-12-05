@@ -5,7 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include "../src/match.h"
+#include "../src/match_internal.h"
 #include "../src/anim.h"
 
 static int failures = 0;
@@ -362,7 +362,7 @@ static void test_switch_modes(void)
     o->x = m.players[3].x + 1.5f; o->z = m.players[3].z;
     m.ball.x = o->x + 0.3f; m.ball.z = o->z; m.ball.vx = m.ball.vz = 0.0f;
     memset(&in, 0, sizeof in);
-    for (int f = 0; f < 30; f++) match_update(&m, &in, 1.0f / 60.0f);
+    for (int f = 0; f < 6; f++) match_update(&m, &in, 1.0f / 60.0f);
     CHECK(m.human == 3, "assiste : le defenseur le plus proche doit etre pris (%d)", m.human);
     printf("Changement de joueur : manuel, semi-assiste, assiste et L verifies\n");
 }
@@ -573,7 +573,6 @@ static void test_skill_directions(void)
 
 
 static float dist(float ax, float az, float bx, float bz) { return sqrtf((ax - bx) * (ax - bx) + (az - bz) * (az - bz)); }
-static float signf(float v) { return v < 0.0f ? -1.0f : 1.0f; }
 
 /* Faute au milieu du terrain : coup franc pour l'equipe 0, tireur humain. */
 static int setup_freekick(Match *m, float x)
@@ -811,6 +810,94 @@ static void test_modifiers(void)
     }
 }
 
+/* 4.1 : audit du gameplay. Passes reussies, tirs cadres coherents, sprint de l'IA, pressing demande par le
+ * joueur, egalite en face a face, joueurs humains reattribues apres un but. */
+static void test_gameplay_41(void)
+{
+    static Match m;
+    MatchSettings s;
+    settings_default(&s);
+    long passes = 0, ok = 0, shots = 0, on = 0, goals_from_kicks = 0;
+    float max_ai = 0.0f;
+    for (unsigned int seed = 1; seed <= 6; seed++) {
+        TeamSetup a, b;
+        team_setup_from_club(&a, &db[seed % DB_CLUBS], 5, 1);
+        team_setup_from_club(&b, &db[(seed * 7) % DB_CLUBS], 5, 1);
+        match_init(&m, &s, &a, &b, seed);
+        m.human = -1;
+        while (m.state != STATE_ENDED) {
+            match_update(&m, NULL, 1.0f / 60.0f);
+            for (int i = 0; i < m.num_players; i++) {
+                float v = hypotf(m.players[i].vx, m.players[i].vz);
+                if (m.state == STATE_PLAYING && m.players[i].role == ROLE_FIELD && v > max_ai) max_ai = v;
+            }
+        }
+        for (int t = 0; t < 2; t++)
+            for (int k = 0; k < SQUAD_SIZE; k++) {
+                const PlayerStats *st = &m.teams[t].stats[k];
+                passes += st->passes; ok += st->passes_ok; shots += st->shots; on += st->shots_on;
+                goals_from_kicks += st->goals;
+                CHECK(st->shots_on <= st->shots, "tirs cadres > tirs (%d > %d)", st->shots_on, st->shots);
+            }
+    }
+    float rate = passes ? (float)ok / (float)passes : 0.0f;
+    printf("Passes reussies : %.0f %% (%ld passes), tirs cadres : %.0f %%, vitesse max de l'IA %.1f m/s\n",
+           100.0f * rate, passes, shots ? 100.0f * (float)on / (float)shots : 0.0f, max_ai);
+    CHECK(rate > 0.7f, "passes reussies trop rares (%.2f)", rate);
+    CHECK(on > shots / 4 && on < shots, "tirs cadres incoherents (%ld sur %ld)", on, shots);
+    CHECK(max_ai > 7.0f, "l'IA ne sprinte jamais (%.1f m/s)", max_ai);
+
+    /* pressing demande (Rond maintenu) : un coequipier, meme mis a jour avant l'humain, part au porteur */
+    match_init(&m, &s, NULL, NULL, 5);
+    m.setpiece = 0;
+    int carrier = 8;
+    m.players[carrier].x = 6.0f; m.players[carrier].z = 0.0f;
+    m.ball.x = 6.4f; m.ball.z = 0.0f; m.ball.vx = m.ball.vz = 0.0f;
+    m.ball.controller = carrier; m.last_controller = carrier;
+    int mate = 1;
+    for (int i = 0; i < 5; i++) { m.players[i].x = -8.0f; m.players[i].z = -4.0f + 2.0f * i; }
+    m.players[mate].x = 2.0f; m.players[mate].z = 0.0f;
+    m.protect_timer = 0.0f;
+    InputState in;
+    memset(&in, 0, sizeof in);
+    in.lob_held = 1;
+    float d0 = hypotf(m.players[mate].x - m.players[carrier].x, m.players[mate].z - m.players[carrier].z);
+    for (int f = 0; f < 20; f++) {
+        m.ball.controller = carrier;
+        match_update(&m, &in, 1.0f / 60.0f);
+    }
+    float d1 = hypotf(m.players[mate].x - m.players[carrier].x, m.players[mate].z - m.players[carrier].z);
+    CHECK(m.press_mate[0] == mate || d1 < d0 - 1.0f, "pressing demande inoperant (%d, %.1f -> %.1f)", m.press_mate[0], d0, d1);
+
+    /* face a face : la difficulte ne favorise pas le second joueur */
+    s.difficulty = DIFF_LEGEND;
+    match_init(&m, &s, NULL, NULL, 3);
+    CHECK(skill(&m, 1) > 1.15f, "Legende contre l'IA");
+    match_set_second_human(&m, 1);
+    CHECK(fabsf(skill(&m, 1) - 1.0f) < 0.001f, "face a face : difficulte appliquee au joueur 2");
+    match_init(&m, &s, NULL, NULL, 3);
+    match_set_second_human(&m, 0);
+    CHECK(skill(&m, 1) > 1.15f, "duo : la difficulte doit rester");
+
+    /* apres un but, en duo a 3 contre 3 avec gardien : deux joueurs de champ differents */
+    settings_default(&s);
+    s.team_size = 3;
+    match_init(&m, &s, NULL, NULL, 9);
+    match_set_second_human(&m, 0);
+    m.players[1].sinbin_timer = 20.0f;   /* un joueur exclu */
+    m.ball.x = m.hl + 0.5f; m.ball.z = 0.0f; m.ball.y = 0.5f; m.ball.vx = 5.0f; m.setpiece = 0;
+    for (int f = 0; f < 60 * 4 && m.state != STATE_PLAYING; f++) match_update2(&m, NULL, NULL, 1.0f / 60.0f);
+    for (int f = 0; f < 60 * 4 && (m.state == STATE_GOAL || m.score[0] == 0); f++) {
+        InputState a2, b2;
+        memset(&a2, 0, sizeof a2); memset(&b2, 0, sizeof b2);
+        match_update2(&m, &a2, &b2, 1.0f / 60.0f);
+        if (m.state == STATE_PLAYING && m.score[0] > 0) break;
+    }
+    CHECK(m.score[0] == 1, "but de test non marque");
+    CHECK(m.players[m.human].role == ROLE_FIELD && m.human != m.human2, "apres le but : humain 1 invalide (%d)", m.human);
+    CHECK(m.players[m.human].sinbin_timer <= 0.0f, "apres le but : joueur exclu controle");
+}
+
 int main(void)
 {
     database_generate(db);
@@ -835,6 +922,7 @@ int main(void)
     test_low_framerate();
     test_two_humans();
     test_modifiers();
+    test_gameplay_41();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;
