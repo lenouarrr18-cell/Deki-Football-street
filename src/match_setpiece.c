@@ -95,6 +95,12 @@ void start_restart(Match *m, RestartType type, int team, float x, float z, int t
     if (m->human >= 0 && !m->lock_human && team == 0 && taker >= 0 &&
         m->players[taker].role == ROLE_FIELD)
         set_human(m, taker);
+    /* six metres : le joueur humain relance lui-meme avec son gardien (8.0) */
+    if (type == RESTART_GOALKICK && taker >= 0 && m->players[taker].role == ROLE_GOALKEEPER && !m->lock_human &&
+        !m->training) {
+        if (m->human >= 0 && m->players[m->human].team == team) { m->human = taker; m->shot_charge = -1.0f; }
+        else if (m->human2 >= 0 && m->players[m->human2].team == team) { m->human2 = taker; m->shot_charge2 = -1.0f; }
+    }
     /* second joueur humain : meme chose pour son equipe */
     if (m->human2 >= 0 && taker >= 0 && m->players[taker].role == ROLE_FIELD && m->players[m->human2].team == team &&
         taker != m->human) {
@@ -140,6 +146,7 @@ void restart_target(Match *m, int i, float *tx, float *tz)
         *tz = ((i % 5) - 2) * 1.6f;
         return;
     }
+    if (m->restart_type == RESTART_GOALKICK && p->team == rt) { buildup_target(m, i, tx, tz); return; }
     float s = attack_dir(p->team);
     *tx = clampf(p->home_x + bx * 0.5f + (p->team == rt ? s * 2.0f : -s * 1.0f), -m->hl + 1.0f, m->hl - 1.0f);
     *tz = clampf(p->home_z + bz * 0.3f, -m->hw + 0.8f, m->hw - 0.8f);
@@ -349,6 +356,7 @@ static void setpiece_ai(Match *m, int i)
         }
         if (try_cross(m, i)) return;
     }
+    if (rt == RESTART_GOALKICK) { keeper_distribute(m, i, 0); return; }
     int r = choose_receiver(m, i, 0, 0, 0);
     if (r >= 0) {
         Player *q = &m->players[r];
@@ -382,6 +390,13 @@ void setpiece_taker(Match *m, int i, const InputState *in, int is_human, float d
         if (rt == RESTART_THROWIN || rt == RESTART_KICKOFF) { si.shoot = si.shoot_held = 0; m->shot_charge = -1.0f; }
         if (rt == RESTART_KICKOFF) si.cross = 0;
         if (rt == RESTART_PENALTY) { si.pass = si.lob = si.cross = 0; }
+        if (rt == RESTART_GOALKICK && (si.shoot || si.cross)) {
+            /* six metres : Carre = degagement long, dans l'axe vise (pas un tir au but) */
+            float fx = sinf(p->face), fz = cosf(p->face);
+            kick(m, i, fx, fz, 20.0f * (0.92f + 0.12f * A(p, ATTR_POWER)), 7.5f);
+            m->shot_charge = -1.0f;
+            si.shoot = si.shoot_held = si.cross = 0;
+        }
         float dx, dz, sp;
         int sk = 0;
         human_actions(m, i, &si, &dx, &dz, &sp, &sk);

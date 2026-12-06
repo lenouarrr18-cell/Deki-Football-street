@@ -135,7 +135,8 @@ static void play_match_sounds(const Match *m)
     if (ev & EV_WHISTLE) synth_play(SFX_WHISTLE, 0.7f, 0.0f);
     if (ev & EV_SUB)     synth_play(SFX_MENU_OK, 0.6f, 0.0f);
     if (ev & EV_GOAL)    { synth_play(SFX_CHEER, 1.0f, 0.0f); synth_play(SFX_WHISTLE, 1.0f, 0.0f); }
-    if (ev & EV_KICKOFF) synth_play(SFX_WHISTLE, 1.0f, 0.0f);
+    if (ev & EV_HALFTIME) synth_play(SFX_WHISTLE_END, 1.0f, 0.0f);
+    else if (ev & EV_KICKOFF) synth_play(SFX_WHISTLE, 1.0f, 0.0f);
     if (ev & EV_END)     synth_play(SFX_WHISTLE_END, 1.0f, 0.0f);
     if (ev & EV_POST)    { synth_play(SFX_BOUNCE, 1.0f, pan); synth_play(SFX_CHEER, 0.35f, 0.0f); }
     if (ev & EV_CARD)    synth_play(SFX_WHISTLE, 1.0f, 0.0f);
@@ -268,6 +269,11 @@ static void comment_update(const Match *m, float dt)
     if (goal_comment[0] && m->state != STATE_GOAL) { comment_say(goal_comment); goal_comment[0] = 0; }
     if (m->golden_goal && !prev_golden && !m->shootout) comment_say("Prolongation : le prochain but est en or !");
     if (m->shootout && !prev_shootout) comment_say("Place à la séance de tirs au but !");
+    if (m->events & EV_HALFTIME) {
+        char hb[64];
+        snprintf(hb, sizeof hb, "Mi-temps ! %s engage pour la reprise", team_label(m, m->kickoff_team));
+        comment_say(hb);
+    }
     prev_golden = m->golden_goal;
     prev_shootout = m->shootout;
     /* reperes du chrono : derniere minute, dernieres secondes */

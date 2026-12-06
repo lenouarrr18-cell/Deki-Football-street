@@ -180,7 +180,8 @@ enum {
     EV_SWITCH  = 1 << 14,   /* changement du joueur controle */
     EV_CHANCE  = 1 << 15,   /* occasion : tir cadre, poteau, arret (le public reagit) */
     EV_POST    = 1 << 16,   /* poteau ou barre */
-    EV_CARD    = 1 << 17    /* carton */
+    EV_CARD    = 1 << 17,   /* carton */
+    EV_HALFTIME = 1 << 18   /* mi-temps : engagement au centre pour l'autre equipe (8.0) */
 };
 
 typedef struct {
@@ -230,6 +231,9 @@ typedef struct {
     int assist_shot;        /* joueur humain : 0 visee assistee, 1 manuelle (6.0) */
     int oriented_player;    /* controle oriente en cours (7.0) : pas de second controle oriente aussitot */
     float oriented_timer;
+    int ft_player;          /* jeu en une touche demande avant la reception (8.0) : joueur, 1 tir 2 passe 3 lob */
+    int ft_kind;
+    float ft_timer, ft_x, ft_z;
     int offside_player;     /* receveur hors-jeu au depart de la passe (-1 : aucun) */
     int offsides[2];        /* hors-jeu sifles par equipe (statistique) */
     int kickoff_team;
@@ -239,6 +243,7 @@ typedef struct {
     int long_goal;          /* le dernier but comptait double (but de loin) */
     int acro_goals[2];      /* buts sur retourne ou ciseau (7.0, succes) */
     int max_deficit[2];     /* plus gros retard au score de chaque equipe (7.0, remontada) */
+    int second_half;        /* 1 apres la mi-temps (engagement rejoue au centre) */
     int goal_count;         /* buts du match dans l'ordre (7.0, ecran d'apres-match) */
     struct { uint8_t team; int8_t squad; uint8_t golden; uint8_t pad; uint16_t sec; } goal_log[MATCH_GOAL_LOG];
 

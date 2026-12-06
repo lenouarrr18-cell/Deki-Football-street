@@ -22,7 +22,20 @@ static void keeper_catch(Match *m, int pi, float hold, int was_shot)
         highlight(m, HL_SAVE, pi);
     }
     b->held_by = pi;
-    b->hold_timer = hold;
+    /* le temps que le bloc s'ecarte (8.0) ; l'humain prend la main du gardien et relance lui-meme */
+    b->hold_timer = fmaxf(hold, 2.0f);
+    if (!m->lock_human && !m->training && !m->so_live) {
+        if (m->human >= 0 && m->players[m->human].team == p->team) {
+            m->human = pi;
+            m->shot_charge = -1.0f;
+            m->events |= EV_SWITCH;
+            b->hold_timer = 6.0f;
+        } else if (m->human2 >= 0 && m->players[m->human2].team == p->team) {
+            m->human2 = pi;
+            m->shot_charge2 = -1.0f;
+            b->hold_timer = 6.0f;
+        }
+    }
     b->vx = b->vy = b->vz = 0.0f;
     b->curl = 0.0f;
     b->last_team = p->team;
@@ -267,7 +280,16 @@ void keeper_update(Match *m, int pi, float *tx, float *tz, float *speed)
                 return;
             }
             if (!opp_shot) {
-                keeper_catch(m, pi, 1.6f, 0);    /* passe en retrait / ballon libre : prise facile */
+                /* passe en retrait au pied d'un coequipier : interdit de la prendre a la main (8.0), le
+                 * gardien la joue en une touche ; ballon libre : prise facile */
+                if (b->last_team == p->team && b->last_was_pass && b->last_kicker >= 0 && b->last_kicker != pi &&
+                    b->y < 0.6f && !m->training) {
+                    p->face = atan2f(attack_dir(p->team), 0.0f);
+                    keeper_distribute(m, pi, 0);
+                    p->kick_cooldown = 0.5f;
+                    return;
+                }
+                keeper_catch(m, pi, 1.6f, 0);
                 return;
             }
             keeper_touch(m, pi, keeper_handling(m, p), 1.6f);

@@ -90,6 +90,8 @@ void shoot_aimed(Match *m, int pi, float aim_z, float charge, int mode);
 void ai_shoot(Match *m, int pi);
 int try_cross(Match *m, int pi);
 int choose_receiver(Match *m, int pi, float dirx, float dirz, int use_cone);
+void keeper_distribute(Match *m, int i, int hand);
+void buildup_target(const Match *m, int i, float *tx, float *tz);
 void human_actions(Match *m, int i, const InputState *in, float *dirx, float *dirz, float *speed, int *skip);
 void clamp_player(Match *m, Player *p);
 float wrap_angle(float a);

@@ -1032,6 +1032,122 @@ static void test_gameplay_41(void)
     CHECK(m.players[m.human].sinbin_timer <= 0.0f, "apres le but : joueur exclu controle");
 }
 
+/* 8.0 : incoherences corrigees. Engagement au centre a la mi-temps, receveur qui vient au ballon et reprise
+ * directe (tap-in), pas de tacle sur une passe de son equipe, passe en retrait jouee au pied, gardien humain
+ * ballon en main, bloc qui s'ecarte a la relance. */
+static void test_fixes_8(void)
+{
+    static Match m;
+    MatchSettings s;
+    InputState in;
+    /* mi-temps */
+    settings_default(&s);
+    s.duration_min = 2;
+    match_init(&m, &s, NULL, NULL, 81u);
+    m.human = -1;
+    int f = 0;
+    for (; f < 60 * 60 * 3 && !m.second_half && m.state != STATE_ENDED; f++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.second_half && m.kickoff_team == 1 && fabsf(m.ball.x) < 0.5f && fabsf(m.ball.z) < 0.5f,
+          "mi-temps : engagement au centre pour l'equipe 1 (x=%.1f, equipe %d)", m.ball.x, m.kickoff_team);
+    CHECK(fabsf(m.time_left - 60.0f) < 1.0f, "mi-temps a %.1f s", m.time_left);
+
+    /* reprise directe : passe a ras du sol devant le but, Carre appuye avant l'arrivee */
+    int scored = 0, tackles = 0, held = 0, shots = 0;
+    for (unsigned seed = 0; seed < 6; seed++) {
+        solo_setup(&m, seed < 3 ? GOAL_SMALL : GOAL_HANDBALL, 82u + seed, 0.0f, 1.2f);
+        m.players[m.human].x = m.hl - 4.5f;
+        Player *h = &m.players[m.human];
+        int mate = m.human == 1 ? 2 : 1;
+        m.players[mate].x = m.hl - 10.0f; m.players[mate].z = -5.0f;
+        m.ball.x = m.players[mate].x + 0.5f; m.ball.z = m.players[mate].z; m.ball.y = BALL_RADIUS;
+        float dx = h->x - 0.6f - m.ball.x, dz = h->z - m.ball.z, dl = sqrtf(dx * dx + dz * dz);
+        m.ball.vx = dx / dl * 11.0f; m.ball.vz = dz / dl * 11.0f; m.ball.vy = 0.0f;
+        m.ball.controller = -1; m.ball.last_team = h->team; m.ball.last_kicker = mate; m.ball.last_was_pass = 1;
+        m.ball.receiver = m.human; m.ball.receiver_timer = 2.0f;
+        m.ball.target_x = h->x - 0.6f; m.ball.target_z = h->z;
+        memset(&in, 0, sizeof in);
+        int s0 = m.score[0];
+        for (int k = 0; k < 120 && m.state == STATE_PLAYING; k++) {
+            in.shoot = k == 4;
+            in.shoot_held = 0;
+            match_update(&m, &in, 1.0f / 60.0f);
+            if (h->tackle_timer > 0.0f) tackles++;
+            if (m.ball.controller == m.human) held++;
+        }
+        if (m.score[0] > s0 || m.state == STATE_GOAL) scored++;
+        if (m.ball.last_kicker == m.human || m.score[0] > s0) shots++;
+    }
+    CHECK(tackles == 0, "reprise : %d images de tacle sur une passe de son equipe", tackles);
+    CHECK(shots >= 4 && scored >= 2, "reprise directe : %d tirs, %d buts sur 6", shots, scored);
+    printf("Reprises directes : %d tirs, %d buts sur 6\n", shots, scored);
+    CHECK(held < 30, "reprise directe : le receveur garde le ballon (%d images)", held);
+
+    /* le receveur vient au-devant du ballon, stick au neutre */
+    solo_setup(&m, GOAL_SMALL, 90u, 0.0f, 4.0f);
+    {
+        Player *h = &m.players[m.human];
+        m.ball.x = -8.0f; m.ball.z = -2.0f; m.ball.y = BALL_RADIUS;
+        m.ball.vx = 8.0f; m.ball.vz = 0.0f; m.ball.vy = 0.0f;
+        m.ball.controller = -1; m.ball.last_team = h->team; m.ball.last_was_pass = 1;
+        m.ball.last_kicker = m.human == 1 ? 2 : 1;
+        m.ball.receiver = m.human; m.ball.receiver_timer = 2.0f; m.ball.target_x = 0.0f; m.ball.target_z = -2.0f;
+        memset(&in, 0, sizeof in);
+        int got = 0;
+        for (int k = 0; k < 120 && !got; k++) { match_update(&m, &in, 1.0f / 60.0f); got = m.ball.controller == m.human; }
+        CHECK(got, "receveur : il ne vient pas au ballon (z=%.1f)", h->z);
+    }
+
+    /* passe en retrait au pied : le gardien ne la prend pas a la main */
+    solo_setup(&m, GOAL_HANDBALL, 91u, 0.0f, 0.0f);
+    {
+        int gk = keeper_of(&m, 0);
+        Player *k = &m.players[gk];
+        float s0 = attack_dir(0);
+        m.ball.x = k->x + s0 * 4.0f; m.ball.z = k->z; m.ball.y = BALL_RADIUS;
+        m.ball.vx = -s0 * 5.0f; m.ball.vz = 0.0f; m.ball.vy = 0.0f;
+        m.ball.controller = -1; m.ball.last_team = 0; m.ball.last_was_pass = 1; m.ball.last_kicker = m.human;
+        int caught = 0, played = 0;
+        for (int q = 0; q < 90; q++) {
+            match_update(&m, NULL, 1.0f / 60.0f);
+            if (m.ball.held_by == gk) caught = 1;
+            if (m.ball.last_kicker == gk) played = 1;
+        }
+        CHECK(!caught && played, "passe en retrait : prise %d, jouee au pied %d", caught, played);
+    }
+
+    /* gardien humain ballon en main, bloc ecarte, relance a la main */
+    solo_setup(&m, GOAL_HANDBALL, 92u, 0.0f, 0.0f);
+    {
+        int gk = keeper_of(&m, 0);
+        Player *k = &m.players[gk];
+        float s0 = attack_dir(0);
+        for (int i = 0; i < m.team_size; i++)
+            if (i != gk) { m.players[i].x = k->x + s0 * 2.5f; m.players[i].z = (float)(i - 2) * 0.6f; }
+        m.ball.x = k->x + s0 * 1.5f; m.ball.z = k->z; m.ball.y = 0.4f;
+        m.ball.vx = -s0 * 4.0f; m.ball.vz = 0.0f; m.ball.vy = 0.0f;
+        m.ball.controller = -1; m.ball.last_team = 1; m.ball.last_was_pass = 0; m.ball.last_kicker = m.num_players - 1;
+        memset(&in, 0, sizeof in);
+        int q = 0;
+        for (; q < 60 && m.ball.held_by != gk; q++) match_update(&m, &in, 1.0f / 60.0f);
+        CHECK(m.ball.held_by == gk && m.human == gk, "gardien : prise %d, humain %d (gardien %d)", m.ball.held_by, m.human, gk);
+        for (q = 0; q < 150; q++) match_update(&m, &in, 1.0f / 60.0f);
+        float spread = 0.0f, near = 1e9f;
+        for (int i = 0; i < m.team_size; i++) {
+            if (i == gk) continue;
+            spread += fabsf(m.players[i].z);
+            float d = sqrtf((m.players[i].x - k->x) * (m.players[i].x - k->x) + (m.players[i].z - k->z) * (m.players[i].z - k->z));
+            if (d < near) near = d;
+        }
+        spread /= (float)(m.team_size - 1);
+        CHECK(m.ball.held_by == gk, "gardien humain : relance automatique trop tot");
+        CHECK(spread > m.hw * 0.35f && near > 4.0f, "relance : bloc pas ecarte (z moyen %.1f, plus proche %.1f m)", spread, near);
+        in.pass = 1;
+        match_update(&m, &in, 1.0f / 60.0f);
+        CHECK(m.ball.held_by < 0 && m.human != gk, "gardien humain : lancer (tenu par %d, humain %d)", m.ball.held_by, m.human);
+    }
+    printf("Corrections 8.0 verifiees : mi-temps, reprise directe, receveur, retrait, gardien humain, relance ecartee\n");
+}
+
 int main(void)
 {
     database_generate(db);
@@ -1059,6 +1175,7 @@ int main(void)
     test_assists();
     test_advanced_7();
     test_gameplay_41();
+    test_fixes_8();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;
