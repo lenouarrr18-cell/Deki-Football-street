@@ -59,8 +59,14 @@
 | 55 | 5.0 | Outil de captures de l'interface (`ui-preview.sh`) qui ne compilait plus | fonction `render_set_flyover` ajoutée en 5.0 sans équivalent dans l'outil | fonction vide ajoutée à l'outil | corrigé (6.0) |
 | 56 | 5.0 | Dans l'écran Commandes, les libellés longs (« X maintenu / Carré maintenu ») chevauchaient leur description | colonne des descriptions trop proche | colonne décalée de 14 pixels | corrigé (vu sur les captures 6.0) |
 | 57 | 6.0 (dév.) | Visée manuelle « à côté » restait cadrée sur les petits buts | dépassement proportionnel à la demi-largeur utile (0,32 m) | dépassement proportionnel à la largeur réelle du but | corrigé (trouvé par `sim_test`) |
+| 58 | 7.0 (dév.) | Pied sous la pelouse au plus bas du ciseau | bassin abaissé de 45 % pendant la chute | 30 % | corrigé (trouvé par `anim_test`) |
+| 59 | 7.0 (dév.) | Budget de sommets des maillages dépassé (4 380 sur 4 000) | 7 maillages de coiffures en plus | subdivisions réduites (4 062), seuil du test porté à 4 500 : la réserve est de 9 000 sommets et un joueur ne dessine qu'une coiffure | corrigé |
+| 60 | 7.0 (dév.) | Lecture de mémoire libérée en affichant le bandeau « Succès débloqué » | `toast()` garde le pointeur du texte, qui était sur la pile | texte dans un tampon statique | corrigé (trouvé par ASan dans `ui_smoke_test`) |
+| 61 | 7.0 (dév.) | Compilation impossible du menu des modes | `CUP_ROUNDS` déjà défini par la coupe de la carrière | constantes de la coupe des clubs préfixées `CLUBCUP_` | corrigé |
+| 62 | 7.0 (dév.) | Ralenti « vue du gardien » qui filmait le dos du gardien | caméra au centre de la ligne de but, sur l'axe ballon-but | caméra décalée d'un poteau, à l'opposé du ballon | corrigé (vu sur les captures) |
+| 63 | 7.0 (dév.) | Ligne « Retour » des Options qui touchait l'aide en bas de l'écran | une ligne de plus (Ballon) | lignes espacées de 10 pixels au lieu de 11 | corrigé (vu sur les captures) |
 
-Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) [`refonte-5.0.md`](refonte-5.0.md) (5.0) et [`competitif-6.0.md`](competitif-6.0.md) (6.0).
+Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) [`refonte-5.0.md`](refonte-5.0.md) (5.0) [`competitif-6.0.md`](competitif-6.0.md) (6.0) et [`version-7.0.md`](version-7.0.md) (7.0).
 
 ## Signaler un bug
 

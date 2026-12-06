@@ -23,6 +23,10 @@ la disposition classique des versions 5.x.
 | Geste technique (voir ci-dessous) | L appui bref + stick | Triangle + stick |
 | Sombrero (ballon levé par-dessus le défenseur) | R + L appui bref | R + Triangle |
 | Super annulation : le joueur s'arrête, la frappe chargée est annulée | L + R | — |
+| Feinte de frappe : pendant la charge du tir, la frappe est annulée par une feinte (7.0) | Carré puis X | Carré puis X |
+| Appel en profondeur : le coéquipier le plus avancé part dans l'espace (7.0) | L + Rond | L + R + Rond |
+| Contrôle orienté : stick maintenu à la réception, le joueur se tourne vers le stick ; avec R, il pousse le ballon loin devant (7.0) | stick (+ R) | stick (+ R) |
+| Retourné ou ciseau sur un ballon aérien près du but (dos au but : retourné) (7.0) | Carré | Carré |
 | Célébration (après un but de votre équipe) | L appui bref | Triangle |
 
 L'appui bref sur L (moins d'un quart de seconde, sans autre bouton) déclenche le geste au

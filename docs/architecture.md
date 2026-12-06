@@ -301,3 +301,53 @@ Voir [`competitif-6.0.md`](competitif-6.0.md).
 - **Assistances** : `Match.assist_pass` et `assist_shot`, appliqués au joueur humain. Ils sont forcés à 0
   à deux et en ad hoc. `human_receiver` choisit le cône (large, serré) ou aucun receveur.
   `shoot_aimed` accepte une visée au-delà du poteau (|aim| entre 1 et 1,4).
+
+## L'étape supérieure (7.0)
+
+Fichiers touchés :
+- `match.c` : contrôle orienté, appel, feinte, hors-jeu, acrobaties, journal des buts.
+- `anim.c` : poses du retourné, du ciseau et de l'amorti ; fondus d'entrée et de sortie.
+- `mesh.c`, `kit.c` : coiffures, motifs, couleurs du ballon.
+- `modes.c` : classement, coupe, succès.
+- `ui_modes.c` : écrans coupe et palmarès, vues des Divisions.
+- `synth.c` : tambours, sifflets, chant de victoire.
+- `ui.c` : chants selon le score, commentaire, après-match, menus animés.
+- `render.c` : stade des champions, angles de ralenti.
+
+Points clés :
+
+- **Hors-jeu** :
+  - la position est mémorisée au départ de la passe (`offside_player`) ;
+  - elle est jugée quand le receveur prend le ballon (`resolve_control`), ce qui déclenche un coup
+    franc par `start_restart`.
+  - Le reste du moteur ne change pas, et le déterminisme du lockstep est préservé.
+- **Acrobaties** :
+  - elles sont décidées dans `aerial_duel` ;
+  - le joueur porte `acro_kind` et `acro_timer`, que le rendu lit (`AnimInput.acro`).
+  - `acro_goals` compte les buts marqués pendant l'animation (commentaire et succès).
+- **Classement des Divisions** :
+  - il est entièrement recalculé à partir de la graine de saison et des résultats du joueur
+    (`div_results`). Rien de plus n'est sauvegardé ;
+  - un calendrier par la méthode du cercle donne exactement 9 journées aller, puis le match décisif
+    contre le leader ;
+  - chaque match entre rivaux est tiré selon leur force, ce qui maintient autant de victoires que
+    de défaites dans le classement.
+- **Coupe** :
+  - `Cup` garde les créneaux engagés à chaque tour et les scores ;
+  - les autres matchs sont simulés par `career_simulate` avec la même convention qu'au tournoi ;
+  - les constantes sont préfixées `CLUBCUP_` pour ne pas croiser la coupe de la carrière.
+- **Succès** :
+  - `ach_update` est une fonction pure, testée par `net_test`. Elle combine un `MatchFacts` (le
+    match qui vient de finir) et un `Records` (le palmarès) ;
+  - `records_match_end` (ui_modes.c) l'appelle après chaque match contre l'IA, en exhibition et
+    dans les modes (pas à deux ni en ad hoc).
+- **Ballon** : `mesh_ball_style` recolore le ballon déjà construit grâce à une classe par sommet
+  (panneau, pentagone, coutures), puis le cache est vidé avant l'envoi au GPU.
+- **Sauvegarde** :
+  - options v8, avec `OPTIONS_MAX_BYTES` porté à 160 ;
+  - les compteurs sont sur 16 bits bornés ;
+  - le nombre de succès gardés est vérifié contre `ACH_COUNT` par les tests.
+- **Chants** :
+  - `crowd_chant_choice` (ui.c) choisit le chant d'après l'écart, le chrono et le but en or ;
+  - `synth.c` joue 3 nouvelles séquences de 32 pas (doubles croches à 120 bpm), toujours sans
+    fichier audio.

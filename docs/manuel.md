@@ -43,6 +43,32 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   plan large, gros plan), X passe ; désactivable dans les Options. À la reprise, un bandeau rappelle
   la minute, le buteur et son total (doublé, coup du chapeau).
 
+## Ce qui change en 7.0 (l'étape supérieure)
+
+Détails et captures : [`version-7.0.md`](version-7.0.md).
+
+- **Nouveaux gestes.**
+  - Contrôle orienté : stick maintenu quand le ballon arrive. Avec R, le ballon est poussé loin
+    devant.
+  - Appel en profondeur : L + Rond avec le ballon.
+  - Feinte de frappe : X pendant la charge du tir.
+  - Retourné ou ciseau : Carré sur un ballon aérien près du but.
+- **Hors-jeu** (*Exhibition → Hors-jeu*) : seulement avec les sorties et en 4 contre 4 ou plus.
+  Coup franc pour l'adversaire.
+- **Divisions** : Carré fait défiler la saison, le classement des 10 clubs et les buteurs et
+  passeurs de ton club. Le match décisif se joue contre le leader.
+- **Coupe des clubs** : 16 clubs, élimination directe, IA de plus en plus dure, finale en soirée.
+- **Palmarès et succès** (*Modes de jeu*) : tes statistiques et 17 succès.
+  - Certains débloquent des récompenses : ballons rétro, fluo et en or (*Options → Ballon*),
+    maillots à chevron, damier et épaules (*Éditeur*), stade des champions (*Options → Décor du
+    stade*).
+  - Les motifs et décors encore verrouillés sont sautés.
+- **Après-match** : Carré affiche les statistiques détaillées et le déroulé des buts.
+- **Ralenti** : Gauche/Droite parcourt 7 angles. Nouveaux : caméra aérienne, vue du gardien,
+  caméra tournante.
+- **Public** : il chante quand son équipe mène, siffle quand elle est menée de deux buts, et
+  pousse au tambour en fin de match serrée.
+
 ## Ce qui change en 6.0 (version compétitive)
 
 - **Commandes façon PES** (préréglage A, par défaut ; liste complète dans [`commandes.md`](commandes.md)) :

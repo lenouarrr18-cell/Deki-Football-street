@@ -207,3 +207,22 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 ### Robustesse
 - [ ] Quitter le jeu pendant une sauvegarde puis relancer : la sauvegarde précédente est intacte
 - [ ] Mise en veille / reprise de PPSSPP pendant un match
+
+### Version 7.0 (dans PPSSPP)
+
+| # | Vérification | Attendu |
+|---|---|---|
+| 7.1 | Recevoir une passe en tenant le stick vers le but adverse, puis la même chose avec R | le joueur se tourne vers le stick ; avec R, le ballon part loin devant et le joueur le poursuit |
+| 7.2 | L + Rond avec le ballon | bandeau « Appel en profondeur », l'attaquant le plus avancé part dans l'espace |
+| 7.3 | Charger un tir (Carré) puis appuyer sur X | la frappe est annulée, feinte de frappe |
+| 7.4 | Exhibition 5v5, sorties, hors-jeu Oui : passe à un attaquant derrière la défense | coup de sifflet, coup franc adverse, « Hors-jeu de ... » ; avec les murets, l'option affiche « Oui (sorties, 4v4 et +) » et rien n'est sifflé |
+| 7.5 | Centre au second poteau, Carré dos au but puis face au but | retourné puis ciseau, pieds jamais sous la pelouse |
+| 7.6 | Éditeur : coiffures et motifs | 10 coiffures ; chevron, damier et épaules sautés tant qu'ils ne sont pas débloqués |
+| 7.7 | Divisions : Carré trois fois | classement de 10 clubs, puis buteurs et passeurs, puis retour à la saison ; le dernier match oppose le leader |
+| 7.8 | Coupe des clubs jusqu'à la finale | tableau à 16, IA plus dure en demi et en finale, trophée si victoire |
+| 7.9 | Gagner un match 5-0 contre l'IA Légende | bandeau « Succès » ; palmarès : Premier succès, Mur de béton, Festival, Tombeur de légendes |
+| 7.10 | Options : Ballon, Décor du stade après déblocage | les ballons et le stade débloqués apparaissent, les autres sont sautés |
+| 7.11 | Fin de match à 1-1 dans la dernière minute ; mené 0-2 | tambours et « al-lez ! » ; sifflets et public plus calme |
+| 7.12 | Écran de résultat, Carré | 12 statistiques comparées, déroulé des buts avec le temps |
+| 7.13 | Ralenti après un but : Gauche/Droite | 7 angles, dont aérien, gardien et tournant |
+| 7.14 | Charger une sauvegarde 6.0 | Divisions et réglages conservés, statistiques et succès à zéro |

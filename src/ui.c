@@ -915,9 +915,9 @@ static void draw_options(void)
     draw_panel(40, 14, 400, 244);
     draw_heading(20, TR(S_OPTIONS));
     for (int i = 0; i < OPT_COUNT; i++) {
-        int y = 40 + i * 11;
+        int y = 40 + i * 10;   /* 20 lignes depuis la 7.0 (ballon) */
         int sel = i == cursor;
-        if (sel) draw_select(50, y - 2, 380, 11);
+        if (sel) draw_select(50, y - 1, 380, 10);
         if (i == OPT_BACK) { render_text_centered(y, 1, sel ? ACCENT : WHITE, TR(S_BACK)); continue; }
         const char *label = i == OPT_SWITCH ? "Changement de joueur" : i == OPT_PASS ? "Passes"
                           : i == OPT_SHOT ? "Visée des tirs" : i == OPT_RADAR ? "Radar du terrain"
@@ -1005,7 +1005,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 6.0",
+        "DEKI FOOTBALL STREET - version 7.0",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
