@@ -126,6 +126,7 @@ static void color_of(ColorSlot s, int keeper, float c[3])
         { 245, 245, 245 }, /* col */
         { 250, 200, 30 },  /* brassard */
         { 255, 122, 0 },   /* accent des chaussures */
+        { 232, 200, 112 }, /* seconde couleur de coiffure */
     };
     memcpy(c, tab[s], sizeof(float) * 3);
     if (keeper && (s == C_SHIRT || s == C_SOCK)) { c[0] = 40; c[1] = 60; c[2] = 160; }
@@ -244,6 +245,15 @@ int main(int argc, char **argv)
             float t1 = fminf(sec, DIVE_LAND) - DIVE_PUSH;
             root_x = t1 > 0.0f ? t1 * 4.5f : 0.0f;
             draw_player(&a, 0.0f, 2, 0, 1);
+            continue;
+        }
+        if (view == 3) {
+            /* galerie des 16 coiffures (8.0), plan rapproche de trois quarts */
+            camera((V3){ 0.9f, 1.75f, 1.35f }, (V3){ 0, 1.55f, 0 });
+            ground();
+            a.speed = 0.0f;
+            a.time = 1.0f + (float)k * 0.37f;
+            draw_player(&a, 0.35f, k, 0, 0);
             continue;
         }
         float face = view == 1 ? 1.5708f : 0.0f;

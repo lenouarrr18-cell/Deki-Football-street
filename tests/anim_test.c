@@ -4,6 +4,7 @@
 #include <string.h>
 #include "anim.h"
 #include "mesh.h"
+#include "data.h"
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("ECHEC : "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -23,9 +24,19 @@ int main(void)
 {
     mesh_build_all();
     int total = mesh_vertex_total();
-    printf("Sommets par joueur (maximum) : %d\n", total);
     /* bibliotheque complete (reserve de 9000 sommets) ; un joueur n'en dessine qu'une partie (une coiffure) */
-    CHECK(total > 500 && total < 4500, "budget de sommets %d", total);
+    CHECK(total > 500 && total < 8500, "bibliotheque de sommets %d", total);
+    int per = 0;
+    for (int hair = 0; hair < HAIR_STYLES; hair++)
+        for (int acc = 0; acc < 3; acc++)
+            for (int gk = 0; gk < 2; gk++) {
+                BodyPart parts[56];
+                int n = mesh_body_parts(hair, acc, gk, parts, 56), sum = 0;
+                for (int k = 0; k < n; k++) sum += mesh_get(parts[k].mesh)->count;
+                if (sum > per) per = sum;
+            }
+    printf("Sommets : bibliotheque %d, par joueur (maximum) %d\n", total, per);
+    CHECK(per > 500 && per < 5000, "budget de sommets par joueur %d", per);
     for (int id = 0; id < M_COUNT; id++) {
         const Mesh *me = mesh_get((MeshId)id);
         CHECK(me->count >= 3, "maillage %d vide", id);

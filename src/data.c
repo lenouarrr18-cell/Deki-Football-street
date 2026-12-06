@@ -37,11 +37,20 @@ static const uint32_t kit_colors[KIT_COLORS] = {
 };
 static const uint32_t skin_colors[SKIN_TONES] = { 0x3B2416, 0x5A3820, 0x7A4E2E, 0x9C6A42, 0xC08A5E };
 static const uint32_t hair_colors[HAIR_STYLES] = { 0x101010, 0x101010, 0x2A1A0E, 0x101010, 0x5A3A1A,
-                                                   0x141010, 0x1C140C, 0x101010, 0x241810, 0x181210 };
+                                                   0x141010, 0x1C140C, 0x101010, 0x241810, 0x181210,
+                                                   0x141010, 0x101010, 0x0E0C0A, 0x3A2414, 0x1A120C, 0x141010 };
+/* seconde couleur (8.0) : meches decolorees, crete teinte, dessus platine ; sinon la couleur de base */
+static const uint32_t hair2_colors[HAIR_STYLES] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                                    0xE8C870, 0xD83A2A, 0, 0, 0, 0xF0EADC };
 
 uint32_t kit_rgb(int i) { return kit_colors[(unsigned)i % KIT_COLORS]; }
 uint32_t skin_rgb(int i) { return skin_colors[(unsigned)i % SKIN_TONES]; }
 uint32_t hair_rgb(int i) { return hair_colors[(unsigned)i % HAIR_STYLES]; }
+uint32_t hair2_rgb(int i)
+{
+    uint32_t c = hair2_colors[(unsigned)i % HAIR_STYLES];
+    return c ? c : hair_rgb(i);
+}
 
 uint32_t rng_next(Rng *r)
 {

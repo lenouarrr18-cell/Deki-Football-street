@@ -24,11 +24,12 @@ typedef enum {
     M_CUFF, M_SOLE, M_BROW_L, M_BROW_R, M_SOCK_BAND, M_MOUTH, M_BOOT_STRIPE_L, M_BOOT_STRIPE_R,
     M_CALF, M_JAW, M_KNEE,
     M_BEARD, M_MOUSTACHE, M_DREAD_L, M_DREAD_R, M_DREAD_B, M_HIGHTOP, M_BUN,
+    M_HAIR_SPIKES, M_HAIR_MOHAWK, M_CORNROWS, M_PONYTAIL, M_CURLS, M_HAIR_TOP,
     M_COUNT
 } MeshId;
 
 /* Couleur a utiliser pour une piece du corps. */
-typedef enum { C_SHIRT, C_SHORTS, C_SKIN, C_HAIR, C_SOCK, C_BOOT, C_EYE, C_WHITE, C_GLOVE, C_TRIM, C_BAND, C_BOOT2 } ColorSlot;
+typedef enum { C_SHIRT, C_SHORTS, C_SKIN, C_HAIR, C_SOCK, C_BOOT, C_EYE, C_WHITE, C_GLOVE, C_TRIM, C_BAND, C_BOOT2, C_HAIR2, C_COUNT } ColorSlot;
 
 typedef struct { Bone bone; MeshId mesh; ColorSlot color; } BodyPart;
 

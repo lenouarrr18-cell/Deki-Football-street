@@ -268,6 +268,7 @@ void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t sh
         case C_SHORTS: case C_TRIM: col = render_rgb(shorts); break;
         case C_SKIN: col = render_rgb(skin_rgb(d->skin)); break;
         case C_HAIR: col = render_rgb(hair_rgb(d->hair)); break;
+        case C_HAIR2: col = render_rgb(hair2_rgb(d->hair)); break;
         case C_BAND: col = RGBA(250, 200, 30, 255); break;
         case C_WHITE: col = RGBA(240, 240, 240, 255); break;
         case C_BOOT2: col = render_rgb(kit_boot_accent(d->number, d->skin, d->hair)); break;

@@ -113,26 +113,39 @@ static void pose_idle(Joints *j, float t)
         j->spread[s] = 0.05f;
     }
     j->torso_lean = 0.04f;
+    /* attitude vivante : transfert du poids d'un pied sur l'autre, buste qui respire, regard qui balaie */
+    j->pelvis_x = 0.012f * sinf(t * 0.9f);
+    j->pelvis_roll = 0.03f * sinf(t * 0.9f);
+    j->torso_twist = 0.08f * sinf(t * 0.45f + 1.0f);
+    j->head_pitch = 0.04f * sinf(t * 0.7f);
+    j->knee[0] += 0.06f * fmaxf(0.0f, sinf(t * 0.9f));
+    j->knee[1] += 0.06f * fmaxf(0.0f, -sinf(t * 0.9f));
 }
 
 static void pose_run(Joints *j, float v, float phase)
 {
     memset(j, 0, sizeof *j);
     float amp = clampf(0.30f + 0.065f * v, 0.30f, 0.85f);
+    float sp = clampf((v - 3.2f) / 4.0f, 0.0f, 1.0f);   /* 0 footing, 1 sprint */
     for (int s = 0; s < 2; s++) {
         float ph = phase + s * PI;
-        j->thigh[s] = amp * sinf(ph);
-        j->knee[s] = 0.15f + amp * 1.5f * fmaxf(0.0f, cosf(ph)) + 0.25f * amp;
-        j->ankle[s] = -0.2f * amp * cosf(ph);
-        j->arm_swing[s] = -0.9f * amp * sinf(ph);
-        j->elbow[s] = 0.55f + 0.7f * amp;
-        j->arm_abd[s] = 0.12f;
+        float sn = sinf(ph), cs = cosf(ph);
+        /* foulee athletique (8.0) : le genou monte devant, le talon remonte sous la fesse au retour,
+         * poussee de la pointe ; les bras pompent coudes a angle droit */
+        j->thigh[s] = amp * sn * (sn > 0.0f ? 1.0f + 0.35f * sp : 0.85f);
+        j->knee[s] = 0.15f + amp * 1.5f * fmaxf(0.0f, cs) + 0.25f * amp + 0.6f * sp * fmaxf(0.0f, cosf(ph + 0.6f));
+        j->ankle[s] = -0.2f * amp * cs - 0.18f * sp * fmaxf(0.0f, -sn);
+        j->arm_swing[s] = -(0.9f + 0.35f * sp) * amp * sn;
+        j->elbow[s] = 0.55f + 0.7f * amp + 0.2f * sp + 0.12f * sp * sn;
+        j->arm_abd[s] = 0.12f + 0.05f * sp;
         j->spread[s] = 0.02f;
     }
-    j->pelvis_y = SK_PELVIS_Y - 0.05f * amp + 0.035f * amp * fabsf(cosf(phase));
+    j->pelvis_y = SK_PELVIS_Y - 0.05f * amp + (0.035f + 0.015f * sp) * amp * fabsf(cosf(phase));
     j->pelvis_yaw = 0.12f * amp * sinf(phase);
+    j->pelvis_roll = 0.05f * amp * sinf(phase);          /* bascule des hanches */
     j->torso_twist = -0.25f * amp * sinf(phase);
-    j->torso_lean = 0.05f + 0.035f * v;
+    j->torso_lean = 0.05f + 0.035f * v + 0.07f * sp;     /* buste penche au sprint */
+    j->head_pitch = -0.55f * j->torso_lean;              /* regard droit devant */
 }
 
 /* Frappe : armer la jambe, frapper, accompagner. k = jambe de frappe. */

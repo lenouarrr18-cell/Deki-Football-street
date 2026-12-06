@@ -33,6 +33,8 @@ typedef struct {
     float rx, ry, rz, v0, v1;
     /* capsule : de y0 (extremite haute) a y1, rayon ra puis rb, aplatissement ez, hauteur des calottes */
     float y0, y1, ra, rb, ez, cap;
+    /* inclinaison autour du centre (8.0) : tangage (axe x) puis roulis (axe z), en radians */
+    float pitch, roll;
 } Shape;
 
 static void normalize(float v[3])
@@ -94,6 +96,19 @@ static void eval_shape(const Shape *s, float u, int ring, int rings, float p[3],
     normalize(n);
 }
 
+static void rot_apply(const Shape *s, float p[3], float n[3])
+{
+    if (s->pitch == 0.0f && s->roll == 0.0f) return;
+    float cp = cosf(s->pitch), sp = sinf(s->pitch), cr = cosf(s->roll), sr = sinf(s->roll);
+    float x = p[0] - s->cx, y = p[1] - s->cy, z = p[2] - s->cz;
+    float y1 = y * cp - z * sp, z1 = y * sp + z * cp;
+    float x2 = x * cr - y1 * sr, y2 = x * sr + y1 * cr;
+    p[0] = s->cx + x2; p[1] = s->cy + y2; p[2] = s->cz + z1;
+    float ny1 = n[1] * cp - n[2] * sp, nz1 = n[1] * sp + n[2] * cp;
+    float nx2 = n[0] * cr - ny1 * sr, ny2 = n[0] * sr + ny1 * cr;
+    n[0] = nx2; n[1] = ny2; n[2] = nz1;
+}
+
 static int strip_size(int segs, int rings) { return rings * (2 * (segs + 1) + 2); }
 
 static void build(MeshId id, const Shape *s, int segs, int rings)
@@ -107,6 +122,7 @@ static void build(MeshId id, const Shape *s, int segs, int rings)
             for (int h = 0; h < 2; h++) {
                 float p[3], n[3];
                 eval_shape(s, (float)i / segs, r + h, rings, p, n);
+                rot_apply(s, p, n);
                 NVtx v = { n[0], n[1], n[2], p[0], p[1], p[2] };
                 if (i == 0 && h == 0 && r > 0) out[k++] = v;   /* triangle degenere : raccord d'anneau */
                 out[k++] = v;
@@ -118,6 +134,42 @@ static void build(MeshId id, const Shape *s, int segs, int rings)
     meshes[id].v = out;
     meshes[id].count = k;
     pool_used += k;
+}
+
+/* Plusieurs formes dans une seule bande (meches, pics, tresses) : raccords par triangles degeneres. */
+static void build_multi(MeshId id, const Shape *list, int count, int segs, int rings)
+{
+    int need = count * (strip_size(segs, rings) + 1);
+    if (pool_used + need > POOL_VERTS) { meshes[id].v = pool; meshes[id].count = 0; return; }
+    NVtx *out = &pool[pool_used];
+    int k = 0;
+    for (int q = 0; q < count; q++) {
+        const Shape *s = &list[q];
+        for (int r = 0; r < rings; r++) {
+            for (int i = 0; i <= segs; i++) {
+                for (int h = 0; h < 2; h++) {
+                    float p[3], n[3];
+                    eval_shape(s, (float)i / segs, r + h, rings, p, n);
+                    rot_apply(s, p, n);
+                    NVtx v = { n[0], n[1], n[2], p[0], p[1], p[2] };
+                    if (i == 0 && h == 0 && k > 0) out[k++] = v;
+                    out[k++] = v;
+                }
+            }
+            out[k] = out[k - 1];
+            k++;
+        }
+    }
+    meshes[id].v = out;
+    meshes[id].count = k;
+    pool_used += k;
+}
+
+static Shape tilt(Shape s, float pitch, float roll)
+{
+    s.pitch = pitch;
+    s.roll = roll;
+    return s;
 }
 
 /* Meme forme que build(), avec des coordonnees de texture (u inverse : texte a l'endroit). */
@@ -282,6 +334,40 @@ void mesh_build_all(void)
     s = ellipsoid(0, 0.1f, -0.11f, 0.09f, 0.18f, 0.05f, 0.0f, 1.0f);                 build(M_DREAD_B, &s, 6, 4);
     s = ellipsoid(0, 0.27f, -0.01f, 0.118f, 0.13f, 0.125f, 0.0f, 0.62f);            build(M_HIGHTOP, &s, 8, 4);
     s = ellipsoid(0, 0.33f, -0.05f, 0.05f, 0.045f, 0.05f, 0.0f, 1.0f);               build(M_BUN, &s, 5, 3);
+    /* 8.0 : coiffures stylees. Pics en eventail, crete longue, tresses plaquees, queue de cheval,
+     * boucles, dessus decolore (deux tons). */
+    {
+        Shape l[8];
+        for (int k = 0; k < 7; k++) {
+            float a = ((float)k - 3.0f) * 0.32f;
+            float zc = 0.06f - 0.035f * (float)(k % 3);
+            l[k] = tilt(ellipsoid(sinf(a) * 0.065f, 0.3f + 0.012f * (float)(k % 2), zc - 0.02f, 0.024f, 0.07f, 0.026f, 0.0f, 1.0f),
+                        -0.55f + 0.25f * (float)(k % 3), -a * 0.9f);
+        }
+        build_multi(M_HAIR_SPIKES, l, 7, 5, 3);
+        /* crete longue : lame haute du front a la nuque, meche avant relevee */
+        l[0] = ellipsoid(0, 0.3f, -0.01f, 0.03f, 0.075f, 0.135f, 0.0f, 1.0f);
+        l[1] = tilt(ellipsoid(0, 0.37f, 0.08f, 0.028f, 0.075f, 0.045f, 0.0f, 1.0f), -0.7f, 0.0f);
+        l[2] = tilt(ellipsoid(0, 0.33f, -0.12f, 0.026f, 0.06f, 0.04f, 0.0f, 1.0f), 0.6f, 0.0f);
+        build_multi(M_HAIR_MOHAWK, l, 3, 7, 4);
+        /* tresses plaquees : bandes en arc du front a la nuque, sur crane rase */
+        for (int k = 0; k < 5; k++) {
+            float x = ((float)k - 2.0f) * 0.037f;
+            l[k] = tilt(ellipsoid(x * 0.9f, 0.205f, 0.0f, 0.017f, 0.122f - fabsf(x) * 0.25f, 0.124f, 0.0f, 0.44f),
+                        0.0f, -x * 2.6f);
+        }
+        build_multi(M_CORNROWS, l, 5, 5, 4);
+        l[0] = tilt(ellipsoid(0, 0.15f, -0.175f, 0.042f, 0.14f, 0.045f, 0.0f, 1.0f), 0.75f, 0.0f);
+        l[1] = ellipsoid(0, 0.24f, -0.12f, 0.034f, 0.026f, 0.03f, 0.0f, 1.0f);                  /* elastique */
+        build_multi(M_PONYTAIL, l, 2, 6, 4);
+        for (int k = 0; k < 7; k++) {
+            float a = (float)k * 0.9f;
+            float rr = k == 6 ? 0.0f : 0.06f;
+            l[k] = ellipsoid(cosf(a) * rr, 0.3f + (k == 6 ? 0.03f : 0.0f), sinf(a) * rr + 0.005f, 0.05f, 0.042f, 0.05f, 0.0f, 1.0f);
+        }
+        build_multi(M_CURLS, l, 7, 6, 3);
+        s = ellipsoid(0, 0.255f, 0.0f, 0.108f, 0.07f, 0.118f, 0.0f, 0.5f);                    build(M_HAIR_TOP, &s, 10, 3);
+    }
     build_ball();
 }
 
@@ -344,6 +430,13 @@ int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
     case 7: ADD(B_HEAD, M_HIGHTOP, C_HAIR); ADD(B_HEAD, M_MOUSTACHE, C_HAIR); break;                /* coupe haute */
     case 8: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); ADD(B_HEAD, M_BUN, C_HAIR); break;                    /* chignon */
     case 9: ADD(B_HEAD, M_BEARD, C_HAIR); ADD(B_HEAD, M_MOUSTACHE, C_HAIR); break;                  /* rase, barbu */
+    case 10: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); ADD(B_HEAD, M_HAIR_SPIKES, C_HAIR2); break;          /* pics meches */
+    case 11: ADD(B_HEAD, M_HAIR_MOHAWK, C_HAIR2); ADD(B_HEAD, M_BEARD, C_HAIR); break;               /* crete longue */
+    case 12: ADD(B_HEAD, M_CORNROWS, C_HAIR); ADD(B_HEAD, M_BEARD, C_HAIR); break;                  /* tresses plaquees */
+    case 13: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); ADD(B_HEAD, M_PONYTAIL, C_HAIR); break;              /* queue de cheval */
+    case 14: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); ADD(B_HEAD, M_CURLS, C_HAIR); break;                 /* boucles */
+    case 15: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); ADD(B_HEAD, M_HAIR_TOP, C_HAIR2);
+             ADD(B_HEAD, M_MOUSTACHE, C_HAIR); break;                                                /* dessus decolore */
     default: break;   /* rase */
     }
     if (accessory == 1) ADD(B_HEAD, M_HEADBAND, C_WHITE);

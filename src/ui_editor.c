@@ -126,7 +126,9 @@ enum { PR_NAME, PR_NUMBER, PR_POSITION, PR_FOOT, PR_PERSONALITY, PR_SKIN, PR_HAI
        PR_VALIDATE, PR_CANCEL, PR_COUNT };
 static const char *const foot_names[2] = { "Droit", "Gauche" };
 static const char *const hair_names[HAIR_STYLES] = { "Courts", "Rasés", "Afro", "Tresses", "Crête", "Courts et barbe",
-                                                     "Dreadlocks", "Coupe haute", "Chignon", "Rasés et barbe" };
+                                                     "Dreadlocks", "Coupe haute", "Chignon", "Rasés et barbe",
+                                                     "Pics méchés", "Crête teinte", "Tresses plaquées", "Queue de cheval",
+                                                     "Boucles", "Dessus platine" };
 static const char *const accessory_names[3] = { "Aucun", "Bandeau", "Brassard" };
 
 static int player_row_visible(int row) { return !(avatar_mode && row == PR_ATTRS); }

@@ -657,7 +657,7 @@ static float run_phase[MAX_PLAYERS];
 static int next_switch = -1;
 #define COL_NEXT   RGBA(255, 255, 255, 230)
 
-typedef struct { unsigned int c[C_BOOT2 + 1]; } Kit;
+typedef struct { unsigned int c[C_COUNT]; } Kit;
 
 /* ---------- textures de maillot (une par joueur, regenerees quand le maillot change) ---------- */
 
@@ -695,6 +695,7 @@ static void make_kit(Kit *k, const PlayerData *d, unsigned int shirt, unsigned i
     k->c[C_SHORTS] = shorts;
     k->c[C_SKIN] = render_rgb(skin_rgb(d->skin));
     k->c[C_HAIR] = render_rgb(hair_rgb(d->hair));
+    k->c[C_HAIR2] = render_rgb(hair2_rgb(d->hair));
     k->c[C_SOCK] = shirt;
     k->c[C_BOOT] = COL_BOOT;
     k->c[C_EYE] = COL_EYE;
@@ -756,6 +757,21 @@ static void shadow_end(void)
     sceGuDepthFunc(GU_GEQUAL);
 }
 
+/* Gabarit d'un joueur : hauteur (0,94..1,07) et carrure (0,94..1,08) selon une empreinte de son nom,
+ * son poste (defenseurs plus costauds, ailiers plus fins) et sa puissance. */
+static void player_build(const PlayerData *d, int keeper, float *hs, float *ws)
+{
+    unsigned h = 2166136261u;
+    for (int i = 0; i < NAME_LEN && d->name[i]; i++) h = (h ^ (unsigned char)d->name[i]) * 16777619u;
+    h ^= (unsigned)d->number * 2654435761u;
+    float r1 = (float)(h & 1023u) / 1023.0f, r2 = (float)((h >> 10) & 1023u) / 1023.0f;
+    float pw = (float)d->attr[ATTR_POWER] / 99.0f;
+    *hs = 0.94f + 0.11f * r1 + (keeper ? 0.03f : 0.0f);
+    *ws = 0.95f + 0.06f * r2 + 0.06f * pw + (d->position == POS_DEF ? 0.02f : 0.0f);
+    if (*hs > 1.08f) *hs = 1.08f;
+    if (*ws > 1.09f) *ws = 1.09f;
+}
+
 /* Dessine un joueur complet a la position (x, z), oriente selon face.
  * Avec proj (matrice d'ombre), dessine seulement sa silhouette ecrasee au sol, sans couleur ni texture. */
 static void draw_body_ex(float x, float z, float face, const AnimInput *a, const PlayerData *d, int keeper,
@@ -771,6 +787,16 @@ static void draw_body_ex(float x, float z, float face, const AnimInput *a, const
     mat_translate(&t, x, 0.0f, z);
     mat_rot_y(&r, face);
     mat_mul(&base, &t, &r);
+    {
+        /* gabarit (8.0) : taille et carrure propres a chaque joueur, stables d'un match a l'autre */
+        Mat4 sc, tmp;
+        float hs, ws;
+        player_build(d, keeper, &hs, &ws);
+        mat_identity(&sc);
+        sc.m[0] = ws; sc.m[5] = hs; sc.m[10] = 0.5f * (ws + 1.0f);
+        tmp = base;
+        mat_mul(&base, &tmp, &sc);
+    }
     if (proj) mat_mul(&root, proj, &base);
     else root = base;
     int bone = -1;

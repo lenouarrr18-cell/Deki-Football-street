@@ -45,7 +45,7 @@ enum {
 #define STARTERS 5
 #define KIT_COLORS 16
 #define SKIN_TONES 5
-#define HAIR_STYLES 10
+#define HAIR_STYLES 16
 #define LOGO_SHAPES 4
 #define KIT_PATTERNS 9     /* uni, rayures, cerceaux, echarpe, moities, fines rayures, chevron, damier, epaules */
 
@@ -89,6 +89,7 @@ extern const char *const kit_pattern_names[KIT_PATTERNS];
 uint32_t kit_rgb(int index);
 uint32_t skin_rgb(int index);
 uint32_t hair_rgb(int index);
+uint32_t hair2_rgb(int index);   /* seconde couleur de coiffure (meches, teinture) */
 
 /* Generateur pseudo-aleatoire deterministe partage par les modules de donnees. */
 typedef struct { uint32_t s; } Rng;
