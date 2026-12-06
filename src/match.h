@@ -219,6 +219,8 @@ typedef struct {
     int lock_human;         /* carriere joueur : le controle reste sur l'avatar */
     int passive_team;       /* tutoriel : equipe immobile (-1 = aucune) */
     int training;           /* entrainement libre (6.0) : chrono arrete, gardien adverse actif */
+    int assist_pass;        /* joueur humain : 0 passes assistees, 1 semi-assistees, 2 manuelles (6.0) */
+    int assist_shot;        /* joueur humain : 0 visee assistee, 1 manuelle (6.0) */
     int kickoff_team;
     int last_scorer_team, scorer, celebration;
     int golden_goal;

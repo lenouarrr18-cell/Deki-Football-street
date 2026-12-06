@@ -191,6 +191,7 @@ static void launch(int mode, const MatchSettings *s, const ClubData *home, const
     start_game_seeded(s, &h, &a, CTX_MODE, seed);
     if (mode == MODE_LOCAL || mode == MODE_NET) {
         game.switch_mode = SWITCH_ASSISTED;     /* pas de bouton de changement a deux */
+        game.assist_pass = game.assist_shot = 0; /* a deux et en ad hoc : memes regles des deux cotes */
         match_set_second_human(&game, mode == MODE_NET ? 1 : (local_versus ? 1 : 0));
         coop_reset(&coop);
     }

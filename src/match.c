@@ -282,6 +282,7 @@ void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const T
     m->give_go_from = -1;
     m->passive_team = -1;
     m->training = 0;
+    m->assist_pass = m->assist_shot = 0;
     m->scorer = -1;
     m->last_scorer_team = -1;
     m->shot_taker = -1;
@@ -410,6 +411,11 @@ void shoot_aimed(Match *m, int pi, float aim_z, float charge, int mode)
         aim_z = kz > 0.15f ? -0.75f : kz < -0.15f ? 0.75f : (p->z > 0.0f ? -0.7f : 0.7f);
     }
     float tz = clampf(aim_z, -1.0f, 1.0f) * (ghw - 0.28f);
+    if (fabsf(aim_z) > 1.0f && aim_z < 1.5f) {
+        /* visee manuelle au-dela du poteau : la frappe sort du cadre */
+        float over = fminf(fabsf(aim_z), 1.4f) - 1.0f;
+        tz += (aim_z > 0.0f ? 1.0f : -1.0f) * over * ghw * 1.5f;
+    }
     float dx = gx - b->x, dz = tz - b->z;
     float dist = sqrtf(dx * dx + dz * dz);
     if (dist < 0.5f) dist = 0.5f;
@@ -422,6 +428,7 @@ void shoot_aimed(Match *m, int pi, float aim_z, float charge, int mode)
     err *= 0.7f + 0.6f * charge * charge;                                            /* frappe en force */
     if (!m->has_keeper) err *= 0.75f;   /* petit but : frappe a ras de terre, plus facile a cadrer */
     if (p->traits & TRAIT_FINISHER) err *= 0.75f;
+    if (m->assist_shot && pi == m->human) err *= 0.85f;   /* visee manuelle : plus de risque, plus de precision */
     if ((p->traits & TRAIT_PENALTY) && (m->so_live || (m->setpiece && m->restart_type == RESTART_PENALTY))) err *= 0.5f;
 
     float power, height;
@@ -537,7 +544,7 @@ int choose_receiver(Match *m, int pi, float dirx, float dirz, int use_cone)
         float score;
         if (use_cone) {
             float dot = (dx * dirx + dz * dirz) / d;
-            if (dot < 0.5f) continue;
+            if (dot < (use_cone == 2 ? 0.82f : 0.5f)) continue;   /* 2 : passes semi-assistees, cone serre */
             score = dot * 10.0f - d * 0.2f;
         } else {
             score = dx * attack_dir(p->team) * gain_w - d * 0.3f;
@@ -1876,6 +1883,13 @@ int try_cross(Match *m, int pi)
 
 /* Commandes du joueur humain (prereglage A : Carre tir/tacle, Croix passe/jockey, Rond profondeur/pressing,
  * Triangle geste, R sprint/modificateur, L changement/modificateur). */
+/* Receveur d'une passe humaine selon l'assistance : assistee (cone large), semi (cone serre), manuelle (aucun). */
+static int human_receiver(Match *m, int i, float ax, float az)
+{
+    if (m->assist_pass == 2) return -1;
+    return choose_receiver(m, i, ax, az, m->assist_pass == 1 ? 2 : 1);
+}
+
 void human_actions(Match *m, int i, const InputState *in, float *dirx, float *dirz, float *speed, int *skip)
 {
     Player *p = &m->players[i];
@@ -1925,22 +1939,24 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
                 /* visee au relachement : stick vers le cadre ; L = pique, R = tir place enroule */
                 float s = attack_dir(p->team);
                 float aim = 2.0f;
+                float lim = m->assist_shot ? 1.4f : 1.0f;   /* manuelle : on peut viser a cote */
                 if (moving && ax * s > 0.05f) {
                     float t = (s * m->hl - b->x) / ax;
-                    aim = clampf((b->z + az * t) / (m->goal_hw - 0.3f), -1.0f, 1.0f);
+                    aim = clampf((b->z + az * t) / (m->goal_hw - 0.3f), -lim, lim);
                 } else if (moving) {
-                    aim = clampf(az * s * 1.5f, -1.0f, 1.0f) * s;
+                    aim = clampf(az * s * 1.5f, -lim, lim) * s;
                 }
                 if (!moving) {
                     float t = (s * m->hl - b->x) / (fabsf(fx) > 0.05f ? fx : s * 0.05f);
-                    if (fx * s > 0.05f) aim = clampf((b->z + fz * t) / (m->goal_hw - 0.3f), -1.0f, 1.0f);
+                    if (fx * s > 0.05f) aim = clampf((b->z + fz * t) / (m->goal_hw - 0.3f), -lim, lim);
                 }
+                if (m->assist_shot && aim > 1.5f) aim = clampf(b->z / (m->goal_hw - 0.3f), -lim, lim);   /* droit devant */
                 int mode = in->switch_held ? 2 : (in->sprint ? 1 : 0);
                 shoot_aimed(m, i, aim, m->shot_charge, mode);
                 m->shot_charge = -1.0f;
             }
         } else if (in->pass) {
-            int r = choose_receiver(m, i, ax, az, 1);
+            int r = human_receiver(m, i, ax, az);
             if (r >= 0) {
                 Player *q = &m->players[r];
                 float px, pz;
@@ -1959,25 +1975,25 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
                     set_human(m, r);
                 }
             } else {
-                kick(m, i, ax, az, 11.0f, 0.5f);
+                kick(m, i, ax, az, m->assist_pass == 2 ? 13.0f : 11.0f, 0.5f);
             }
         } else if (in->cross) {
-            /* centre depuis un couloir, sinon passe lobee dans la direction visee */
-            if (!try_cross(m, i)) {
-                int r = choose_receiver(m, i, ax, az, 1);
+            /* centre depuis un couloir, sinon passe lobee dans la direction visee (manuel : toujours vise) */
+            if (m->assist_pass == 2 || !try_cross(m, i)) {
+                int r = human_receiver(m, i, ax, az);
                 if (r >= 0) {
                     Player *q = &m->players[r];
                     pass_to_point(m, i, r, q->x + q->vx * 0.6f, q->z + q->vz * 0.6f, 7.0f);
                     set_human(m, r);
                 } else {
-                    kick(m, i, ax, az, 11.0f, 7.0f);
+                    kick(m, i, ax, az, m->assist_pass == 2 ? 14.0f : 11.0f, 7.0f);
                 }
             }
         } else if (in->lob) {
             /* passe en profondeur dans la course d'un coequipier ; L + : lobee par-dessus la defense */
             int lofted = in->switch_held;
-            int r = choose_receiver(m, i, ax, az, 1);
-            if (r < 0) r = choose_receiver(m, i, 0, 0, 0);
+            int r = human_receiver(m, i, ax, az);
+            if (r < 0 && m->assist_pass == 0) r = choose_receiver(m, i, 0, 0, 0);
             if (r >= 0) {
                 Player *q = &m->players[r];
                 float s = attack_dir(p->team);
@@ -1987,7 +2003,7 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
                 pass_to_point(m, i, r, tx, tz, lofted ? 5.5f : 0.3f);
                 set_human(m, r);
             } else {
-                kick(m, i, ax, az, 12.0f, lofted ? 5.5f : 0.3f);
+                kick(m, i, ax, az, m->assist_pass == 2 ? 15.0f : 12.0f, lofted ? 5.5f : 0.3f);
             }
         } else if (in->skill && p->skill_cooldown <= 0.0f && p->stamina >= 0.15f) {
             do_skill_type(m, i, *dirx, *dirz, skill_kind(m, i, *dirx, *dirz, in->sprint));

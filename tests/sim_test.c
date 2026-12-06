@@ -757,6 +757,55 @@ static void test_two_humans(void)
     }
 }
 
+/* Assistances (6.0) : passe assistee vers le coequipier a 45 degres ; semi et manuelle suivent le stick. */
+static void test_assists(void)
+{
+    float vz[3];
+    for (int a = 0; a < 3; a++) {
+        Match m;
+        solo_setup(&m, GOAL_SMALL, 41, 0.0f, 0.0f);
+        m.assist_pass = a;
+        int mate = m.human == 0 ? 1 : 0;
+        m.players[mate].x = 4.0f; m.players[mate].z = 4.0f;
+        InputState in;
+        memset(&in, 0, sizeof in);
+        in.move_x = 1.0f;
+        match_update(&m, &in, 1.0f / 60.0f);
+        in.pass = 1;
+        match_update(&m, &in, 1.0f / 60.0f);
+        vz[a] = m.ball.vz / (fabsf(m.ball.vx) + 0.01f);
+        CHECK(m.ball.vx > 3.0f, "assistance %d : la passe part (vx=%f)", a, m.ball.vx);
+    }
+    CHECK(vz[0] > 0.5f && fabsf(vz[1]) < 0.25f && fabsf(vz[2]) < 0.25f,
+          "assistance des passes : assistee vers le partenaire, semi et manuelle dans l'axe (%f %f %f)", vz[0], vz[1], vz[2]);
+
+    /* visee manuelle : stick tres ouvert, la frappe peut sortir du cadre ; assistee : toujours cadree */
+    int wide[2] = { 0, 0 };
+    for (int a = 0; a < 2; a++)
+        for (int seed = 0; seed < 12; seed++) {
+            Match m;
+            solo_setup(&m, GOAL_SMALL, 60 + seed, m.hl - 9.0f, 0.0f);
+            m.players[m.human].x = m.hl - 9.0f;
+            m.ball.x = m.players[m.human].x + 0.45f;
+            m.assist_shot = a;
+            InputState in;
+            memset(&in, 0, sizeof in);
+            in.move_x = 0.5f; in.move_z = 0.86f;
+            match_update(&m, &in, 1.0f / 60.0f);
+            in.shoot = 1; in.shoot_held = 1;
+            match_update(&m, &in, 1.0f / 60.0f);
+            in.shoot = 0;
+            for (int f = 0; f < 10; f++) match_update(&m, &in, 1.0f / 60.0f);
+            in.shoot_held = 0;
+            match_update(&m, &in, 1.0f / 60.0f);
+            float t = (m.hl - m.ball.x) / fmaxf(m.ball.vx, 0.1f);
+            float zg = m.ball.z + m.ball.vz * t;
+            if (fabsf(zg) > m.goal_hw) wide[a]++;
+        }
+    CHECK(wide[0] <= 2 && wide[1] >= 6, "visee des tirs : assistee cadree, manuelle a cote (%d / %d)", wide[0], wide[1]);
+    printf("Assistances verifiees : passes %.2f / %.2f / %.2f, tirs hors cadre %d / %d\n", vz[0], vz[1], vz[2], wide[0], wide[1]);
+}
+
 static void test_modifiers(void)
 {
     Match m;
@@ -922,6 +971,7 @@ int main(void)
     test_low_framerate();
     test_two_humans();
     test_modifiers();
+    test_assists();
     test_gameplay_41();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");

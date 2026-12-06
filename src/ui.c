@@ -647,6 +647,8 @@ void start_game_seeded(const MatchSettings *s, const TeamSetup *home, const Team
     ++seed_counter;
     match_init(&game, s, home, away, seed ? seed : seed_counter * 7919u);
     game.switch_mode = options.switch_mode;
+    game.assist_pass = options.pass_assist;
+    game.assist_shot = options.shot_assist;
     slowmo_timer = 0.0f;
     comment_reset();
     tv_match_start(ctx);
@@ -785,7 +787,7 @@ static const char *setting_label(int row, char *buf, int n)
 /* ---------- options ---------- */
 
 enum { OPT_MASTER, OPT_MUSIC, OPT_SFX, OPT_FPS, OPT_CAM_DIST, OPT_CAM_HEIGHT, OPT_CAM_SPEED, OPT_PRESET,
-       OPT_SWITCH, OPT_RADAR, OPT_REPLAY, OPT_TV, OPT_STADIUM, OPT_CROWD, OPT_BANNER, OPT_MMUSIC, OPT_BACK, OPT_COUNT };
+       OPT_SWITCH, OPT_PASS, OPT_SHOT, OPT_RADAR, OPT_REPLAY, OPT_TV, OPT_STADIUM, OPT_CROWD, OPT_BANNER, OPT_MMUSIC, OPT_BACK, OPT_COUNT };
 static const char *const stadium_names[STADIUM_THEMES] = { "Quartier", "Marché", "Front de mer", "Cité" };
 static const char *const crowd_names[3] = { "Clairsemé", "Normal", "Plein à craquer" };
 
@@ -803,6 +805,8 @@ static void change_option(int row, int delta)
     case OPT_CAM_SPEED:  options.cam_speed = clampi(options.cam_speed + delta, 0, 4); break;
     case OPT_PRESET:     options.control_preset = !options.control_preset; break;
     case OPT_SWITCH:     options.switch_mode = wrap(options.switch_mode + delta, 3); break;
+    case OPT_PASS:       options.pass_assist = wrap(options.pass_assist + delta, 3); break;
+    case OPT_SHOT:       options.shot_assist = !options.shot_assist; break;
     case OPT_RADAR:      options.show_radar = !options.show_radar; break;
     case OPT_REPLAY:     options.replays = !options.replays; break;
     case OPT_TV:         options.tv = !options.tv; break;
@@ -822,16 +826,17 @@ static void draw_options(void)
                                              S_CAM_HEIGHT, S_CAM_SPEED, S_PRESET };
     const int vals[OPT_COUNT] = { options.vol_master, options.vol_music, options.vol_sfx, 0,
                                   options.cam_distance, options.cam_height, options.cam_speed, 0, 0, 0, 0, 0,
-                                  0, 0, 0, 0, 0 };
+                                  0, 0, 0, 0, 0, 0, 0 };
     char buf[16];
     draw_panel(40, 14, 400, 244);
     draw_heading(20, TR(S_OPTIONS));
     for (int i = 0; i < OPT_COUNT; i++) {
-        int y = 42 + i * 12;
+        int y = 40 + i * 11;
         int sel = i == cursor;
-        if (sel) draw_select(50, y - 2, 380, 12);
+        if (sel) draw_select(50, y - 2, 380, 11);
         if (i == OPT_BACK) { render_text_centered(y, 1, sel ? ACCENT : WHITE, TR(S_BACK)); continue; }
-        const char *label = i == OPT_SWITCH ? "Changement de joueur" : i == OPT_RADAR ? "Radar du terrain"
+        const char *label = i == OPT_SWITCH ? "Changement de joueur" : i == OPT_PASS ? "Passes"
+                          : i == OPT_SHOT ? "Visée des tirs" : i == OPT_RADAR ? "Radar du terrain"
                           : i == OPT_REPLAY ? "Ralenti après un but" : i == OPT_TV ? "Présentation télé"
                           : i == OPT_STADIUM ? "Décor du stade" : i == OPT_CROWD ? "Public"
                           : i == OPT_BANNER ? "Couleur des banderoles" : i == OPT_MMUSIC ? "Musique pendant le match"
@@ -851,6 +856,11 @@ static void draw_options(void)
             render_text(330, y, 1, WHITE, TR(on ? S_YES : S_NO));
         } else if (i == OPT_SWITCH) {
             render_text(330, y, 1, WHITE, switch_names[clampi(options.switch_mode, 0, 2)]);
+        } else if (i == OPT_PASS) {
+            static const char *const pn[3] = { "Assistées", "Semi-assistées", "Manuelles" };
+            render_text(330, y, 1, options.pass_assist ? ACCENT : WHITE, pn[clampi(options.pass_assist, 0, 2)]);
+        } else if (i == OPT_SHOT) {
+            render_text(330, y, 1, options.shot_assist ? ACCENT : WHITE, options.shot_assist ? "Manuelle" : "Assistée");
         } else if (i == OPT_FPS) {
             render_text(330, y, 1, WHITE, TR(options.show_fps ? S_YES : S_NO));
         } else if (i == OPT_PRESET) {
@@ -1681,7 +1691,8 @@ void ui_update(const InputState *in, float dt)
         menu_move(in, OPT_COUNT);
         if (in->left) change_option(cursor, -1);
         if (in->right) change_option(cursor, +1);
-        if (in->confirm && (cursor == OPT_FPS || cursor == OPT_PRESET || cursor == OPT_SWITCH ||
+        if (in->confirm && (cursor == OPT_FPS || cursor == OPT_PRESET || cursor == OPT_SWITCH || cursor == OPT_PASS ||
+                            cursor == OPT_SHOT ||
                              cursor == OPT_RADAR || cursor == OPT_REPLAY || cursor == OPT_TV || cursor == OPT_STADIUM ||
                              cursor == OPT_CROWD || cursor == OPT_BANNER || cursor == OPT_MMUSIC)) change_option(cursor, 1);
         if (in->back || in->start || (in->confirm && cursor == OPT_BACK)) {
