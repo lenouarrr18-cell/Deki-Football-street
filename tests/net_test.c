@@ -210,6 +210,66 @@ static void fake_sim(void *ctx, int a, int b, int knockout, int *ga, int *gb)
     if (knockout && *ga == *gb) (*ga)++;
 }
 
+/* Divisions : regles d'une saison, puis une carriere de joueur simulee (taux de victoire selon la division). */
+static void test_divisions(void)
+{
+    DivSeason d;
+    div_new_season(&d, 10);
+    for (int k = 0; k < 6; k++) div_record(&d, 2, 0);
+    CHECK(div_outcome(&d) == DIV_PROMOTED && d.played == 6 && div_next_level(10, DIV_PROMOTED) == 9,
+          "divisions : 6 victoires suffisent pour quitter la division 10");
+    CHECK(div_record(&d, 0, 5) == DIV_PROMOTED && d.played == 6, "divisions : saison close apres la montee");
+    div_new_season(&d, 5);
+    for (int k = 0; k < DIV_SEASON_MATCHES; k++) div_record(&d, 0, 1);
+    CHECK(div_outcome(&d) == DIV_RELEGATED && div_next_level(5, DIV_RELEGATED) == 6, "divisions : descente");
+    div_new_season(&d, 10);
+    for (int k = 0; k < DIV_SEASON_MATCHES; k++) div_record(&d, 0, 1);
+    CHECK(div_outcome(&d) == DIV_STAYED && div_next_level(10, DIV_STAYED) == 10, "divisions : pas de descente sous la 10");
+    div_new_season(&d, 1);
+    for (int k = 0; k < 8; k++) div_record(&d, 1, 0);
+    CHECK(div_outcome(&d) == DIV_CHAMPION && div_next_level(1, DIV_CHAMPION) == 1, "divisions : titre de l'elite");
+    div_new_season(&d, 3);
+    for (int k = 0; k < 3; k++) div_record(&d, 0, 2);
+    CHECK(div_can_promote(&d), "divisions : montee encore possible a 0 pt apres 3 matchs");
+    div_record(&d, 0, 2);
+    CHECK(!div_can_promote(&d), "divisions : montee impossible apres 4 defaites");
+    for (int lv = 1; lv <= DIV_COUNT; lv++)
+        CHECK(div_survive_pts(lv) < div_promote_pts(lv) && div_promote_pts(lv) <= 3 * DIV_SEASON_MATCHES,
+              "divisions : seuils coherents (division %d)", lv);
+    /* adversaires : plus forts en haut de l'echelle, deterministes */
+    DivOpponent lo, hi, again;
+    div_new_season(&d, 10); div_opponent(&d, 3u, &lo);
+    div_new_season(&d, 1); div_opponent(&d, 3u, &hi);
+    div_opponent(&d, 3u, &again);
+    CHECK(lo.tier == 0 && lo.difficulty == DIFF_EASY && hi.tier == 4 && hi.difficulty == DIFF_LEGEND &&
+          memcmp(&hi, &again, sizeof hi) == 0 && hi.pick < 8, "divisions : adversaires croissants");
+    d.played = DIV_SEASON_MATCHES - 1; div_opponent(&d, 3u, &hi);
+    CHECK(hi.rival, "divisions : match decisif en fin de saison");
+
+    /* un joueur moyen (65 % de victoires en bas, 35 % en haut) plafonne au milieu ; un expert atteint l'elite */
+    for (int skill = 0; skill < 2; skill++) {
+        int level = DIV_COUNT, best = DIV_COUNT;
+        unsigned int r = 99u;
+        for (int season = 0; season < 40; season++) {
+            div_new_season(&d, level);
+            while (div_outcome(&d) == DIV_RUNNING) {
+                r = r * 1664525u + 1013904223u;
+                int roll = (int)((r >> 8) % 100u);
+                int win = (skill ? 92 : 70) - (DIV_COUNT - level) * (skill ? 2 : 5);
+                int draw = 20;
+                if (roll < win) div_record(&d, 2, 1);
+                else if (roll < win + draw) div_record(&d, 1, 1);
+                else div_record(&d, 0, 1);
+            }
+            level = div_next_level(level, div_outcome(&d));
+            if (level < best) best = level;
+        }
+        if (skill) CHECK(best == 1, "divisions : un expert atteint l'elite (meilleure %d)", best);
+        else CHECK(best > 2 && best < 9, "divisions : un joueur moyen progresse sans atteindre l'elite (meilleure %d)", best);
+        printf("Divisions : joueur %s, meilleure division %d\n", skill ? "expert" : "moyen", best);
+    }
+}
+
 static void test_modes(void)
 {
     int clubs[TOURNEY_TEAMS] = { 10, 11, 12, 13, 14, 15, 16, 17 };
@@ -272,6 +332,7 @@ static void test_modes(void)
 int main(void)
 {
     test_modes();
+    test_divisions();
     test_coop();
     test_pack();
     test_lockstep(0.0f, 1, 3, 0);

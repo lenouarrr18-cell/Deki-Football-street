@@ -239,3 +239,71 @@ int challenge_check(const Challenge *c, int gf, int ga)
     default:             return gf > ga;
     }
 }
+
+/* ---------- divisions ---------- */
+
+void div_new_season(DivSeason *s, int level)
+{
+    memset(s, 0, sizeof *s);
+    s->level = level < 1 ? 1 : level > DIV_COUNT ? DIV_COUNT : level;
+}
+
+int div_promote_pts(int level)
+{
+    /* 18 points en division 10, puis plus exigeant ; titre de l'elite : 23 points sur 30 */
+    static const int pts[DIV_COUNT + 1] = { 0, 23, 22, 21, 21, 20, 20, 19, 19, 18, 18 };
+    return pts[level < 1 ? 1 : level > DIV_COUNT ? DIV_COUNT : level];
+}
+
+int div_survive_pts(int level)
+{
+    static const int pts[DIV_COUNT + 1] = { 0, 13, 12, 12, 11, 11, 10, 10, 9, 8, 0 };
+    return pts[level < 1 ? 1 : level > DIV_COUNT ? DIV_COUNT : level];
+}
+
+int div_outcome(const DivSeason *s)
+{
+    if (s->pts >= div_promote_pts(s->level)) return s->level == 1 ? DIV_CHAMPION : DIV_PROMOTED;
+    if (s->played < DIV_SEASON_MATCHES) return DIV_RUNNING;
+    return s->pts < div_survive_pts(s->level) ? DIV_RELEGATED : DIV_STAYED;
+}
+
+int div_record(DivSeason *s, int gf, int ga)
+{
+    if (div_outcome(s) != DIV_RUNNING) return div_outcome(s);
+    s->played++;
+    s->gf += gf;
+    s->ga += ga;
+    if (gf > ga) { s->w++; s->pts += 3; }
+    else if (gf == ga) { s->d++; s->pts += 1; }
+    else s->l++;
+    return div_outcome(s);
+}
+
+int div_next_level(int level, int outcome)
+{
+    if (outcome == DIV_PROMOTED && level > 1) return level - 1;
+    if (outcome == DIV_RELEGATED && level < DIV_COUNT) return level + 1;
+    return level;
+}
+
+int div_can_promote(const DivSeason *s)
+{
+    return s->pts + 3 * (DIV_SEASON_MATCHES - s->played) >= div_promote_pts(s->level);
+}
+
+void div_opponent(const DivSeason *s, uint32_t season_seed, DivOpponent *o)
+{
+    int lv = s->level;
+    /* niveau des clubs : quartier en division 10-9 ... continental en division 2-1 */
+    o->tier = (DIV_COUNT - lv) / 2;
+    if (o->tier > 4) o->tier = 4;
+    o->difficulty = lv >= 9 ? 0 : lv >= 6 ? 1 : lv >= 3 ? 2 : 3;
+    o->rival = s->played == DIV_SEASON_MATCHES - 1;
+    uint32_t h = season_seed * 2654435761u + (uint32_t)(s->played * 40503 + lv * 977);
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+    o->pick = (int)(h % 8u);
+    /* fin de saison serree : les deux derniers matchs sont un cran plus durs */
+    if (s->played >= DIV_SEASON_MATCHES - 2 && o->difficulty < 3 && lv <= 8) o->difficulty++;
+    if (o->rival) o->pick = (int)((season_seed + (uint32_t)lv) % 8u);
+}

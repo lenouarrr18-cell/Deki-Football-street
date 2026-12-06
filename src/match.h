@@ -218,6 +218,7 @@ typedef struct {
     float shot_charge2, switch_flash2, switch_cooldown2;   /* etat du second joueur (echange avec le premier) */
     int lock_human;         /* carriere joueur : le controle reste sur l'avatar */
     int passive_team;       /* tutoriel : equipe immobile (-1 = aucune) */
+    int training;           /* entrainement libre (6.0) : chrono arrete, gardien adverse actif */
     int kickoff_team;
     int last_scorer_team, scorer, celebration;
     int golden_goal;
@@ -283,6 +284,10 @@ void match_update(Match *m, const InputState *in, float dt);
 void match_update2(Match *m, const InputState *in, const InputState *in2, float dt);
 /* Donne un second joueur humain a l'equipe team (0 : duo avec le premier, 1 : face a face). */
 void match_set_second_human(Match *m, int team);
+/* Entrainement libre (6.0) : l'equipe 1 ne joue pas sauf son gardien, le chrono ne tourne pas. */
+void match_set_training(Match *m);
+/* Seance de tirs au but seule (6.0) : a appeler juste apres match_init. */
+void match_begin_shootout(Match *m);
 
 /* 0 ou 1 = vainqueur (tirs au but compris), -1 = match nul. */
 int match_winner(const Match *m);

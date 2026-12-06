@@ -281,6 +281,7 @@ void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const T
     m->highlight_player = -1;
     m->give_go_from = -1;
     m->passive_team = -1;
+    m->training = 0;
     m->scorer = -1;
     m->last_scorer_team = -1;
     m->shot_taker = -1;
@@ -2182,7 +2183,7 @@ static int update_player(Match *m, int i, const InputState *in, float dt)
         if (skip) goto integrate;
     } else if (setpiece_spot(m, i, &tx, &tz)) {
         speed = 3.5f;   /* mur, penalty, tirs au but : on reste en place */
-    } else if (p->team == m->passive_team) {
+    } else if (p->team == m->passive_team && !(m->training && p->role == ROLE_GOALKEEPER)) {
         /* tutoriel : les adversaires ne jouent pas, le porteur avance doucement */
         if (b->controller == i) {
             tx = attack_dir(p->team) * m->hl;
@@ -2432,6 +2433,22 @@ static void end_of_time(Match *m)
     m->events |= EV_END;
 }
 
+void match_set_training(Match *m)
+{
+    m->passive_team = 1;
+    m->training = 1;
+}
+
+void match_begin_shootout(Match *m)
+{
+    m->settings.knockout = 1;
+    m->golden_goal = 1;
+    m->time_left = 0.0f;
+    m->setpiece = 0;
+    m->state = STATE_PLAYING;
+    start_shootout(m);
+}
+
 int match_winner(const Match *m)
 {
     if (m->score[0] != m->score[1]) return m->score[0] > m->score[1] ? 0 : 1;
@@ -2497,7 +2514,7 @@ static void match_step(Match *m, const InputState *in, const InputState *in2, fl
         team_tactics(m, dt);
         auto_switch(m, in, dt);
         if (in2 && m->human2 >= 0) { swap_humans(m); cur_in = in2; auto_switch(m, in2, dt); cur_in = in; swap_humans(m); }
-        if (!m->so_live) {
+        if (!m->so_live && !m->training) {
             m->time_left -= dt;
             if (m->time_left <= 0.0f) { end_of_time(m); if (m->state != STATE_PLAYING) return; }
         }

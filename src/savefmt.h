@@ -13,8 +13,8 @@
 
 /* ---------- options ---------- */
 
-#define OPTIONS_VERSION 6
-#define OPTIONS_MAX_BYTES 64
+#define OPTIONS_VERSION 7
+#define OPTIONS_MAX_BYTES 96
 
 typedef struct {
     MatchSettings exhibition;   /* derniers reglages de match exhibition */
@@ -38,6 +38,16 @@ typedef struct {
     int crowd;                  /* public : 0 clairseme, 1 normal, 2 plein a craquer */
     int banner;                 /* couleur des banderoles (indice de kit_colors) */
     int match_music;            /* musique pendant le match */
+    /* v7 (6.0) : mode Divisions et assistances */
+    int div_level;              /* division en cours : 10 (depart) .. 1 (elite) */
+    int div_played, div_pts, div_w, div_d, div_l, div_gf, div_ga;   /* saison en cours */
+    int div_best;               /* meilleure division atteinte */
+    int div_titles;             /* titres de division 1 */
+    int div_seasons;            /* saisons terminees */
+    int div_club;               /* club du joueur en Divisions (-1 : pas encore choisi) */
+    int div_results;            /* 2 bits par match de la saison : 1 victoire, 2 nul, 3 defaite */
+    int pass_assist;            /* 0 assistee, 1 semi-assistee, 2 manuelle */
+    int shot_assist;            /* 0 assiste, 1 manuel */
 } Options;
 
 #define STADIUM_THEMES 4        /* quartier, marche, front de mer, cite */

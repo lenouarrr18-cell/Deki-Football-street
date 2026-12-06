@@ -37,6 +37,17 @@ static void test_save_roundtrip(void)
           b.challenge_total == 300 && b.stadium == 2 && b.crowd == 2 && b.banner == 7 && b.match_music == 0 &&
           b.exhibition.weather == WEATHER_DUST && b.exhibition.modifiers == (MOD_SUDDEN | MOD_CRAZY_BALL),
           "options v6 relues differentes");
+    /* v7 (6.0) : divisions et assistances */
+    a.div_level = 4; a.div_played = 3; a.div_w = 2; a.div_d = 1; a.div_l = 0; a.div_pts = 7; a.div_gf = 9; a.div_ga = 4;
+    a.div_best = 3; a.div_titles = 2; a.div_seasons = 300; a.div_club = 12; a.pass_assist = 2; a.shot_assist = 1;
+    a.div_results = 1 | 1 << 2 | 2 << 4;
+    n = options_serialize(&a, buf, sizeof buf);
+    CHECK(options_deserialize(&b, buf, n) == 1 && b.div_level == 4 && b.div_played == 3 && b.div_pts == 7 &&
+          b.div_w == 2 && b.div_d == 1 && b.div_gf == 9 && b.div_ga == 4 && b.div_best == 3 && b.div_titles == 2 &&
+          b.div_seasons == 300 && b.div_club == 12 && b.pass_assist == 2 && b.shot_assist == 1 &&
+          b.div_results == (1 | 1 << 2 | 2 << 4), "options v7 relues differentes");
+    options_default(&b);
+    CHECK(b.div_level == 10 && b.div_club == -1 && b.pass_assist == 0, "options v7 par defaut");
 
     /* un octet corrompu doit etre detecte par le CRC */
     unsigned char bad[OPTIONS_MAX_BYTES];
@@ -63,7 +74,7 @@ static void test_save_roundtrip(void)
 static void test_options_v1(void)
 {
     unsigned char pl[9] = { 3, 1, 5, 2, 1, 7, 4, 6, 0 };
-    unsigned char buf[64];
+    unsigned char buf[OPTIONS_MAX_BYTES];
     int n = blob_pack(buf, sizeof buf, 1, pl, 9);
     Options o;
     CHECK(options_deserialize(&o, buf, n) == 1, "options v1 refusees");

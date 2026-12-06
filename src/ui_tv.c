@@ -80,6 +80,8 @@ void tv_match_start(MatchContext ctx)
 
 int tv_active(void) { return seq != TV_NONE; }
 
+void tv_cancel_intro(void) { pending = 0; }
+
 static void begin(TvSeq s)
 {
     seq = s;

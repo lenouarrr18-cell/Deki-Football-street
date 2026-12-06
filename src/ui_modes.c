@@ -10,18 +10,23 @@
 #include "modes.h"
 #include "netlink.h"
 
-enum { MODE_LOCAL, MODE_NET, MODE_TOURNEY, MODE_KOTH, MODE_CHALLENGE, MODE_THEME, MODE_COUNT };
+enum { MODE_DIVISIONS, MODE_LOCAL, MODE_NET, MODE_TOURNEY, MODE_KOTH, MODE_CHALLENGE, MODE_THEME, MODE_PENALTIES,
+       MODE_TRAINING, MODE_COUNT };
 
 static const char *const mode_names[MODE_COUNT] = {
-    "Match à deux", "Ad hoc : deux PSP", "Tournoi de quartier", "Roi du terrain", "Défis du jour", "Match à thème"
+    "Divisions", "Match à deux", "Ad hoc : deux PSP", "Tournoi de quartier", "Roi du terrain", "Défis du jour",
+    "Match à thème", "Tirs au but", "Entraînement libre"
 };
 static const char *const mode_desc[MODE_COUNT][3] = {
+    { "Grimpe de la division 10 à l'élite.", "Saisons de 10 matchs : montée,", "maintien ou descente. Sois le n°1 !" },
     { "Deux joueurs sur la même PSP :", "en duo contre l'IA ou face à face.", "J1 : stick + L   J2 : boutons + R" },
     { "Affronte un ami sur sa propre PSP", "en Wi-Fi local (ad hoc).", "Fonctionne aussi avec PPSSPP." },
     { "8 équipes, 2 poules de 4,", "demi-finales et finale.", "Ramène la coupe du quartier !" },
     { "Le gagnant reste sur le terrain.", "Les challengers sont de plus en", "plus forts : tiens le plus longtemps." },
     { "3 défis nouveaux chaque jour :", "remontada, large victoire,", "mur infranchissable..." },
     { "Sans gardien, buts de loin doublés,", "mort subite, ballon fou,", "pluie, poussière ou soirée." },
+    { "Une séance de tirs au but", "directe : 5 tirs chacun,", "puis mort subite." },
+    { "Le terrain pour toi : gestes,", "frappes et passes face à un", "gardien. Pas de chrono." },
 };
 
 static const char *const weather_names[WEATHER_COUNT] = { "Temps clair", "Pluie", "Vent de poussière", "Soirée" };
@@ -63,6 +68,9 @@ static const int rows_local[] = { R_VERSUS, R_HOME, R_AWAY, R_FORMAT, R_GOALS, R
 static const int rows_net[] = { R_ROLE, R_HOME, R_FORMAT, R_GOALS, R_SURFACE, R_DURATION, R_WEATHER, R_START };
 static const int rows_tourney[] = { R_HOME, R_FORMAT, R_GOALS, R_SURFACE, R_DURATION, R_DIFF, R_START };
 static const int rows_koth[] = { R_HOME, R_FORMAT, R_GOALS, R_SURFACE, R_START };
+static const int rows_div[] = { R_HOME, R_FORMAT, R_GOALS, R_SURFACE, R_DURATION, R_START };
+static const int rows_pens[] = { R_HOME, R_AWAY, R_DIFF, R_START };
+static const int rows_train[] = { R_HOME, R_FORMAT, R_GOALS, R_SURFACE, R_START };
 static const int rows_theme[] = { R_HOME, R_AWAY, R_FORMAT, R_GOALS, R_DURATION, R_DIFF, R_WEATHER,
                                   R_NOKEEPER, R_LONG, R_SUDDEN, R_CRAZY, R_START };
 static int setup_mode;
@@ -74,6 +82,9 @@ static const int *setup_rows(int *n)
     case MODE_NET:     *n = (int)(sizeof rows_net / sizeof rows_net[0]); return rows_net;
     case MODE_TOURNEY: *n = (int)(sizeof rows_tourney / sizeof rows_tourney[0]); return rows_tourney;
     case MODE_KOTH:    *n = (int)(sizeof rows_koth / sizeof rows_koth[0]); return rows_koth;
+    case MODE_DIVISIONS: *n = (int)(sizeof rows_div / sizeof rows_div[0]); return rows_div;
+    case MODE_PENALTIES: *n = (int)(sizeof rows_pens / sizeof rows_pens[0]); return rows_pens;
+    case MODE_TRAINING: *n = (int)(sizeof rows_train / sizeof rows_train[0]); return rows_train;
     default:           *n = (int)(sizeof rows_theme / sizeof rows_theme[0]); return rows_theme;
     }
 }
@@ -87,7 +98,7 @@ static void change_row(int row, int delta)
 {
     MatchSettings *s = &options.exhibition;
     int n = club_index_count();
-    int need_real = setup_mode == MODE_TOURNEY || setup_mode == MODE_KOTH;
+    int need_real = setup_mode == MODE_TOURNEY || setup_mode == MODE_KOTH || setup_mode == MODE_DIVISIONS;
     switch (row) {
     case R_VERSUS: local_versus = !local_versus; break;
     case R_ROLE:   net_host = !net_host; break;
@@ -184,7 +195,8 @@ static void launch(int mode, const MatchSettings *s, const ClubData *home, const
         coop_reset(&coop);
     }
     static const char *const titles[MODE_COUNT] = {
-        "Match à deux", "Match ad hoc", "Tournoi de quartier", "Roi du terrain", "Défi du jour", "Match à thème"
+        "Divisions", "Match à deux", "Match ad hoc", "Tournoi de quartier", "Roi du terrain", "Défi du jour",
+        "Match à thème", "Tirs au but", "Entraînement"
     };
     tv_set_title(titles[mode]);
 }
@@ -302,6 +314,131 @@ static void play_challenge(int i)
            club_by_index(c->away_tier * 8 + c->away_pick), 0);
     game.score[1] = c->start_deficit;
     tv_set_title(c->title);
+}
+
+/* ---------- divisions (6.0) ---------- */
+
+static char div_banner[64];
+static unsigned int div_banner_col;
+
+static void div_load(DivSeason *d)
+{
+    div_new_season(d, options.div_level);
+    d->played = options.div_played;
+    d->pts = options.div_pts;
+    d->w = options.div_w; d->d = options.div_d; d->l = options.div_l;
+    d->gf = options.div_gf; d->ga = options.div_ga;
+}
+
+static void div_store(const DivSeason *d)
+{
+    options.div_level = d->level;
+    options.div_played = d->played;
+    options.div_pts = d->pts;
+    options.div_w = d->w; options.div_d = d->d; options.div_l = d->l;
+    options.div_gf = d->gf; options.div_ga = d->ga;
+}
+
+static uint32_t div_seed(void) { return (uint32_t)options.div_seasons * 7919u + (uint32_t)options.div_club * 31u + 17u; }
+
+static int div_opp_club(const DivOpponent *o)
+{
+    int idx = o->tier * 8 + o->pick;
+    if (idx == options.div_club) idx = o->tier * 8 + (o->pick + 1) % 8;
+    return idx;
+}
+
+static void play_div(void)
+{
+    DivSeason d;
+    DivOpponent o;
+    div_load(&d);
+    div_opponent(&d, div_seed(), &o);
+    MatchSettings s = options.exhibition;
+    s.knockout = 0;
+    s.modifiers = 0;
+    s.difficulty = (Difficulty)o.difficulty;
+    uint32_t w = div_seed() + (uint32_t)d.played * 2246822519u;
+    s.weather = o.rival ? WEATHER_EVENING : ((w >> 7) % 7u == 0 ? WEATHER_RAIN : (w >> 11) % 5u == 0 ? WEATHER_EVENING : WEATHER_CLEAR);
+    div_banner[0] = 0;
+    launch(MODE_DIVISIONS, &s, club_by_index(options.div_club), club_by_index(div_opp_club(&o)), 0);
+    char t[48];
+    if (o.rival) snprintf(t, sizeof t, "Division %d : MATCH DÉCISIF", d.level);
+    else snprintf(t, sizeof t, "Division %d : journée %d / %d", d.level, d.played + 1, DIV_SEASON_MATCHES);
+    tv_set_title(t);
+}
+
+/* Enregistre un resultat ; renvoie l'issue de la saison. */
+static int div_apply_result(int gf, int ga)
+{
+    DivSeason d;
+    div_load(&d);
+    if (d.played >= DIV_SEASON_MATCHES) return div_outcome(&d);
+    int slot = d.played;
+    int out = div_record(&d, gf, ga);
+    int code = gf > ga ? 1 : gf == ga ? 2 : 3;
+    options.div_results = (options.div_results & ~(3 << (2 * slot))) | code << (2 * slot);
+    div_store(&d);
+    switch (out) {
+    case DIV_PROMOTED:  snprintf(result_note, sizeof result_note, "PROMOTION EN DIVISION %d !", d.level - 1); break;
+    case DIV_CHAMPION:  snprintf(result_note, sizeof result_note, "CHAMPION DE L'ÉLITE !"); break;
+    case DIV_STAYED:    snprintf(result_note, sizeof result_note, "Maintien en division %d", d.level); break;
+    case DIV_RELEGATED: snprintf(result_note, sizeof result_note, "Relégation en division %d...", d.level + 1); break;
+    default:
+        snprintf(result_note, sizeof result_note, "Division %d : %d pts en %d match%s (montée : %d)", d.level, d.pts,
+                 d.played, d.played > 1 ? "s" : "", div_promote_pts(d.level));
+        break;
+    }
+    persist_options();
+    return out;
+}
+
+/* Fin de saison : nouvelle division, palmares, nouvelle saison. */
+static void div_finish_season(int out)
+{
+    int lv = options.div_level;
+    int next = div_next_level(lv, out);
+    options.div_seasons++;
+    if (out == DIV_CHAMPION) options.div_titles++;
+    if (next < options.div_best) options.div_best = next;
+    static const char *const fmt[] = { "", "Promus ! Bienvenue en division %d", "Maintien : on repart en division %d",
+                                       "Relégués en division %d : il faut réagir", "Champions ! Défense du titre en division %d" };
+    snprintf(div_banner, sizeof div_banner, fmt[out], next);
+    div_banner_col = out == DIV_RELEGATED ? BAD : out == DIV_STAYED ? WHITE : GOOD;
+    DivSeason d;
+    div_new_season(&d, next);
+    div_store(&d);
+    options.div_results = 0;
+    persist_options();
+}
+
+static void div_trophy_done(void) { go(SCREEN_DIVISIONS); }
+
+static void start_penalties(void)
+{
+    MatchSettings s = options.exhibition;
+    s.goal_type = GOAL_HANDBALL;
+    s.team_size = 5;
+    s.modifiers = 0;
+    s.knockout = 1;
+    s.weather = WEATHER_EVENING;
+    launch(MODE_PENALTIES, &s, club_by_index(options.home_club), club_by_index(options.away_club), 0);
+    match_begin_shootout(&game);
+    tv_cancel_intro();
+}
+
+static void start_training(void)
+{
+    MatchSettings s = options.exhibition;
+    s.modifiers = 0;
+    s.knockout = 0;
+    s.fouls = 0;
+    s.weather = WEATHER_CLEAR;
+    int home = options.home_club;
+    int away = home == 0 ? 1 : 0;
+    launch(MODE_TRAINING, &s, club_by_index(home), club_by_index(away), 0);
+    match_set_training(&game);
+    tv_cancel_intro();
 }
 
 /* ---------- ad hoc ---------- */
@@ -472,6 +609,11 @@ void modes_draw_hud(void)
     } else if (active_mode == MODE_KOTH) {
         snprintf(buf, sizeof buf, "Série : %d", koth_streak);
         render_text(8, SCR_HEIGHT - 13, 1, ACCENT, buf);
+    } else if (active_mode == MODE_TRAINING) {
+        render_text(8, SCR_HEIGHT - 13, 1, ACCENT, "Entraînement libre : START puis Quitter pour sortir");
+    } else if (active_mode == MODE_DIVISIONS) {
+        snprintf(buf, sizeof buf, "Division %d  |  %d pts  |  J%d", options.div_level, options.div_pts, options.div_played + 1);
+        render_text(8, SCR_HEIGHT - 13, 1, ACCENT, buf);
     } else if (active_mode == MODE_CHALLENGE && ch_played >= 0) {
         render_text(8, SCR_HEIGHT - 13, 1, ACCENT, challenges[ch_played].desc);
     }
@@ -483,6 +625,16 @@ void modes_quit_match(void)
     if (active_mode == MODE_TOURNEY) { active_mode = -1; go(SCREEN_TOURNEY); return; }
     if (active_mode == MODE_KOTH) { koth_over = 1; active_mode = -1; go(SCREEN_KOTH); return; }
     if (active_mode == MODE_CHALLENGE) { active_mode = -1; go(SCREEN_CHALLENGES); return; }
+    if (active_mode == MODE_DIVISIONS) {
+        /* abandon : defaite sur tapis vert, comme en ligne */
+        active_mode = -1;
+        int out = div_apply_result(0, 3);
+        if (out != DIV_RUNNING) div_finish_season(out);
+        else snprintf(div_banner, sizeof div_banner, "Abandon : défaite 0-3 sur tapis vert");
+        if (out == DIV_RUNNING) div_banner_col = BAD;
+        go(SCREEN_DIVISIONS);
+        return;
+    }
     active_mode = -1;
     go(SCREEN_MODES);
 }
@@ -525,6 +677,9 @@ void modes_match_finished(void)
         }
         persist_options();
         break;
+    case MODE_DIVISIONS:
+        div_apply_result(gf, ga);
+        break;
     case MODE_CHALLENGE:
         if (ch_played >= 0 && challenge_check(&challenges[ch_played], gf, ga)) {
             if (!(options.challenge_done & (1 << ch_played))) {
@@ -562,7 +717,25 @@ void modes_after_result(void)
         break;
     case MODE_KOTH:      go(SCREEN_KOTH); break;
     case MODE_CHALLENGE: go(SCREEN_CHALLENGES); break;
-    case MODE_LOCAL: case MODE_THEME: case MODE_NET:
+    case MODE_DIVISIONS: {
+        DivSeason d;
+        div_load(&d);
+        int out = div_outcome(&d);
+        if (out != DIV_RUNNING) {
+            div_finish_season(out);
+            if (out == DIV_CHAMPION || out == DIV_PROMOTED) {
+                char sub[32];
+                snprintf(sub, sizeof sub, "Divisions : division %d", d.level);
+                tv_trophy_open(club_by_index(options.div_club), out == DIV_CHAMPION ? 0 : 1,
+                               out == DIV_CHAMPION ? "CHAMPIONS DE L'ÉLITE !" : "PROMOTION !", sub, div_trophy_done);
+                go(SCREEN_MODES_TROPHY);
+                return;
+            }
+        }
+        go(SCREEN_DIVISIONS);
+        break;
+    }
+    case MODE_LOCAL: case MODE_THEME: case MODE_NET: case MODE_PENALTIES: case MODE_TRAINING:
         setup_mode = mode;
         go(mode == MODE_NET ? SCREEN_MODE_SETUP : SCREEN_MODE_SETUP);
         break;
@@ -571,12 +744,13 @@ void modes_after_result(void)
 }
 
 /* Rejouer depuis l'ecran de resultat (match a deux, theme) */
-int modes_can_replay(void) { return active_mode == MODE_LOCAL || active_mode == MODE_THEME; }
+int modes_can_replay(void) { return active_mode == MODE_LOCAL || active_mode == MODE_THEME || active_mode == MODE_PENALTIES; }
 
 void modes_replay(void)
 {
     if (active_mode == MODE_LOCAL) start_local();
     else if (active_mode == MODE_THEME) start_theme();
+    else if (active_mode == MODE_PENALTIES) start_penalties();
 }
 
 /* ---------- ecrans ---------- */
@@ -596,6 +770,9 @@ static void open_mode(int m)
         break;
     case MODE_KOTH:
         break;
+    case MODE_DIVISIONS:
+        if (options.div_club >= 0 && club_by_index(options.div_club)) { go(SCREEN_DIVISIONS); return; }
+        break;
     case MODE_CHALLENGE:
         refresh_challenges();
         ch_sel = 0;
@@ -605,7 +782,7 @@ static void open_mode(int m)
         break;
     }
     setup_mode = m;
-    if ((m == MODE_TOURNEY || m == MODE_KOTH) && options.home_club < 0) options.home_club = 0;
+    if ((m == MODE_TOURNEY || m == MODE_KOTH || m == MODE_DIVISIONS) && options.home_club < 0) options.home_club = 0;
     cursor = 0;
     go(SCREEN_MODE_SETUP);
 }
@@ -617,6 +794,13 @@ static void setup_confirm(void)
     case MODE_NET:     open_lobby(); break;
     case MODE_TOURNEY: new_tourney(); go(SCREEN_TOURNEY); break;
     case MODE_KOTH:    koth_new_run(); go(SCREEN_KOTH); break;
+    case MODE_DIVISIONS:
+        options.div_club = real_club(options.home_club);
+        persist_options();
+        go(SCREEN_DIVISIONS);
+        break;
+    case MODE_PENALTIES: start_penalties(); break;
+    case MODE_TRAINING: start_training(); break;
     default:           start_theme(); break;
     }
 }
@@ -640,7 +824,12 @@ void modes_update(const InputState *in, float dt)
         if (in->confirm && row != R_START && row != R_HOME && row != R_AWAY && row != R_FORMAT && row != R_DURATION &&
             row != R_SURFACE && row != R_DIFF && row != R_WEATHER) change_row(row, 1);
         if ((in->confirm && row == R_START) || in->start) { sfx(SFX_MENU_OK); setup_confirm(); }
-        else if (in->back) { sfx(SFX_MENU_OK); persist_options(); go(SCREEN_MODES); cursor = setup_mode; }
+        else if (in->back) {
+            sfx(SFX_MENU_OK);
+            persist_options();
+            if (setup_mode == MODE_DIVISIONS && options.div_club >= 0) go(SCREEN_DIVISIONS);
+            else { go(SCREEN_MODES); cursor = setup_mode; }
+        }
         break;
     }
 
@@ -683,6 +872,21 @@ void modes_update(const InputState *in, float dt)
         else if (in->back) { sfx(SFX_MENU_OK); go(SCREEN_MODES); cursor = MODE_CHALLENGE; }
         break;
 
+    case SCREEN_DIVISIONS:
+        if (in->back) { sfx(SFX_MENU_OK); div_banner[0] = 0; go(SCREEN_MODES); cursor = MODE_DIVISIONS; break; }
+        if (in->triangle) {
+            sfx(SFX_MENU_OK);
+            if (options.div_played == 0) {
+                setup_mode = MODE_DIVISIONS;
+                options.home_club = options.div_club;
+                cursor = 0;
+                go(SCREEN_MODE_SETUP);
+            } else toast("Club et format : à changer entre deux saisons");
+            break;
+        }
+        if (in->confirm || in->start) { sfx(SFX_MENU_OK); play_div(); }
+        break;
+
     case SCREEN_MODES_TROPHY:
         tv_trophy_update(in, dt);
         break;
@@ -698,11 +902,11 @@ static void draw_modes_menu(float dt)
 {
     char buf[64];
     draw_backdrop(dt);
-    draw_screen_title("MODES DE JEU", "Nouveautés 4.0");
+    draw_screen_title("MODES DE JEU", "Nouveautés 6.0");
     draw_panel(12, 44, 200, 196);
     for (int i = 0; i < MODE_COUNT; i++) {
-        int y = 56 + i * 30;
-        if (i == cursor) draw_select(18, y - 6, 188, 22);
+        int y = 54 + i * 21;
+        if (i == cursor) draw_select(18, y - 5, 188, 19);
         render_text(28, y, 1, i == cursor ? WHITE : GREY, mode_names[i]);
     }
     draw_window(222, 44, 246, 196, mode_names[cursor]);
@@ -728,6 +932,24 @@ static void draw_modes_menu(float dt)
         render_text(234, y + 16, 1, GREY, buf);
         break;
     }
+    case MODE_DIVISIONS:
+        snprintf(buf, sizeof buf, "Division actuelle : %d", options.div_level);
+        render_text(234, y, 1, ACCENT, buf);
+        snprintf(buf, sizeof buf, "Meilleure : %d   Titres : %d", options.div_best, options.div_titles);
+        render_text(234, y + 16, 1, GREY, buf);
+        snprintf(buf, sizeof buf, "Saison en cours : %d pts en %d matchs", options.div_pts, options.div_played);
+        render_text(234, y + 32, 1, GREY, buf);
+        break;
+    case MODE_PENALTIES:
+        render_text(234, y, 1, ACCENT, "Tireur : viser au stick, Carré.");
+        render_text(234, y + 14, 1, GREY, "Gardien : stick vers un côté");
+        render_text(234, y + 28, 1, GREY, "au moment de la frappe.");
+        break;
+    case MODE_TRAINING:
+        render_text(234, y, 1, ACCENT, "Adversaires immobiles,");
+        render_text(234, y + 14, 1, GREY, "gardien adverse actif.");
+        render_text(234, y + 28, 1, GREY, "Idéal pour les gestes et les tirs.");
+        break;
     case MODE_LOCAL:
         render_text(234, y, 1, ACCENT, "Action : appui bref = passe");
         render_text(234, y + 14, 1, GREY, "appui long = tir chargé");
@@ -761,7 +983,10 @@ static void draw_setup(float dt)
         if (rows[i] == R_START) {
             const char *label = setup_mode == MODE_NET ? (net_host ? "CRÉER LA PARTIE" : "CHERCHER UNE PARTIE") :
                                 setup_mode == MODE_TOURNEY ? "LANCER LE TOURNOI" :
-                                setup_mode == MODE_KOTH ? "ENTRER SUR LE TERRAIN" : TR(S_START_MATCH);
+                                setup_mode == MODE_KOTH ? "ENTRER SUR LE TERRAIN" :
+                                setup_mode == MODE_DIVISIONS ? "VALIDER LE CLUB" :
+                                setup_mode == MODE_PENALTIES ? "PLACE AUX TIRS AU BUT" :
+                                setup_mode == MODE_TRAINING ? "ENTRER SUR LE TERRAIN" : TR(S_START_MATCH);
             if (sel) draw_select(24, y - 4, 432, spacing);
             render_text_centered(y, 1, sel ? ACCENT : WHITE, label);
         } else {
@@ -944,6 +1169,89 @@ static void draw_challenges(float dt)
     draw_help("X : relever le défi   Rond : retour");
 }
 
+static void draw_divisions(float dt)
+{
+    char buf[64];
+    static const StrId diffs[DIFF_COUNT] = { S_EASY, S_NORMAL, S_HARD, S_LEGEND };
+    DivSeason d;
+    div_load(&d);
+    draw_backdrop(dt);
+    snprintf(buf, sizeof buf, "Saison %d", options.div_seasons + 1);
+    draw_screen_title("DIVISIONS", buf);
+
+    /* --- gauche : division, points, forme --- */
+    draw_window(16, 40, 222, 182, d.level == 1 ? "ÉLITE" : "TA DIVISION");
+    snprintf(buf, sizeof buf, "%d", d.level);
+    unsigned int lvc = d.level <= 2 ? ACCENT : d.level <= 5 ? TEAL : WHITE;
+    render_text(60 - render_text_width(buf, 3) / 2, 66, 3, lvc, buf);
+    render_text(96, 66, 1, GREY, "DIVISION");
+    const ClubData *me = club_by_index(options.div_club);
+    snprintf(buf, sizeof buf, "%.18s", me ? me->name : "?");
+    render_text(96, 80, 1, WHITE, buf);
+    snprintf(buf, sizeof buf, "%d pts", d.pts);
+    render_text(96, 94, 1, ACCENT, buf);
+
+    /* barre de points : maintien et montee */
+    int bx = 28, by = 118, bw = 198, maxp = 3 * DIV_SEASON_MATCHES;
+    render_rect(bx, by, bw, 8, RGBA(255, 255, 255, 30));
+    int fill = d.pts * bw / maxp;
+    unsigned int fc = div_outcome(&d) == DIV_PROMOTED || div_outcome(&d) == DIV_CHAMPION ? GOOD :
+                      d.pts < div_survive_pts(d.level) ? BAD : ACCENT;
+    if (fill > 0) render_rect(bx, by, fill, 8, fc);
+    int sx = bx + div_survive_pts(d.level) * bw / maxp, px = bx + div_promote_pts(d.level) * bw / maxp;
+    if (div_survive_pts(d.level) > 0) render_rect(sx, by - 3, 2, 14, BAD);
+    render_rect(px, by - 3, 2, 14, GOOD);
+    if (div_survive_pts(d.level) > 0) {
+        snprintf(buf, sizeof buf, "Maintien %d", div_survive_pts(d.level));
+        render_text(bx, by + 14, 1, BAD, buf);
+    }
+    snprintf(buf, sizeof buf, d.level == 1 ? "Titre %d" : "Montée %d", div_promote_pts(d.level));
+    render_text(bx + bw - render_text_width(buf, 1), by + 14, 1, GOOD, buf);
+
+    /* forme : un carre par match */
+    for (int k = 0; k < DIV_SEASON_MATCHES; k++) {
+        int code = k < d.played ? (options.div_results >> (2 * k)) & 3 : 0;
+        unsigned int c = code == 1 ? GOOD : code == 2 ? ACCENT : code == 3 ? BAD : RGBA(255, 255, 255, 40);
+        render_rect(bx + k * 20, 152, 16, 16, c);
+        if (code) render_text(bx + k * 20 + 5, 156, 1, RGBA(10, 10, 20, 255), code == 1 ? "V" : code == 2 ? "N" : "D");
+    }
+    snprintf(buf, sizeof buf, "%dV %dN %dD   buts %d-%d", d.w, d.d, d.l, d.gf, d.ga);
+    render_text(bx, 176, 1, GREY, buf);
+    snprintf(buf, sizeof buf, "Meilleure div. %d   Titres %d", options.div_best, options.div_titles);
+    render_text(bx, 194, 1, DIM, buf);
+
+    /* --- droite : prochain adversaire --- */
+    DivOpponent o;
+    div_opponent(&d, div_seed(), &o);
+    draw_window(248, 40, 216, 182, o.rival ? "MATCH DÉCISIF" : "PROCHAIN MATCH");
+    const ClubData *op = club_by_index(div_opp_club(&o));
+    if (op) {
+        render_logo(356, 86, 34, op->logo_shape, kit_rgb(op->logo_c1), kit_rgb(op->logo_c2));
+        snprintf(buf, sizeof buf, "%.20s", op->name);
+        render_text(356 - render_text_width(buf, 1) / 2, 118, 1, WHITE, buf);
+    }
+    snprintf(buf, sizeof buf, "Journée %d / %d", d.played + 1, DIV_SEASON_MATCHES);
+    render_text(356 - render_text_width(buf, 1) / 2, 136, 1, GREY, buf);
+    snprintf(buf, sizeof buf, "IA : %s   %s", TR(diffs[o.difficulty]), tier_names[o.tier]);
+    render_text(356 - render_text_width(buf, 1) / 2, 150, 1, GREY, buf);
+    const char *status;
+    unsigned int sc = GREY;
+    if (!div_can_promote(&d)) {
+        status = d.level == DIV_COUNT ? "Montée hors de portée" : "Objectif : le maintien";
+        sc = BAD;
+    } else if (d.pts + 3 >= div_promote_pts(d.level)) { status = d.level == 1 ? "Une victoire pour le titre !" : "Une victoire pour monter !"; sc = GOOD; }
+    else if (o.rival) { status = "Le leader de la division"; sc = ACCENT; }
+    else status = "Victoire 3 pts, nul 1 pt";
+    render_text(356 - render_text_width(status, 1) / 2, 172, 1, sc, status);
+    render_text(356 - render_text_width("Abandon = défaite 0-3", 1) / 2, 194, 1, DIM, "Abandon = défaite 0-3");
+
+    if (div_banner[0]) {
+        ui_slant(40, 226, 400, 16, 5, RGBA(10, 16, 36, 230), RGBA(4, 6, 16, 240));
+        render_text_centered(229, 1, div_banner_col, div_banner);
+    }
+    draw_help("X : jouer   Triangle : club et format   Rond : retour");
+}
+
 void modes_draw(float dt)
 {
     switch (screen) {
@@ -953,6 +1261,7 @@ void modes_draw(float dt)
     case SCREEN_TOURNEY:      draw_tourney(dt); break;
     case SCREEN_KOTH:         draw_koth(dt); break;
     case SCREEN_CHALLENGES:   draw_challenges(dt); break;
+    case SCREEN_DIVISIONS:    draw_divisions(dt); break;
     case SCREEN_MODES_TROPHY: tv_trophy_draw(dt); break;
     default: break;
     }

@@ -27,7 +27,7 @@ typedef enum {
     SCREEN_EDITOR_MENU, SCREEN_EDIT_CLUB, SCREEN_EDIT_SQUAD, SCREEN_EDIT_PLAYER, SCREEN_KEYBOARD,
     /* modes de jeu 4.0 : contigus, de SCREEN_MODES a SCREEN_MODES_TROPHY */
     SCREEN_MODES, SCREEN_MODE_SETUP, SCREEN_NET_LOBBY, SCREEN_TOURNEY, SCREEN_KOTH, SCREEN_CHALLENGES,
-    SCREEN_MODES_TROPHY
+    SCREEN_DIVISIONS, SCREEN_MODES_TROPHY
 } Screen;
 
 typedef enum { CTX_EXHIBITION, CTX_CAREER, CTX_TUTORIAL, CTX_MODE } MatchContext;
@@ -132,6 +132,7 @@ void modes_replay(void);
 
 /* presentation tele (ui_tv.c) */
 void tv_match_start(MatchContext ctx);          /* appele par start_game : avant-match au premier tour */
+void tv_cancel_intro(void);                      /* entrainement, tirs au but : pas d'avant-match */
 void tv_set_title(const char *title);           /* titre de l'avant-match (competition, journee) */
 int tv_update(const InputState *in, float dt);  /* 1 tant qu'une sequence occupe l'ecran du match */
 int tv_active(void);

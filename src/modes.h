@@ -70,4 +70,33 @@ void challenge_generate(int day, int index, Challenge *c);
 /* Reussi ? (gf, ga : buts du joueur et de l'adversaire en fin de match, deficit compris) */
 int challenge_check(const Challenge *c, int gf, int ga);
 
+/* ---------- divisions (6.0) : echelle competitive de 10 divisions ---------- */
+
+#define DIV_COUNT 10            /* division 10 (depart) ... division 1 (elite) */
+#define DIV_SEASON_MATCHES 10
+enum { DIV_RUNNING, DIV_PROMOTED, DIV_STAYED, DIV_RELEGATED, DIV_CHAMPION };
+
+typedef struct {
+    int level;                  /* 1..DIV_COUNT */
+    int played, pts, w, d, l, gf, ga;
+} DivSeason;
+
+typedef struct {
+    int tier, pick;             /* club adverse : niveau et indice dans le niveau */
+    int difficulty;             /* Difficulty */
+    int rival;                  /* 1 : dernier match, l'adversaire est le leader de la division */
+} DivOpponent;
+
+void div_new_season(DivSeason *s, int level);
+int div_promote_pts(int level);     /* points pour monter (division 1 : pour le titre) */
+int div_survive_pts(int level);     /* sous ce total en fin de saison : descente (0 en division 10) */
+/* Enregistre un match ; renvoie l'issue de la saison (DIV_RUNNING tant qu'elle continue). */
+int div_record(DivSeason *s, int gf, int ga);
+int div_outcome(const DivSeason *s);
+/* Division suivante selon l'issue. */
+int div_next_level(int level, int outcome);
+/* Encore possible de monter (ou d'etre titre) avec les matchs restants ? */
+int div_can_promote(const DivSeason *s);
+void div_opponent(const DivSeason *s, uint32_t season_seed, DivOpponent *o);
+
 #endif

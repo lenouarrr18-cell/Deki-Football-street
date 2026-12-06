@@ -210,13 +210,13 @@ static void test_modes(void)
 {
     select_main(MAIN_MODES);
     CHECK(screen == SCREEN_MODES, "menu des modes");
-    for (int i = 0; i < 6; i++) press(K_DOWN);      /* toutes les descriptions */
+    for (int i = 0; i < 9; i++) press(K_DOWN);      /* toutes les descriptions */
     press(K_O);
     CHECK(screen == SCREEN_MAIN && cursor == MAIN_MODES, "retour des modes");
 
     /* match a deux, face a face puis duo */
     select_main(MAIN_MODES);
-    cursor = 0; press(K_X);
+    cursor = 1; press(K_X);
     CHECK(screen == SCREEN_MODE_SETUP, "reglages du match a deux");
     for (int r = 0; r < 9; r++) { presses(K_RIGHT, 2); press(K_DOWN); }
     options.exhibition.duration_min = 2;
@@ -228,7 +228,7 @@ static void test_modes(void)
     CHECK(screen == SCREEN_MATCH, "rejouer le match a deux");
     press(K_START); cursor = 0; press(K_UP); press(K_X);   /* quitter */
     CHECK(screen == SCREEN_MODES, "quitter le match a deux (%d)", screen);
-    cursor = 0; press(K_X);
+    cursor = 1; press(K_X);
     cursor = 0; press(K_RIGHT);                      /* duo contre l'IA */
     press(K_START);
     CHECK(screen == SCREEN_MATCH && game.human2 >= 0 && game.players[game.human2].team == 0, "duo lance");
@@ -238,7 +238,7 @@ static void test_modes(void)
     press(K_O);
 
     /* ad hoc : indisponible sur PC, la salle d'attente le dit */
-    cursor = 1; press(K_X);
+    cursor = 2; press(K_X);
     CHECK(screen == SCREEN_MODE_SETUP, "reglages ad hoc");
     press(K_X);                                       /* role : rejoindre */
     press(K_START);
@@ -249,7 +249,7 @@ static void test_modes(void)
     press(K_O);
 
     /* tournoi complet */
-    cursor = 2; press(K_X);
+    cursor = 3; press(K_X);
     CHECK(screen == SCREEN_MODE_SETUP, "reglages du tournoi");
     options.exhibition.duration_min = 2;
     press(K_START);
@@ -268,7 +268,7 @@ static void test_modes(void)
 
     /* roi du terrain : deux matchs puis abandon */
     select_main(MAIN_MODES);
-    cursor = 3; press(K_X);
+    cursor = 4; press(K_X);
     press(K_START);
     CHECK(screen == SCREEN_KOTH, "roi du terrain");
     for (int k = 0; k < 2 && screen == SCREEN_KOTH; k++) {
@@ -281,7 +281,7 @@ static void test_modes(void)
 
     /* defis du jour */
     ui_set_date(2026, 12, 5);
-    cursor = 4; press(K_X);
+    cursor = 5; press(K_X);
     CHECK(screen == SCREEN_CHALLENGES, "defis du jour");
     press(K_DOWN); press(K_DOWN); press(K_DOWN);
     press(K_X);
@@ -292,7 +292,7 @@ static void test_modes(void)
     press(K_O);
 
     /* match a theme, tous les themes */
-    cursor = 5; press(K_X);
+    cursor = 6; press(K_X);
     for (int r = 0; r < 11; r++) { press(K_RIGHT); press(K_DOWN); }
     options.exhibition.duration_min = 2;
     press(K_START);
@@ -302,6 +302,52 @@ static void test_modes(void)
     go_main();
     options.exhibition.modifiers = 0;
     options.exhibition.weather = 0;
+
+    /* divisions : choix du club, un match, un abandon, puis une fin de saison avec promotion */
+    select_main(MAIN_MODES);
+    cursor = 0; press(K_X);
+    CHECK(screen == SCREEN_MODE_SETUP, "reglages des divisions (%d)", screen);
+    options.exhibition.duration_min = 2;
+    press(K_START);
+    CHECK(screen == SCREEN_DIVISIONS && options.div_club >= 0 && options.div_level == 10, "tableau des divisions");
+    press(K_X);
+    CHECK(screen == SCREEN_MATCH, "match de division lance");
+    play_out();
+    press(K_X);
+    CHECK(screen == SCREEN_DIVISIONS && options.div_played == 1, "match de division compte (%d, %d)", screen, options.div_played);
+    press(K_X);
+    press(K_START); cursor = 0; press(K_UP); press(K_X);   /* abandon */
+    CHECK(screen == SCREEN_DIVISIONS && options.div_played == 2 && options.div_l >= 1, "abandon compte en defaite (%d)", options.div_played);
+    press(K_TRI);
+    CHECK(screen == SCREEN_DIVISIONS, "club bloque en cours de saison");
+    options.div_played = 9; options.div_w = 6; options.div_d = 0; options.div_l = 3; options.div_pts = 18;
+    press(K_X);
+    press(K_START); cursor = 0; press(K_UP); press(K_X);   /* abandon : saison finie, montee deja acquise */
+    CHECK(screen == SCREEN_DIVISIONS && options.div_level == 9 && options.div_played == 0 && options.div_seasons == 1 &&
+          options.div_best == 9, "promotion en division 9 (niveau %d, saisons %d)", options.div_level, options.div_seasons);
+    press(K_O);
+    CHECK(screen == SCREEN_MODES, "retour des divisions");
+
+    /* tirs au but seuls */
+    cursor = 7; press(K_X);
+    CHECK(screen == SCREEN_MODE_SETUP, "reglages des tirs au but");
+    press(K_START);
+    CHECK(screen == SCREEN_MATCH && game.shootout && game.so_live, "seance de tirs au but lancee");
+    play_out();
+    CHECK(screen == SCREEN_RESULT && match_winner(&game) >= 0, "tirs au but termines (%d)", screen);
+    press(K_DOWN); press(K_X);
+    press(K_O);
+
+    /* entrainement libre : le chrono ne tourne pas */
+    cursor = 8; press(K_X);
+    press(K_START);
+    CHECK(screen == SCREEN_MATCH && game.training, "entrainement lance");
+    float t0 = game.time_left;
+    wait(600);
+    CHECK(game.time_left == t0 && screen == SCREEN_MATCH, "chrono arrete a l'entrainement");
+    press(K_START); cursor = 0; press(K_UP); press(K_X);
+    CHECK(screen == SCREEN_MODES, "quitter l'entrainement (%d)", screen);
+    go_main();
 }
 
 int main(void)

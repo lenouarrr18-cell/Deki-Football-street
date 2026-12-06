@@ -7,6 +7,7 @@
 #define OPTIONS_V4_BYTES 21
 #define OPTIONS_V5_BYTES 22
 #define OPTIONS_V6_BYTES 37
+#define OPTIONS_V7_BYTES 55
 
 unsigned int crc32_bytes(const unsigned char *data, int len)
 {
@@ -75,11 +76,14 @@ void options_default(Options *o)
     o->crowd = 1;
     o->banner = 3;
     o->match_music = 1;
+    o->div_level = 10;
+    o->div_best = 10;
+    o->div_club = -1;
 }
 
 int options_serialize(const Options *o, unsigned char *buf, int cap)
 {
-    unsigned char pl[OPTIONS_V6_BYTES];
+    unsigned char pl[OPTIONS_V7_BYTES];
     pl[0] = (unsigned char)o->exhibition.team_size;
     pl[1] = (unsigned char)o->exhibition.goal_type;
     pl[2] = (unsigned char)o->exhibition.duration_min;
@@ -119,7 +123,24 @@ int options_serialize(const Options *o, unsigned char *buf, int cap)
     pl[34] = (unsigned char)(o->match_music ? 1 : 0);
     pl[35] = (unsigned char)o->exhibition.weather;
     pl[36] = (unsigned char)o->exhibition.modifiers;
-    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V6_BYTES);
+    /* ajouts de la version 7 */
+    pl[37] = (unsigned char)o->div_level;
+    pl[38] = (unsigned char)o->div_played;
+    pl[39] = (unsigned char)o->div_pts;
+    pl[40] = (unsigned char)o->div_w;
+    pl[41] = (unsigned char)o->div_d;
+    pl[42] = (unsigned char)o->div_l;
+    pl[43] = (unsigned char)(o->div_gf > 255 ? 255 : o->div_gf);
+    pl[44] = (unsigned char)(o->div_ga > 255 ? 255 : o->div_ga);
+    pl[45] = (unsigned char)o->div_best;
+    pl[46] = (unsigned char)(o->div_titles > 255 ? 255 : o->div_titles);
+    pl[47] = (unsigned char)(o->div_seasons & 0xFF);
+    pl[48] = (unsigned char)((o->div_seasons >> 8) & 0xFF);
+    pl[49] = (unsigned char)(o->div_club + 1);
+    pl[50] = (unsigned char)o->pass_assist;
+    pl[51] = (unsigned char)o->shot_assist;
+    for (int k = 0; k < 3; k++) pl[52 + k] = (unsigned char)((unsigned int)o->div_results >> (8 * k));
+    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V7_BYTES);
 }
 
 int options_deserialize(Options *o, const unsigned char *buf, int len)
@@ -133,6 +154,7 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
     if (version >= 4 && size < OPTIONS_V4_BYTES) return 0;
     if (version >= 5 && size < OPTIONS_V5_BYTES) return 0;
     if (version >= 6 && size < OPTIONS_V6_BYTES) return 0;
+    if (version >= 7 && size < OPTIONS_V7_BYTES) return 0;
 
     Options d;
     options_default(&d);
@@ -176,6 +198,25 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
         o->match_music = pl[34] ? 1 : 0;
         o->exhibition.weather = in_range(pl[35], 0, WEATHER_COUNT - 1, 0);
         o->exhibition.modifiers = pl[36] & ((1 << MOD_COUNT_BITS) - 1);
+    }
+    if (version >= 7) {
+        o->div_level = in_range(pl[37], 1, 10, d.div_level);
+        o->div_played = in_range(pl[38], 0, 10, 0);
+        o->div_w = in_range(pl[40], 0, o->div_played, 0);
+        o->div_d = in_range(pl[41], 0, o->div_played - o->div_w, 0);
+        o->div_l = o->div_played - o->div_w - o->div_d;
+        o->div_pts = o->div_w * 3 + o->div_d;
+        o->div_gf = pl[43];
+        o->div_ga = pl[44];
+        o->div_best = in_range(pl[45], 1, 10, d.div_best);
+        if (o->div_best > o->div_level) o->div_best = o->div_level;
+        o->div_titles = pl[46];
+        o->div_seasons = pl[47] | pl[48] << 8;
+        o->div_club = in_range(pl[49], 0, DB_CLUBS + CUSTOM_CLUBS, 0) - 1;
+        o->pass_assist = in_range(pl[50], 0, 2, d.pass_assist);
+        o->shot_assist = in_range(pl[51], 0, 1, d.shot_assist);
+        o->div_results = (int)(((unsigned int)pl[52] | (unsigned int)pl[53] << 8 | (unsigned int)pl[54] << 16) &
+                               ((1u << (2 * o->div_played)) - 1u));
     }
     return 1;
 }
