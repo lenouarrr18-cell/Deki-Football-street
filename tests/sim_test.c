@@ -806,6 +806,91 @@ static void test_assists(void)
     printf("Assistances verifiees : passes %.2f / %.2f / %.2f, tirs hors cadre %d / %d\n", vz[0], vz[1], vz[2], wide[0], wide[1]);
 }
 
+/* 7.0 : controle oriente, appel en profondeur, feinte de frappe, hors-jeu. */
+static void test_advanced_7(void)
+{
+    /* controle oriente avec R : le ballon recu file dans la direction du stick */
+    Match m;
+    solo_setup(&m, GOAL_SMALL, 71, 0.0f, 0.0f);
+    int mate = m.human == 0 ? 1 : 0;
+    Player *h = &m.players[m.human];
+    m.players[mate].x = -6.0f; m.players[mate].z = 0.0f;
+    m.ball.x = -1.0f; m.ball.z = 0.0f; m.ball.vx = 7.0f; m.ball.vz = 0.0f; m.ball.y = BALL_RADIUS;
+    m.ball.last_was_pass = 1; m.ball.last_team = h->team; m.ball.last_kicker = mate;
+    m.ball.controller = -1;
+    InputState in;
+    memset(&in, 0, sizeof in);
+    int pushed = 0;
+    for (int f = 0; f < 40 && !pushed; f++) {
+        in.move_z = 1.0f; in.sprint = 1;
+        match_update(&m, &in, 1.0f / 60.0f);
+        if (m.ball.vz > 4.0f && m.ball.controller < 0) pushed = 1;
+    }
+    CHECK(pushed, "controle oriente : le ballon part dans la direction du stick (vz=%f)", m.ball.vz);
+
+    /* L + centre : appel en profondeur, le porteur garde le ballon */
+    solo_setup(&m, GOAL_SMALL, 72, 0.0f, 0.0f);
+    mate = m.human == 0 ? 1 : 0;
+    m.players[mate].x = 3.0f; m.players[mate].z = 3.0f;
+    memset(&in, 0, sizeof in);
+    in.move_x = 1.0f;
+    match_update(&m, &in, 1.0f / 60.0f);
+    in.cross = 1; in.switch_held = 1;
+    match_update(&m, &in, 1.0f / 60.0f);
+    int runner = -1;
+    for (int i = 0; i < m.team_size; i++) if (i != m.human && m.players[i].run_timer > 2.0f) runner = i;
+    CHECK(runner >= 0 && m.ball.controller == m.human, "appel en profondeur : course lancee, ballon garde (%d)", runner);
+
+    /* feinte de frappe : tir arme puis passe */
+    solo_setup(&m, GOAL_SMALL, 73, 0.0f, 0.0f);
+    memset(&in, 0, sizeof in);
+    in.move_x = 1.0f;
+    match_update(&m, &in, 1.0f / 60.0f);
+    in.shoot = 1; in.shoot_held = 1;
+    match_update(&m, &in, 1.0f / 60.0f);
+    in.shoot = 0;
+    for (int f = 0; f < 5; f++) match_update(&m, &in, 1.0f / 60.0f);
+    in.pass = 1;
+    match_update(&m, &in, 1.0f / 60.0f);
+    CHECK(m.shot_charge < 0.0f && m.players[m.human].skill_timer > 0.0f && m.ball.controller == m.human,
+          "feinte de frappe : tir annule, geste lance, ballon garde");
+
+    /* hors-jeu : passe vers un attaquant derriere la defense, sorties, 5v5 */
+    MatchSettings st;
+    settings_default(&st);
+    st.team_size = 5; st.goal_type = GOAL_HANDBALL; st.bounds = BOUNDS_OUTS; st.offside = 1;
+    for (int on = 0; on < 2; on++) {
+        st.offside = on;
+        match_init(&m, &st, NULL, NULL, 74);
+        m.setpiece = 0; m.ball.controller = -1;
+        int me = m.human, fw = me == 1 ? 2 : 1;
+        for (int i = 0; i < m.num_players; i++) {
+            Player *q = &m.players[i];
+            if (q->team == 1) { q->x = q->role == ROLE_GOALKEEPER ? m.hl - 0.5f : 3.0f + i * 0.1f; q->z = q->role == ROLE_GOALKEEPER ? 0.0f : (i % 2 ? m.hw - 0.8f : -(m.hw - 0.8f)); q->home_x = q->x; q->home_z = q->z; }
+            else if (i != me && i != fw) { q->x = -10.0f; q->home_x = q->x; }
+        }
+        m.players[me].x = 0.0f; m.players[me].z = 0.0f;
+        m.players[fw].x = 5.0f; m.players[fw].z = 0.5f;
+        m.ball.x = 0.45f; m.ball.z = 0.0f;
+        memset(&in, 0, sizeof in);
+        in.move_x = 1.0f; in.move_z = 0.1f;
+        match_update(&m, &in, 1.0f / 60.0f);
+        CHECK(m.ball.controller == me, "hors-jeu : le passeur a le ballon");
+        memset(&in, 0, sizeof in);
+        in.pass = 1; in.move_x = 1.0f; in.move_z = 0.1f;
+        match_update(&m, &in, 1.0f / 60.0f);
+        memset(&in, 0, sizeof in);
+        int whistle = 0;
+        for (int f = 0; f < 120 && !whistle; f++) {
+            match_update(&m, &in, 1.0f / 60.0f);
+            if (m.offsides[0] > 0) whistle = 1;
+        }
+        if (on) CHECK(whistle && m.restart_type == RESTART_FREEKICK && m.restart_team == 1, "hors-jeu siffle, coup franc adverse");
+        else CHECK(!whistle, "sans la regle : pas de hors-jeu");
+    }
+    printf("Gameplay 7.0 verifie : controle oriente, appel, feinte de frappe, hors-jeu\n");
+}
+
 static void test_modifiers(void)
 {
     Match m;
@@ -972,6 +1057,7 @@ int main(void)
     test_two_humans();
     test_modifiers();
     test_assists();
+    test_advanced_7();
     test_gameplay_41();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");

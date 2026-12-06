@@ -27,6 +27,7 @@ typedef struct {
     int knockout;           /* 1 = elimination directe : but en or puis tirs au but */
     int modifiers;          /* MOD_* : matchs a theme (4.0) */
     int weather;            /* Weather (4.0) */
+    int offside;            /* hors-jeu (7.0, facultatif) : seulement avec les sorties et en 4v4 ou plus */
 } MatchSettings;
 
 /* Matchs a theme (combinables). */
@@ -221,6 +222,10 @@ typedef struct {
     int training;           /* entrainement libre (6.0) : chrono arrete, gardien adverse actif */
     int assist_pass;        /* joueur humain : 0 passes assistees, 1 semi-assistees, 2 manuelles (6.0) */
     int assist_shot;        /* joueur humain : 0 visee assistee, 1 manuelle (6.0) */
+    int oriented_player;    /* controle oriente en cours (7.0) : pas de second controle oriente aussitot */
+    float oriented_timer;
+    int offside_player;     /* receveur hors-jeu au depart de la passe (-1 : aucun) */
+    int offsides[2];        /* hors-jeu sifles par equipe (statistique) */
     int kickoff_team;
     int last_scorer_team, scorer, celebration;
     int golden_goal;
@@ -277,7 +282,7 @@ typedef enum {
     HL_NONE, HL_SHOT, HL_SAVE, HL_PARRY, HL_POST, HL_OVER, HL_WIDE, HL_TACKLE, HL_INTERCEPT, HL_SKILL_STEPOVER,
     HL_SKILL_ROULETTE, HL_SKILL_KNOCK, HL_SKILL_FAKE, HL_SKILL_FLICK, HL_SKILL_NUTMEG, HL_HEADER, HL_VOLLEY,
     HL_YELLOW, HL_RED, HL_PUNCH, HL_SMOTHER, HL_CHIP, HL_GIVE_GO, HL_ADVANTAGE, HL_COUNTER,
-    HL_FOULS, HL_COUNT
+    HL_FOULS, HL_RUN_CALL, HL_ORIENTED, HL_OFFSIDE, HL_FAKE_SHOT, HL_COUNT
 } HighlightId;
 
 void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, unsigned int seed);

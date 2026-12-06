@@ -65,6 +65,7 @@ void start_restart(Match *m, RestartType type, int team, float x, float z, int t
     /* seance de tirs au but : un ballon sorti apres le tir compte comme un tir manque */
     if (m->so_live && type != RESTART_PENALTY) { so_result(m, 0); return; }
     m->setpiece = 0;
+    m->offside_player = -1;
     m->state = STATE_RESTART;
     m->state_timer = RESTART_TIME;
     m->restart_type = type;

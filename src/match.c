@@ -283,6 +283,9 @@ void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const T
     m->passive_team = -1;
     m->training = 0;
     m->assist_pass = m->assist_shot = 0;
+    m->oriented_player = m->offside_player = -1;
+    m->oriented_timer = 0.0f;
+    m->offsides[0] = m->offsides[1] = 0;
     m->scorer = -1;
     m->last_scorer_team = -1;
     m->shot_taker = -1;
@@ -362,6 +365,32 @@ static void rotate(float *dx, float *dz, float angle)
 }
 
 /* Passe vers un point ; la precision depend de l'attribut Passe. */
+/* Hors-jeu (7.0) : regle actif ? (option, sorties, au moins 4 contre 4, pas pendant les tirs au but) */
+static int offside_on(const Match *m)
+{
+    return m->settings.offside && m->settings.bounds == BOUNDS_OUTS && m->team_size >= 4 && !m->so_live;
+}
+
+/* Le receveur est-il hors-jeu au depart de la passe ? Dans la moitie adverse, devant le ballon et devant
+ * l'avant-dernier adversaire (gardien compris). */
+static int offside_position(const Match *m, int r, float passer_x)
+{
+    if (!offside_on(m)) return 0;
+    const Player *q = &m->players[r];
+    float s = attack_dir(q->team);
+    float qx = q->x * s;
+    if (qx <= 0.0f || qx <= passer_x * s + 0.2f) return 0;
+    float last = -1e9f, second = -1e9f;
+    for (int j = 0; j < m->num_players; j++) {
+        const Player *o = &m->players[j];
+        if (o->team == q->team || !active(o)) continue;
+        float ox = o->x * s;
+        if (ox > last) { second = last; last = ox; }
+        else if (ox > second) second = ox;
+    }
+    return qx > second + 0.3f;
+}
+
 void pass_to_point(Match *m, int pi, int receiver, float tx, float tz, float loft)
 {
     Player *p = &m->players[pi];
@@ -378,6 +407,7 @@ void pass_to_point(Match *m, int pi, int receiver, float tx, float tz, float lof
     b->target_z = tz;
     b->receiver_timer = 2.0f;
     stats_of(m, pi)->passes++;
+    m->offside_player = receiver >= 0 && offside_position(m, receiver, p->x) ? receiver : -1;
 }
 
 /* charge : 0..1 (jauge du joueur humain) ; l'IA tire a 0.8, la puissance d'origine. */
@@ -1178,9 +1208,15 @@ static void ai_field_target_raw(Match *m, int pi, float *tx, float *tz, float *s
         if (mk >= 0) {
             Player *o = &m->players[mk];
             float own_x = -s * m->hl;
-            float gx = own_x - o->x, gz = -o->z, gl = sqrtf(gx * gx + gz * gz) + 0.01f;
-            *tx = clampf(o->x + gx / gl * 1.2f + (b->x - o->x) * 0.08f, -m->hl + 1.5f, m->hl - 1.5f);
-            *tz = clampf(o->z + gz / gl * 1.2f + (b->z - o->z) * 0.08f, -m->hw + 1.0f, m->hw - 1.0f);
+            /* suivi des appels (7.0) : l'IA attentive (Difficile, Legende, ou equipe du joueur) lit la course */
+            float ox = o->x, oz = o->z;
+            if (o->run_timer > 0.0f && (p->team == 0 || m->settings.difficulty >= DIFF_HARD)) {
+                ox = o->x * 0.4f + o->run_x * 0.6f;
+                oz = o->z * 0.4f + o->run_z * 0.6f;
+            }
+            float gx = own_x - ox, gz = -oz, gl = sqrtf(gx * gx + gz * gz) + 0.01f;
+            *tx = clampf(ox + gx / gl * 1.2f + (b->x - ox) * 0.08f, -m->hl + 1.5f, m->hl - 1.5f);
+            *tz = clampf(oz + gz / gl * 1.2f + (b->z - oz) * 0.08f, -m->hw + 1.0f, m->hw - 1.0f);
             /* depasse par l'action (le ballon est plus pres de notre but que lui) : repli au sprint */
             *speed = (p->x - b->x) * s > 1.5f ? ai_sprint(m, p, AI_SPEED * 0.95f) : run_speed(m, p, AI_SPEED * 0.95f);
             return;
@@ -1668,6 +1704,40 @@ static void deflect_ball(Match *m, int pi)
     m->ev_x = b->x;
 }
 
+/* Controle oriente (7.0) : a la reception, le joueur humain qui tient une direction oriente sa premiere
+ * touche ; avec R, il pousse le ballon loin dans sa course (plus risque, plus rapide). */
+static void oriented_control(Match *m, int ci)
+{
+    Ball *b = &m->ball;
+    Player *c = &m->players[ci];
+    if (ci != m->human || !cur_in || m->setpiece || m->so_live) return;
+    if (m->oriented_timer > 0.0f && m->oriented_player == ci) return;
+    float mx = cur_in->move_x, mz = cur_in->move_z, l = sqrtf(mx * mx + mz * mz);
+    if (l < 0.35f) return;
+    mx /= l; mz /= l;
+    float ctl = A(c, ATTR_CONTROL);
+    /* demi-tour complet : plus difficile, la touche est moins propre */
+    float turn = mx * sinf(c->face) + mz * cosf(c->face);
+    m->oriented_player = ci;
+    m->oriented_timer = 0.7f;
+    c->face = atan2f(mx, mz);
+    if (cur_in->sprint && c->stamina > 0.1f) {
+        float push = (5.5f + 2.5f * ctl) * (turn < -0.3f ? 0.8f : 1.0f);
+        b->vx = mx * push; b->vz = mz * push; b->vy = 0.0f;
+        rotate(&b->vx, &b->vz, (rnd(m) - 0.5f) * 0.35f * (1.1f - ctl));
+        b->controller = -1;
+        c->kick_cooldown = 0.18f;
+        c->vx = mx * fmaxf(4.0f, sqrtf(c->vx * c->vx + c->vz * c->vz));
+        c->vz = mz * fmaxf(4.0f, sqrtf(c->vx * c->vx + c->vz * c->vz));
+        highlight(m, HL_ORIENTED, ci);
+    } else {
+        /* touche courte : ballon place devant le pied, dans la nouvelle direction */
+        b->vx = mx * 2.2f + c->vx * 0.3f;
+        b->vz = mz * 2.2f + c->vz * 0.3f;
+        b->vy = 0.0f;
+    }
+}
+
 static void resolve_control(Match *m)
 {
     Ball *b = &m->ball;
@@ -1830,8 +1900,22 @@ static void resolve_control(Match *m)
             b->controller = -1;
         }
     }
+    if (b->controller >= 0 && b->controller != m->last_controller && b->controller == m->offside_player &&
+        b->last_was_pass && b->last_team == m->players[b->controller].team) {
+        /* hors-jeu : coup franc indirect pour l'adversaire a l'endroit du receveur */
+        Player *c = &m->players[b->controller];
+        int t = 1 - c->team;
+        m->offsides[c->team]++;
+        m->offside_player = -1;
+        highlight(m, HL_OFFSIDE, b->controller);
+        m->last_controller = -1;
+        start_restart(m, RESTART_FREEKICK, t, clampf(c->x, -m->hl + 1.0f, m->hl - 1.0f),
+                      clampf(c->z, -m->hw + 0.8f, m->hw - 0.8f), -1);
+        return;
+    }
     if (b->controller >= 0 && b->controller != m->last_controller) {
         Player *c = &m->players[b->controller];
+        if (b->controller != m->offside_player) m->offside_player = -1;
         if (b->last_was_pass && b->last_kicker >= 0 && m->players[b->last_kicker].team == c->team &&
             b->last_kicker != b->controller)
             stats_of(m, b->last_kicker)->passes_ok++;
@@ -1841,6 +1925,7 @@ static void resolve_control(Match *m)
         m->shot_live = 0;
         m->events |= EV_TOUCH;
         m->ev_x = b->x;
+        oriented_control(m, b->controller);
     }
     m->last_controller = b->controller;
 }
@@ -1931,6 +2016,14 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
         if (in->shoot && m->shot_charge < 0.0f) m->shot_charge = 0.0f;   /* debut de la jauge */
         if (m->shot_charge >= 0.0f) {
             /* maintenir pour charger, relacher pour tirer ; tir automatique jauge pleine */
+            if (in->pass && p->skill_cooldown <= 0.0f) {
+                /* feinte de frappe (7.0) : tir arme puis passe pendant la charge, le joueur s'arrete et repart */
+                m->shot_charge = -1.0f;
+                do_skill_type(m, i, *dirx, *dirz, SKILL_FAKE);
+                highlight(m, HL_FAKE_SHOT, i);
+                if (p->skill_timer > 0.0f) *skip = 1;
+                return;
+            }
             if (in->shoot_held && m->shot_charge < 1.0f) {
                 m->shot_charge = fminf(1.0f, m->shot_charge + m->frame_dt * 1.7f);
                 *speed *= 0.8f;
@@ -1977,6 +2070,26 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
             } else {
                 kick(m, i, ax, az, m->assist_pass == 2 ? 13.0f : 11.0f, 0.5f);
             }
+        } else if (in->cross && in->switch_held) {
+            /* L + centre (7.0) : appel en profondeur commande, le coequipier le mieux place part dans le dos
+             * de la defense sans que le porteur lache le ballon */
+            float sd = attack_dir(p->team);
+            int best = -1;
+            float bs = -1e9f;
+            for (int j = 0; j < m->num_players; j++) {
+                Player *q = &m->players[j];
+                if (j == i || q->team != p->team || q->role != ROLE_FIELD || !active(q) || j == m->human2) continue;
+                float sc = q->x * sd - fabsf(q->z - p->z) * 0.3f;
+                if (sc > bs) { bs = sc; best = j; }
+            }
+            if (best >= 0) {
+                Player *q = &m->players[best];
+                q->run_timer = 2.6f;
+                q->run_x = clampf(q->x + sd * 9.0f, -m->hl + 2.0f, m->hl - 2.0f);
+                q->run_z = clampf(q->z * 0.7f, -m->hw + 1.5f, m->hw - 1.5f);
+                highlight(m, HL_RUN_CALL, best);
+            }
+            dribble(m, i);
         } else if (in->cross) {
             /* centre depuis un couloir, sinon passe lobee dans la direction visee (manuel : toujours vise) */
             if (m->assist_pass == 2 || !try_cross(m, i)) {
@@ -2520,6 +2633,7 @@ static void match_step(Match *m, const InputState *in, const InputState *in2, fl
         m->press_mate[t] = m->press_next[t]; m->press_next[t] = -1;
         if (m->keeper_rush[t] > 0.0f) m->keeper_rush[t] -= dt;
     }
+    if (m->oriented_timer > 0.0f) m->oriented_timer -= dt;
     if (m->human >= 0 && m->ball.controller != m->human) m->shot_charge = -1.0f;
     if (m->human2 >= 0 && m->ball.controller != m->human2) m->shot_charge2 = -1.0f;
     if (m->call_flash > 0.0f) m->call_flash -= dt;

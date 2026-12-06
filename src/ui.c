@@ -267,7 +267,8 @@ static void comment_update(const Match *m, float dt)
         [HL_VOLLEY] = "Reprise de volée de %s !", [HL_YELLOW] = "Carton jaune pour %s",
         [HL_RED] = "Carton rouge : %s exclu !", [HL_PUNCH] = "%s boxe le ballon",
         [HL_SMOTHER] = "%s plonge dans les pieds !", [HL_CHIP] = "Piqué de %s !",
-        [HL_GIVE_GO] = "Une-deux pour %s", [HL_ADVANTAGE] = "Avantage ! %s peut continuer",
+        [HL_GIVE_GO] = "Une-deux pour %s", [HL_RUN_CALL] = "Appel en profondeur de %s",
+        [HL_ORIENTED] = "Contrôle orienté de %s", [HL_OFFSIDE] = "Hors-jeu de %s", [HL_FAKE_SHOT] = "Feinte de frappe de %s", [HL_ADVANTAGE] = "Avantage ! %s peut continuer",
         [HL_COUNTER] = "Contre-attaque menée par %s !", [HL_FOULS] = "Jaune pour %s : trop de fautes",
     };
     const char *f = fmt[m->highlight];
@@ -681,7 +682,7 @@ static void start_exhibition(void)
 /* ---------- reglages d'exhibition ---------- */
 
 enum { ROW_HOME, ROW_AWAY, ROW_FORMAT, ROW_GOALS, ROW_SURFACE, ROW_DURATION, ROW_DIFFICULTY,
-       ROW_BOUNDS, ROW_FOULS, ROW_WEATHER, ROW_START, ROW_COUNT };
+       ROW_BOUNDS, ROW_FOULS, ROW_OFFSIDE, ROW_WEATHER, ROW_START, ROW_COUNT };
 static const char *const weather_labels[WEATHER_COUNT] = { "Temps clair", "Pluie", "Vent de poussière", "Soirée" };
 static const int durations[] = { 2, 3, 5, 8 };
 #define DURATION_COUNT 4
@@ -714,6 +715,7 @@ static void change_setting(int row, int delta)
     case ROW_DIFFICULTY: s->difficulty = (Difficulty)wrap(s->difficulty + delta, DIFF_COUNT); break;
     case ROW_BOUNDS:     s->bounds = (Bounds)wrap(s->bounds + delta, 2); break;
     case ROW_FOULS:      s->fouls = !s->fouls; break;
+    case ROW_OFFSIDE:    s->offside = !s->offside; break;
     case ROW_WEATHER:    s->weather = wrap(s->weather + delta, WEATHER_COUNT); break;
     default: return;
     }
@@ -779,6 +781,9 @@ static const char *setting_label(int row, char *buf, int n)
     case ROW_DIFFICULTY: return TR(diffs[s->difficulty]);
     case ROW_BOUNDS:     return TR(s->bounds == BOUNDS_WALLS ? S_WALLS : S_OUTS);
     case ROW_FOULS:      return TR(s->fouls ? S_YES : S_NO);
+    case ROW_OFFSIDE:
+        if (s->offside && (s->bounds != BOUNDS_OUTS || s->team_size < 4)) return "Oui (sorties, 4v4 et +)";
+        return TR(s->offside ? S_YES : S_NO);
     case ROW_WEATHER:    return weather_labels[clampi(s->weather, 0, WEATHER_COUNT - 1)];
     default:             return "";
     }
@@ -1832,20 +1837,21 @@ void ui_draw(float dt, float fps)
 
     case SCREEN_EXHIBITION: {
         static const StrId names[ROW_COUNT] = { S_HOME, S_AWAY, S_FORMAT, S_GOALS, S_SURFACE, S_DURATION,
-                                                S_DIFFICULTY, S_BOUNDS, S_FOULS, S_FOULS, S_START_MATCH };
+                                                S_DIFFICULTY, S_BOUNDS, S_FOULS, S_FOULS, S_FOULS, S_START_MATCH };
         char buf[48];
         draw_backdrop(dt);
         /* fenetre des reglages a gauche */
         draw_panel(8, 10, 316, 238);
         render_text(20, 18, 2, ACCENT, TR(S_EXHIBITION));
         for (int i = 0; i < ROW_COUNT; i++) {
-            int y = 42 + i * 18;
+            int y = 40 + i * 17;
             int sel = i == cursor;
             if (i == ROW_START) {
                 if (sel) draw_select(16, y - 2, 300, 20);
                 render_text(166 - render_text_width(TR(names[i]), 2) / 2, y, 2, sel ? ACCENT : WHITE, TR(names[i]));
             } else {
-                draw_row(y, sel, i == ROW_WEATHER ? "Météo" : TR(names[i]), setting_label(i, buf, sizeof buf), 24, 308);
+                draw_row(y, sel, i == ROW_WEATHER ? "Météo" : i == ROW_OFFSIDE ? "Hors-jeu" : TR(names[i]),
+                         setting_label(i, buf, sizeof buf), 24, 308);
             }
         }
         draw_versus(330, 10, 142, 238);
