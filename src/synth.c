@@ -148,6 +148,9 @@ static void handle_event(const Event *e)
     case SFX_MENU_OK: start_voice(V_BLIP, 0, 0.14f, 0.22f, 18.0f, 660.0f, 1320.0f, 0.0f, 0); break;
     case SFX_CHANT_CLAP: chant_kind = 1; chant_step = 0; chant_sample = 0; chant_amp = 0.5f + 0.5f * s; break;
     case SFX_CHANT_SING: chant_kind = 2; chant_step = 0; chant_sample = 0; chant_amp = 0.5f + 0.5f * s; break;
+    case SFX_CHANT_DRUMS: chant_kind = 3; chant_step = 0; chant_sample = 0; chant_amp = 0.5f + 0.5f * s; break;
+    case SFX_CHANT_WHISTLES: chant_kind = 4; chant_step = 0; chant_sample = 0; chant_amp = 0.5f + 0.5f * s; break;
+    case SFX_CHANT_VICTORY: chant_kind = 5; chant_step = 0; chant_sample = 0; chant_amp = 0.5f + 0.5f * s; break;
     default: break;
     }
 }
@@ -204,6 +207,38 @@ static void chant_tick(void)
     if (chant_kind == 1 && claps[st]) {
         for (int k = 0; k < 3; k++)    /* plusieurs mains, legerement decalees */
             start_voice(V_CLAP, 0, 0.09f, 0.20f * chant_amp, 45.0f, 1200.0f + 300.0f * k, 900.0f, -0.6f + 0.6f * k, k);
+    } else if (chant_kind == 3) {
+        /* tambours : boum . boum . boum-boum-boum, deux fois, puis "al-lez !" a pleine voix */
+        static const unsigned char drums[32] = { 2,0,0,0, 1,0,0,0, 2,0,1,0, 1,0,0,0, 2,0,0,0, 1,0,0,0,
+                                                 2,0,1,0, 1,0,1,0 };
+        if (drums[st]) start_voice(V_DRUM, 0, 0.28f, (drums[st] == 2 ? 0.30f : 0.20f) * chant_amp, 14.0f,
+                                   drums[st] == 2 ? 95.0f : 130.0f, 50.0f, -0.2f, 0);
+        if (st == 24 || st == 28) {
+            float f = st == 24 ? 392.0f : 494.0f;
+            start_voice(V_SING, 0, 0.45f, 0.10f * chant_amp, 2.5f, f, f, -0.4f, 0);
+            start_voice(V_SING, 0, 0.45f, 0.08f * chant_amp, 2.5f, f * 1.005f, f, 0.4f, 1);
+            start_voice(V_SING, 0, 0.45f, 0.06f * chant_amp, 2.5f, f * 0.5f, f * 0.5f, 0.0f, 2);
+        }
+    } else if (chant_kind == 4) {
+        /* sifflets : coups de sifflet a la bouche, epars, qui retombent */
+        static const unsigned char when[32] = { 1,0,1,0, 0,1,0,0, 1,0,0,1, 0,1,0,0, 1,0,1,0, 0,0,1,0,
+                                                0,1,0,0, 1,0,0,0 };
+        if (when[st]) {
+            float f = 2300.0f + 140.0f * (float)((st * 7) % 9);
+            float pan = -0.7f + 0.15f * (float)((st * 5) % 10);
+            start_voice(V_WHISTLE, 0, 0.32f, 0.06f * chant_amp, 2.0f, f, f * 0.82f, pan, 2);
+        }
+    } else if (chant_kind == 5) {
+        /* victoire : melodie montante sur la grosse caisse */
+        static const float vict[32] = { 392.0f,0,440.0f,0, 494.0f,0,0,0, 494.0f,0,523.0f,0, 494.0f,0,440.0f,0,
+                                        392.0f,0,440.0f,0, 494.0f,0,587.0f,0, 523.0f,0,0,0, 494.0f,0,0,0 };
+        if (st % 4 == 0) start_voice(V_DRUM, 0, 0.25f, 0.24f * chant_amp, 14.0f, 100.0f, 50.0f, 0.0f, 0);
+        if (vict[st] > 0.0f) {
+            float f = vict[st];
+            start_voice(V_SING, 0, 0.42f, 0.10f * chant_amp, 2.5f, f, f * 0.995f, -0.4f, 0);
+            start_voice(V_SING, 0, 0.42f, 0.08f * chant_amp, 2.5f, f * 1.006f, f, 0.4f, 1);
+            start_voice(V_SING, 0, 0.42f, 0.06f * chant_amp, 2.5f, f * 0.5f, f * 0.5f, 0.0f, 2);
+        }
     } else if (chant_kind == 2 && sing[st] > 0.0f) {
         float f = sing[st];
         start_voice(V_SING, 0, 0.5f, 0.11f * chant_amp, 2.5f, f, f * 0.99f, -0.4f, 0);

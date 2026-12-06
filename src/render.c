@@ -1856,6 +1856,21 @@ static void update_camera(const Match *m, float dt)
             ex = tx - side * 2.6f; ey = 1.7f; ez = tz + 4.2f;
             break;
         }
+        case REPLAY_CAM_SPIDER:    /* camera suspendue au-dessus de l'action, presque a la verticale */
+            ty = 0.3f;
+            ex = tx - side * 1.5f; ey = 13.0f; ez = tz + 3.5f;
+            break;
+        case REPLAY_CAM_KEEPER:    /* sur la ligne de but, a hauteur du gardien : la frappe arrive droit dessus */
+            /* decale d'un poteau pour ne pas filmer le dos du gardien, place sur l'axe ballon-but */
+            ex = side * (m->hl - 0.25f); ey = 1.7f; ez = (m->ball.z >= 0.0f ? -1.0f : 1.0f) * m->goal_hw * 0.8f;
+            break;
+        case REPLAY_CAM_ORBIT: {   /* tourne lentement autour du ballon */
+            static float orbit;
+            orbit += dt * 0.7f;
+            if (orbit > 6.2832f) orbit -= 6.2832f;
+            ex = tx + cosf(orbit) * 6.0f; ey = 2.6f; ez = tz + sinf(orbit) * 6.0f;
+            break;
+        }
         default:                   /* basse et proche, en diagonale depuis le cote du but */
             ex = tx + side * 5.5f; ey = 3.2f; ez = tz + 8.5f;
             break;

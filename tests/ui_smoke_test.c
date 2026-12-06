@@ -366,6 +366,12 @@ static void test_modes(void)
         if (screen == SCREEN_MODES_TROPHY) { trophies++; for (int k = 0; k < 2000 && screen == SCREEN_MODES_TROPHY; k++) frame(k % 60 == 0 ? K_X : K_NONE, 0, 0, 0); }
     }
     CHECK(screen == SCREEN_MODES || screen == SCREEN_CUP, "coupe terminee (%d)", screen);
+    {
+        int sum = game.score[0] + game.score[1];
+        CHECK(game.goal_count <= sum && (sum == 0 || game.goal_count > 0), "journal des buts (%d buts, %d notes)", sum, game.goal_count);
+        for (int g = 0; g < game.goal_count; g++)
+            CHECK(game.goal_log[g].team <= 1 && game.goal_log[g].sec <= 15 * 60 + 60, "but %d bien date", g);
+    }
     CHECK(options.stat_matches > matches_before && (options.achievements & 0x1FFFFu) == options.achievements,
           "statistiques globales comptees (%d)", options.stat_matches);
     go_main();
@@ -386,8 +392,32 @@ static void test_modes(void)
     go_main();
 }
 
+static void test_chants(void)
+{
+    /* chants selon le score (7.0) : public de l'equipe 0 */
+    static Match m;
+    MatchSettings st;
+    settings_default(&st);
+    st.duration_min = 3;
+    match_init(&m, &st, NULL, NULL, 5u);
+    m.time_left = 150.0f;
+    m.score[0] = 3; m.score[1] = 0;
+    int vict = 0, whist = 0, drums = 0;
+    for (unsigned k = 0; k < 6; k++) vict += crowd_chant_choice(&m, 0, k) == SFX_CHANT_VICTORY;
+    m.score[0] = 0; m.score[1] = 2;
+    for (unsigned k = 0; k < 6; k++) whist += crowd_chant_choice(&m, 0, k) == SFX_CHANT_WHISTLES;
+    m.score[0] = 1; m.score[1] = 1; m.time_left = 20.0f;
+    for (unsigned k = 0; k < 6; k++) drums += crowd_chant_choice(&m, 0, k) == SFX_CHANT_DRUMS;
+    m.time_left = 150.0f;
+    int calm = crowd_chant_choice(&m, 0, 1) == SFX_CHANT_CLAP;
+    CHECK(vict > 0 && whist > 0 && drums > 0 && calm, "chants selon le score (%d %d %d %d)", vict, whist, drums, calm);
+    m.score[0] = 2; m.score[1] = 1; m.last_scorer_team = 0;
+    CHECK(crowd_chant_choice(&m, 1, 0) == SFX_CHANT_SING, "chant apres un but");
+}
+
 int main(void)
 {
+    test_chants();
     ui_init(1234);
     CHECK(screen == SCREEN_MAIN, "ecran de depart");
     for (int i = 0; i < 10; i++) { press(K_DOWN); }   /* parcours du menu */

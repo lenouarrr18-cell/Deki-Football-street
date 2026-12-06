@@ -125,6 +125,8 @@ void modes_draw_hud(void);
 void modes_match_finished(void);
 /* Statistiques globales et succes apres un match contre l'IA (exhibition et modes, 7.0). */
 void records_match_end(int count_stats);
+/* Chant de tribune selon le score et le chrono (7.0). */
+SfxId crowd_chant_choice(const Match *m, int after_goal, unsigned int salt);
 void modes_after_result(void);
 void modes_quit_match(void);
 const char *modes_result_title(int winner);     /* NULL : titre habituel */
@@ -136,6 +138,8 @@ void modes_replay(void);
 void tv_match_start(MatchContext ctx);          /* appele par start_game : avant-match au premier tour */
 void tv_cancel_intro(void);                      /* entrainement, tirs au but : pas d'avant-match */
 void tv_set_title(const char *title);           /* titre de l'avant-match (competition, journee) */
+const char *tv_title(void);
+float ui_screen_age(void);                     /* temps depuis l'ouverture de l'ecran (animations) */
 int tv_update(const InputState *in, float dt);  /* 1 tant qu'une sequence occupe l'ecran du match */
 int tv_active(void);
 void tv_draw(float dt);

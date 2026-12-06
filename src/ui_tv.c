@@ -66,6 +66,7 @@ static void freeze_copy(const Match *m)
 static int tv_on(void) { return options.tv && !modes_net_active(); }
 
 void tv_set_title(const char *t) { snprintf(title, sizeof title, "%s", t); }
+const char *tv_title(void) { return title; }
 
 void tv_match_start(MatchContext ctx)
 {

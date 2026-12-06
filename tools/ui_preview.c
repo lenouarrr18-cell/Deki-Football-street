@@ -493,6 +493,12 @@ int main(int argc, char **argv)
     for (int k = 0; k < 2; k++) { in.down = 1; step(&in); in.down = 0; step(&in); }
     for (int k = 0; k < 40; k++) step(&in);
     snap(argv[1], "palmares");
+    /* apres-match detaille (7.0) : le match des captures precedentes */
+    memset(&in, 0, sizeof in);
+    go(SCREEN_RESULT);
+    in.square = 1; step(&in); in.square = 0;
+    for (int k = 0; k < 40; k++) step(&in);
+    snap(argv[1], "resultat-details");
     career_captures(argv[1], &in);
     return 0;
 }

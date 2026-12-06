@@ -336,6 +336,51 @@ static void stadium_shots(int surface, const char *tag)
     for (int k = 0; k < 3; k++) step(&in);
 }
 
+/* Nouveautes 7.0 : stade des champions, ballon en or, nouveaux angles de ralenti, gestes acrobatiques. */
+static void v7_scenes(void)
+{
+    InputState in;
+    memset(&in, 0, sizeof in);
+    options.exhibition.surface = SURFACE_SYNTHETIC;
+    options.exhibition.bounds = BOUNDS_OUTS;
+    options.exhibition.team_size = 5;
+    options.crowd = 2;
+    options.stadium = 4;
+    render_set_ambience(4, 2, 0xFFD020);
+    render_set_ball_style(3);
+    cursor = MAIN_EXHIBITION; in.confirm = 1; step(&in);
+    in.start = 1; step(&in);
+    in.confirm = 1; step(&in);
+    for (int k = 0; k < 30; k++) step(&in);
+    game.state = STATE_PLAYING; game.setpiece = 0;
+    game.ball.x = game.hl - 5.0f; game.ball.z = 1.0f; game.ball.y = 0.11f;
+    game.ball.vx = game.ball.vz = game.ball.vy = 0.0f; game.ball.controller = -1;
+    game.players[2].x = game.hl - 5.6f; game.players[2].z = 0.8f;
+    stadium_render(90);
+    snap("v7_stade_champions");
+    static const int cams[3] = { REPLAY_CAM_SPIDER, REPLAY_CAM_KEEPER, REPLAY_CAM_ORBIT };
+    static const char *const names[3] = { "v7_ralenti_aerien", "v7_ralenti_gardien", "v7_ralenti_tournant" };
+    for (int c = 0; c < 3; c++) {
+        render_set_replay_camera(cams[c]);
+        stadium_render(40);
+        snap(names[c]);
+    }
+    /* retourne et ciseau, vus en gros plan */
+    Player *p = &game.players[2];
+    game.ball.x = p->x + 0.3f; game.ball.y = 1.4f; game.ball.z = p->z;
+    p->face = 3.14159f;
+    p->acro_kind = 1; p->acro_timer = ACRO_ANIM * 0.55f;
+    render_set_replay_camera(REPLAY_CAM_CLOSE);
+    stadium_render(30);
+    snap("v7_retourne");
+    p->face = 0.0f; p->acro_kind = 2; p->acro_timer = ACRO_ANIM * 0.5f;
+    stadium_render(30);
+    snap("v7_ciseau");
+    render_set_replay_camera(0);
+    render_set_ball_style(0);
+    options.stadium = 0;
+}
+
 int main(int argc, char **argv)
 {
     dir = argc > 1 ? argv[1] : ".";
@@ -348,6 +393,7 @@ int main(int argc, char **argv)
     if (argc > 2 && strcmp(argv[2], "balles") == 0) { set_pieces(); return 0; }   /* balles arretees seules */
     if (argc > 2 && strcmp(argv[2], "tele") == 0) { tv_scenes(); return 0; }       /* presentation tele seule */
     if (argc > 2 && strcmp(argv[2], "quatre") == 0) { v4_scenes(); return 0; }     /* nouveautes 4.0 */
+    if (argc > 2 && strcmp(argv[2], "sept") == 0) { v7_scenes(); return 0; }       /* nouveautes 7.0 */
     if (argc > 2 && strcmp(argv[2], "vite") == 0) {                                  /* apercu rapide du rendu */
         snap("scene_menu");
         play(SURFACE_DIRT, BOUNDS_WALLS, "scene_terre", 0);

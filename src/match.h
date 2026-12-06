@@ -63,6 +63,8 @@ void team_setup_from_club(TeamSetup *t, const ClubData *club, int team_size, int
 
 typedef enum { ROLE_GOALKEEPER = 0, ROLE_FIELD = 1 } PlayerRole;
 
+#define MATCH_GOAL_LOG 16       /* buts memorises pour le resume d'apres-match */
+
 typedef struct {
     uint8_t goals, assists, shots, passes, passes_ok, tackles, saves, fouls;
     uint8_t interceptions, shots_on, cards, reds;
@@ -237,6 +239,8 @@ typedef struct {
     int long_goal;          /* le dernier but comptait double (but de loin) */
     int acro_goals[2];      /* buts sur retourne ou ciseau (7.0, succes) */
     int max_deficit[2];     /* plus gros retard au score de chaque equipe (7.0, remontada) */
+    int goal_count;         /* buts du match dans l'ordre (7.0, ecran d'apres-match) */
+    struct { uint8_t team; int8_t squad; uint8_t golden; uint8_t pad; uint16_t sec; } goal_log[MATCH_GOAL_LOG];
 
     RestartType restart_type;
     int restart_team, restart_taker;

@@ -3,6 +3,7 @@
  * entre deux PSP, tournoi de quartier, roi du terrain, defis du jour et matchs a theme.
  * La logique des modes est dans modes.c, le partage de la manette dans coop.c, le reseau dans net.c.
  */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "ui_internal.h"
@@ -1126,8 +1127,11 @@ static void draw_modes_menu(float dt)
     draw_panel(12, 44, 200, 196);
     for (int i = 0; i < MODE_COUNT; i++) {
         int y = 52 + i * 17;
+        /* entree en cascade des lignes (7.0) */
+        float k = fmaxf(0.0f, fminf(1.0f, ui_screen_age() * 6.0f - (float)i * 0.25f));
+        int ox = (int)((1.0f - k) * (1.0f - k) * -40.0f);
         if (i == cursor) draw_select(18, y - 4, 188, 16);
-        render_text(28, y, 1, i == cursor ? WHITE : GREY, mode_names[i]);
+        render_text(28 + ox, y, 1, ui_alpha(i == cursor ? WHITE : GREY, (int)(255.0f * k)), mode_names[i]);
     }
     draw_window(222, 44, 246, 196, mode_names[cursor]);
     for (int k = 0; k < 3; k++) render_text(234, 72 + k * 14, 1, WHITE, mode_desc[cursor][k]);

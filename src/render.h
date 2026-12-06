@@ -33,7 +33,8 @@ void render_set_ambience(int stadium, int crowd, uint32_t banner);
 /* Couleurs du ballon (7.0, recompenses) : 0 classique, 1 retro, 2 fluo, 3 or. */
 void render_set_ball_style(int style);
 /* Camera de ralenti : 0 = camera du match, sinon un angle REPLAY_CAM_*. */
-enum { REPLAY_CAM_OFF, REPLAY_CAM_SIDE, REPLAY_CAM_GOAL, REPLAY_CAM_HIGH, REPLAY_CAM_CLOSE, REPLAY_CAM_COUNT };
+enum { REPLAY_CAM_OFF, REPLAY_CAM_SIDE, REPLAY_CAM_GOAL, REPLAY_CAM_HIGH, REPLAY_CAM_CLOSE,
+       REPLAY_CAM_SPIDER, REPLAY_CAM_KEEPER, REPLAY_CAM_ORBIT, REPLAY_CAM_COUNT };   /* 7.0 : aerienne, gardien, tournante */
 void render_set_replay_camera(int mode);
 /* Camera de survol (5.0) : fond des menus, elle tourne lentement autour du stade. */
 void render_set_flyover(int on);

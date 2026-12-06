@@ -1408,6 +1408,16 @@ static void score_goal(Match *m, int scorer_team)
     }
     for (int t = 0; t < 2; t++)
         if (m->score[1 - t] - m->score[t] > m->max_deficit[t]) m->max_deficit[t] = m->score[1 - t] - m->score[t];
+    if (m->goal_count < MATCH_GOAL_LOG) {
+        int el = (int)((float)m->settings.duration_min * 60.0f - m->time_left);
+        if (m->golden_goal && !(m->settings.modifiers & MOD_SUDDEN))   /* prolongation d'une minute */
+            el = m->settings.duration_min * 60 + (int)(60.0f - m->time_left);
+        m->goal_log[m->goal_count].team = (uint8_t)scorer_team;
+        m->goal_log[m->goal_count].squad = (int8_t)(k >= 0 && m->players[k].team == scorer_team ? m->players[k].squad_index : -1);
+        m->goal_log[m->goal_count].golden = (uint8_t)(m->golden_goal ? 1 : 0);
+        m->goal_log[m->goal_count].sec = (uint16_t)(el < 0 ? 0 : el > 65535 ? 65535 : el);
+        m->goal_count++;
+    }
     m->celebration = (int)(rnd(m) * 3.0f);
     b->vx = b->vz = 0.0f;
 }

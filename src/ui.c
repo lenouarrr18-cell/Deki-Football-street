@@ -102,8 +102,13 @@ static void draw_wipe(float dt)
     render_quad(t, tc);
 }
 
+/* horloge des animations de menu (7.0) : age de l'ecran courant et temps continu */
+static float screen_age, menu_clock;
+float ui_screen_age(void) { return screen_age; }
+
 void go(Screen s)
 {
+    if (s != screen) screen_age = 0.0f;
     if (s != screen && in_menus(s) && in_menus(screen)) wipe_t = WIPE_TIME;
     if (s == SCREEN_MAIN && screen != SCREEN_MAIN) home_reset_anim();
     screen = s;
@@ -146,12 +151,14 @@ static int card_player = -1, card_red;
 static char goal_comment[64];
 static float quiet_timer;
 static int ambient_i, trailed[2], cue_last, prev_golden, prev_shootout;
+static int acro_seen[2], stakes_said, offside_seen[2];
 
 static void comment_reset(void)
 {
     goal_comment[0] = 0;
     quiet_timer = 0.0f;
     ambient_i = trailed[0] = trailed[1] = cue_last = prev_golden = prev_shootout = 0;
+    acro_seen[0] = acro_seen[1] = stakes_said = offside_seen[0] = offside_seen[1] = 0;
     comment_text[0] = 0;
     comment_timer = card_timer = crowd_boost = 0.0f;
     kickoff_timer = 1.6f;
@@ -181,7 +188,11 @@ static void goal_context(const Match *m)
     const char *team = team_label(m, t);
     int tally = m->scorer >= 0 ? m->teams[t].stats[m->players[m->scorer].squad_index].goals : 0;
     const char *who = m->scorer >= 0 ? m->players[m->scorer].data.name : team;
+    int acro = m->acro_goals[t] > acro_seen[t];
+    acro_seen[t] = m->acro_goals[t];
     if (m->scorer < 0) snprintf(goal_comment, sizeof goal_comment, "Contre son camp ! Cadeau pour %s", team);
+    else if (acro) snprintf(goal_comment, sizeof goal_comment, "But acrobatique de %s ! Somptueux", who);
+    else if (m->long_goal) snprintf(goal_comment, sizeof goal_comment, "De loin ! Le but de %s compte double", who);
     else if (tally >= 3) snprintf(goal_comment, sizeof goal_comment, "Coup du chapeau pour %s !", who);
     else if (trailed[t] && st == so + 1) snprintf(goal_comment, sizeof goal_comment, "Quel retournement de %s !", team);
     else if (tally == 2) snprintf(goal_comment, sizeof goal_comment, "Doublé de %s !", who);
@@ -206,6 +217,28 @@ static void comment_ambient(const Match *m)
                                             "Les entraîneurs donnent de la voix", "Le match cherche son rythme" };
     int dom = v[0][0] >= 62 ? 0 : v[1][0] >= 62 ? 1 : -1;
     int lead = m->score[0] > m->score[1] ? 0 : m->score[1] > m->score[0] ? 1 : -1;
+    /* enjeu du match (mode, journee, finale) : une fois, au premier temps calme */
+    const char *title = tv_title();
+    if (!stakes_said && title && title[0] && strcmp(title, "Match amical") != 0) {
+        stakes_said = 1;
+        snprintf(buf, sizeof buf, "Enjeu : %s", title);
+        comment_say(buf);
+        return;
+    }
+    /* infériorite numerique (exclusion temporaire) */
+    for (int t = 0; t < 2; t++) {
+        int out = 0;
+        for (int i = 0; i < m->num_players; i++) out += m->players[i].team == t && m->players[i].sinbin_timer > 0.0f;
+        if (out > 0) { snprintf(buf, sizeof buf, "%s joue en infériorité numérique", team_label(m, t)); comment_say(buf); return; }
+    }
+    /* piege du hors-jeu : la defense adverse monte bien */
+    for (int t = 0; t < 2; t++)
+        if (m->offsides[t] >= 2 && m->offsides[t] > offside_seen[t]) {
+            offside_seen[t] = m->offsides[t];
+            snprintf(buf, sizeof buf, "%s tombe encore dans le piège du hors-jeu", team_label(m, t));
+            comment_say(buf);
+            return;
+        }
     switch (ambient_i++ % 4) {
     case 0:
         if (dom >= 0) { snprintf(buf, sizeof buf, "%s confisque le ballon", team_label(m, dom)); comment_say(buf); return; }
@@ -443,7 +476,28 @@ static void update_crowd(const Match *m)
     if (close < 0.0f) close = 0.0f;
     static const float density[3] = { 0.6f, 1.0f, 1.3f };
     float k = density[clampi(options.crowd, 0, 2)];
-    synth_set_crowd(fminf(0.8f, (0.10f + 0.25f * close + crowd_boost) * k));
+    /* humeur du public (7.0) : il se tait quand son equipe (0) est largement menee, s'enflamme en fin de match serree */
+    int diff = m->score[0] - m->score[1];
+    float total = m->settings.duration_min * 60.0f;
+    float mood = diff <= -2 ? 0.7f : 1.0f;
+    if (!m->training && diff >= -1 && diff <= 1 && (m->golden_goal || m->time_left < total * 0.2f)) mood = 1.25f;
+    synth_set_crowd(fminf(0.8f, (0.10f + 0.25f * close + crowd_boost) * k * mood));
+}
+
+/* Chant selon le score (7.0) : le public est celui de l'equipe 0 (a domicile).
+ * Large avance : chant de victoire ; mene de deux buts : sifflets ; fin serree : tambours. */
+SfxId crowd_chant_choice(const Match *m, int after_goal, unsigned int salt)
+{
+    int diff = m->score[0] - m->score[1];
+    float total = m->settings.duration_min * 60.0f;
+    int late = !m->training && (m->golden_goal || m->time_left < fmaxf(45.0f, total * 0.2f));
+    if (after_goal) return m->last_scorer_team == 1 && diff <= -2 ? SFX_CHANT_WHISTLES :
+                           diff >= 2 ? SFX_CHANT_VICTORY : SFX_CHANT_SING;
+    if (diff >= 2) return salt % 2 ? SFX_CHANT_VICTORY : SFX_CHANT_SING;
+    if (diff <= -2) return salt % 3 ? SFX_CHANT_WHISTLES : SFX_CHANT_CLAP;
+    if (late && diff >= -1 && diff <= 1) return salt % 3 ? SFX_CHANT_DRUMS : SFX_CHANT_CLAP;
+    if (diff == 1) return salt % 2 ? SFX_CHANT_SING : SFX_CHANT_CLAP;
+    return SFX_CHANT_CLAP;
 }
 
 /* Chants de tribune (4.0) : claps reguliers, chant "o-le" quand l'equipe mene ou vient de marquer. */
@@ -457,12 +511,13 @@ static void crowd_chants(const Match *m, float dt)
     chant_timer -= dt;
     if (chant_timer > 0.0f) return;
     float strength = 0.45f + 0.25f * (float)clampi(options.crowd, 0, 2);
-    int leading = m->score[0] != m->score[1];
-    synth_play(chant_after_goal || (leading && (seed_counter + (unsigned)m->time_left) % 2) ? SFX_CHANT_SING : SFX_CHANT_CLAP,
-               strength, 0.0f);
+    SfxId id = crowd_chant_choice(m, chant_after_goal, seed_counter + (unsigned)m->time_left);
+    synth_play(id, strength, 0.0f);
     chant_after_goal = 0;
     static const float gap[3] = { 45.0f, 26.0f, 16.0f };
     chant_timer = gap[clampi(options.crowd, 0, 2)] + (float)((seed_counter * 7u + (unsigned)(m->time_left * 10.0f)) % 9u);
+    /* fin de match serree : la tribune ne lache plus */
+    if (id == SFX_CHANT_DRUMS) chant_timer *= 0.45f;
 }
 
 /* ---------- match de demonstration ---------- */
@@ -567,19 +622,32 @@ void draw_window(int x, int y, int w, int h, const char *title)
 void draw_screen_title(const char *title, const char *sub)
 {
     int tw = render_text_width(title, 2) + 36;
-    ui_slant(-10, 6, tw + 10, 26, 10, RGBA(10, 18, 40, 235), RGBA(4, 8, 20, 245));
-    ui_slant(tw - 4, 6, 6, 26, 10, ACCENT, ui_shade(ACCENT, -50));
-    ui_slant(tw + 6, 6, 3, 26, 10, TEAL, TEAL);
-    render_text(12, 11, 2, WHITE, title);
-    if (sub) render_text(tw + 22, 16, 1, GREY, sub);
+    /* entree du bandeau (7.0) : il glisse depuis la gauche, le sous-titre apparait ensuite */
+    float k = fminf(1.0f, screen_age * 5.0f);
+    k = 1.0f - (1.0f - k) * (1.0f - k);
+    int ox = (int)((1.0f - k) * (float)(-tw - 20));
+    ui_slant(-10 + ox, 6, tw + 10, 26, 10, RGBA(10, 18, 40, 235), RGBA(4, 8, 20, 245));
+    ui_slant(tw - 4 + ox, 6, 6, 26, 10, ACCENT, ui_shade(ACCENT, -50));
+    ui_slant(tw + 6 + ox, 6, 3, 26, 10, TEAL, TEAL);
+    render_text(12 + ox, 11, 2, WHITE, title);
+    float ks = fmaxf(0.0f, fminf(1.0f, screen_age * 4.0f - 0.6f));
+    if (sub && ks > 0.0f) render_text(tw + 22, 16, 1, ui_alpha(GREY, (int)(255.0f * ks)), sub);
 }
 
 /* barre de selection : degrade dore qui s'efface vers la droite, avec un repere a gauche */
 void draw_select(int x, int y, int w, int h)
 {
-    ui_hgrad(x, y, w, h, RGBA(255, 200, 40, 150), RGBA(255, 200, 40, 10));
+    /* respiration lente de la barre et reflet qui la traverse (7.0) */
+    float pulse = 0.5f + 0.5f * sinf(menu_clock * 3.2f);
+    ui_hgrad(x, y, w, h, RGBA(255, 200, 40, 130 + (int)(30.0f * pulse)), RGBA(255, 200, 40, 10));
     render_rect(x, y, 3, h, ACCENT);
     render_rect(x, y, w, 1, RGBA(255, 230, 140, 90));
+    float sweep = fmodf(menu_clock * 0.9f, 1.6f);
+    if (sweep < 1.0f && w > 24) {
+        int sx = x + (int)((float)(w - 24) * sweep);
+        ui_hgrad(sx, y + 1, 12, h - 1, RGBA(255, 255, 255, 0), RGBA(255, 255, 255, 46));
+        ui_hgrad(sx + 12, y + 1, 12, h - 1, RGBA(255, 255, 255, 46), RGBA(255, 255, 255, 0));
+    }
 }
 
 /* titre centre en blanc, encadre de deux bandeaux inclines (dore a gauche, turquoise a droite) */
@@ -1084,7 +1152,8 @@ static int replay_head, replay_count;
 static int replay_on, replay_done, replay_prev_state, replay_pass, replay_angle;
 static float replay_pos, replay_len, replay_blink, replay_angle_t;
 static const char *const angle_names[REPLAY_CAM_COUNT] = { "", "Bord du terrain", "Derrière le but", "Plan large",
-                                                            "Gros plan" };
+                                                            "Gros plan", "Caméra aérienne", "Vue du gardien",
+                                                            "Caméra tournante" };
 
 static int replay_active(void) { return replay_on; }
 
@@ -1151,7 +1220,10 @@ static int replay_update(const InputState *in, float dt)
     if (replay_pos >= replay_len - 1.0f && replay_pass == 0 && replay_len > 90.0f) {
         replay_pass = 1;
         replay_pos = replay_len * 0.6f;
-        replay_angle = replay_angle == REPLAY_CAM_GOAL ? REPLAY_CAM_CLOSE : REPLAY_CAM_GOAL;
+        /* second angle varie d'un but a l'autre (7.0) */
+        static const int second[5] = { REPLAY_CAM_GOAL, REPLAY_CAM_KEEPER, REPLAY_CAM_CLOSE, REPLAY_CAM_SPIDER, REPLAY_CAM_ORBIT };
+        int pick = second[(game.goal_count + (int)(seed_counter % 5u)) % 5];
+        replay_angle = pick == replay_angle ? REPLAY_CAM_GOAL : pick;
         replay_angle_t = 0.0f;
         render_set_replay_camera(replay_angle);
     }
@@ -1503,8 +1575,83 @@ static const char *pause_label(PauseAction a)
 
 /* ---------- resultat ---------- */
 
+static int result_page;  /* ecran de resultat : 0 resume, 1 statistiques detaillees (7.0) */
+
+/* Nom d'un joueur de l'effectif (squad_index) pour les ecrans d'apres-match. */
+static const char *squad_name(int t, int k)
+{
+    if (k < 0 || k >= SQUAD_SIZE) return "?";
+    if (game.teams[t].club) return game.teams[t].club->squad[k].name;
+    for (int i = 0; i < game.num_players; i++)
+        if (game.players[i].team == t && game.players[i].squad_index == k) return game.players[i].data.name;
+    return "?";
+}
+
+static void draw_result_details(void)
+{
+    char buf[64];
+    draw_panel(30, 14, 420, 244);
+    snprintf(buf, sizeof buf, "%s %d - %d %s", game.teams[0].abbr, game.score[0], game.score[1], game.teams[1].abbr);
+    render_text_centered(22, 2, ACCENT, buf);
+    /* --- statistiques comparees --- */
+    unsigned tot[2][12];
+    memset(tot, 0, sizeof tot);
+    float pt = game.possession[0] + game.possession[1];
+    for (int t = 0; t < 2; t++) {
+        for (int k = 0; k < SQUAD_SIZE; k++) {
+            const PlayerStats *st = &game.teams[t].stats[k];
+            tot[t][1] += st->shots; tot[t][2] += st->shots_on; tot[t][3] += st->passes; tot[t][4] += st->passes_ok;
+            tot[t][6] += st->tackles; tot[t][7] += st->interceptions; tot[t][8] += st->saves; tot[t][9] += st->fouls;
+            tot[t][11] += st->cards;
+        }
+        tot[t][0] = pt > 0.0f ? (unsigned)(100.0f * game.possession[t] / pt + 0.5f) : 50u;
+        tot[t][5] = tot[t][3] ? (100u * tot[t][4] + tot[t][3] / 2u) / tot[t][3] : 0u;
+        tot[t][10] = (unsigned)game.offsides[t];
+    }
+    if (pt > 0.0f) tot[1][0] = 100u - tot[0][0];
+    static const char *const labels[12] = { "Possession", "Tirs", "Tirs cadrés", "Passes", "Passes réussies", "Précision",
+                                            "Tacles", "Interceptions", "Arrêts", "Fautes", "Hors-jeu", "Cartons" };
+    int x = 42, w = 236;
+    render_rect(x, 44, 6, 10, render_rgb(game.teams[0].shirt));
+    render_text(x + 10, 45, 1, WHITE, game.teams[0].abbr);
+    render_text(x + w - 10 - render_text_width(game.teams[1].abbr, 1), 45, 1, WHITE, game.teams[1].abbr);
+    render_rect(x + w - 6, 44, 6, 10, render_rgb(game.teams[1].shirt));
+    for (int r = 0; r < 12; r++) {
+        int ry = 60 + r * 15;
+        unsigned a = tot[0][r], b = tot[1][r];
+        render_text(x + (w - render_text_width(labels[r], 1)) / 2, ry, 1, GREY, labels[r]);
+        const char *fmt = r == 0 || r == 5 ? "%u%%" : "%u";
+        snprintf(buf, sizeof buf, fmt, a);
+        render_text(x, ry, 1, a > b ? WHITE : GREY, buf);
+        snprintf(buf, sizeof buf, fmt, b);
+        render_text(x + w - render_text_width(buf, 1), ry, 1, b > a ? WHITE : GREY, buf);
+        float f = a + b > 0 ? (float)a / (float)(a + b) : 0.5f;
+        int aw = (int)((float)w * f);
+        render_rect(x, ry + 10, aw, 3, render_rgb(game.teams[0].shirt));
+        render_rect(x + aw, ry + 10, w - aw, 3, render_rgb(game.teams[1].shirt));
+    }
+    /* --- deroule des buts --- */
+    int gx = 292;
+    render_text(gx, 45, 1, ACCENT, "BUTS");
+    render_rect(gx, 56, 146, 1, RGBA(255, 255, 255, 40));
+    if (game.goal_count == 0) render_text(gx, 64, 1, DIM, "Aucun but");
+    for (int g = 0; g < game.goal_count && g < 12; g++) {
+        int ty = 64 + g * 14, t = game.goal_log[g].team, sec = game.goal_log[g].sec;
+        render_rect(gx, ty, 4, 9, render_rgb(game.teams[t].shirt));
+        const char *who = game.goal_log[g].squad < 0 ? "c.s.c." : squad_name(t, game.goal_log[g].squad);
+        snprintf(buf, sizeof buf, "%d:%02d %.13s%s", sec / 60, sec % 60, who, game.goal_log[g].golden ? " (or)" : "");
+        render_text(gx + 8, ty, 1, WHITE, buf);
+    }
+    if (game.shootout) {
+        snprintf(buf, sizeof buf, "Tirs au but %d - %d", game.pens[0], game.pens[1]);
+        render_text(gx, 64 + (game.goal_count < 12 ? game.goal_count : 12) * 14 + 4, 1, ACCENT, buf);
+    }
+    draw_help("Carré : résumé   X : continuer");
+}
+
 static void finish_match(void)
 {
+    result_page = 0;
     if (match_ctx == CTX_CAREER) career_match_finished();
     if (match_ctx == CTX_MODE) modes_match_finished();
     if (match_ctx == CTX_EXHIBITION && game.human2 < 0) records_match_end(1);
@@ -1514,6 +1661,7 @@ static void finish_match(void)
 static void draw_result(void)
 {
     char buf[64];
+    if (result_page) { draw_result_details(); return; }
     int w = match_winner(&game);
     const char *title = w == 0 ? TR(S_WIN) : w == 1 ? TR(S_LOSS) : TR(S_DRAW);
     if (match_ctx == CTX_MODE && modes_result_title(w)) title = modes_result_title(w);
@@ -1588,6 +1736,7 @@ static void draw_result(void)
         items[1] = match_ctx == CTX_MODE ? "Modes de jeu" : TR(S_MAIN_MENU);
         draw_menu_list(items, 2, 214, 260, 18);
     }
+    render_text(444 - render_text_width("Carré : détails", 1), 18, 1, DIM, "Carré : détails");
 }
 
 /* ---------- remplacements ---------- */
@@ -1812,6 +1961,7 @@ void ui_update(const InputState *in, float dt)
         break;
 
     case SCREEN_RESULT:
+        if (in->square) { result_page = !result_page; sfx(SFX_MENU_MOVE); break; }
         if (match_ctx == CTX_CAREER) {
             if (in->confirm || in->start) { sfx(SFX_MENU_OK); restart_demo(); career_after_result(); }
             break;
@@ -1840,6 +1990,9 @@ void ui_update(const InputState *in, float dt)
 void ui_draw(float dt, float fps)
 {
     render_begin();
+    screen_age += dt;
+    menu_clock += dt;
+    if (menu_clock > 1000.0f) menu_clock -= 1000.0f;
 
     if (is_career_screen(screen)) career_draw(dt);
     else if (is_editor_screen(screen)) editor_draw(dt);

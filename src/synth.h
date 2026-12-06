@@ -22,6 +22,9 @@ typedef enum {
     SFX_MENU_OK,
     SFX_CHANT_CLAP,    /* tribune : clap-clap, clap-clap-clap (4.0) */
     SFX_CHANT_SING,    /* tribune : chant "o-le, o-le" a plusieurs voix (4.0) */
+    SFX_CHANT_DRUMS,   /* tribune : tambours de tension et "al-lez !" (7.0, fin de match serree) */
+    SFX_CHANT_WHISTLES,/* tribune : sifflets du public (7.0, equipe menee) */
+    SFX_CHANT_VICTORY, /* tribune : chant de victoire sur tambour (7.0, large avance) */
     SFX_COUNT
 } SfxId;
 

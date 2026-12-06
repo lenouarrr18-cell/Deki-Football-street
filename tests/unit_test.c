@@ -234,9 +234,9 @@ static void test_synth(void)
     synth_set_music(0);
     synth_set_crowd(0.0f);
     for (int k = 0; k < 400; k++) synth_render(pcm, 1024);      /* laisse retomber le public */
-    for (int kind = 0; kind < 3; kind++) {
-        if (kind == 0) synth_play(SFX_CHANT_CLAP, 1.0f, 0.0f);
-        else if (kind == 1) synth_play(SFX_CHANT_SING, 1.0f, 0.0f);
+    static const SfxId chants[5] = { SFX_CHANT_CLAP, SFX_CHANT_SING, SFX_CHANT_DRUMS, SFX_CHANT_WHISTLES, SFX_CHANT_VICTORY };
+    for (int kind = 0; kind < 6; kind++) {
+        if (kind < 5) synth_play(chants[kind], 1.0f, 0.0f);
         else synth_set_music(2);
         int cpeak = 0;
         for (int k = 0; k < 90; k++) {
