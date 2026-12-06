@@ -4,6 +4,7 @@
  * Derriere les menus tourne un match de demonstration IA contre IA.
  */
 #include <math.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include "ui_internal.h"
@@ -559,6 +560,24 @@ void draw_backdrop(float dt)
     render_quad(xy, c);
     ui_grad(0, 0, SCR_WIDTH, 60, RGBA(2, 6, 20, 140), RGBA(2, 6, 20, 0));
     ui_grad(0, SCR_HEIGHT - 70, SCR_WIDTH, 70, RGBA(2, 6, 20, 0), RGBA(2, 6, 20, 170));
+    /* 8.0 : faisceaux de lumiere obliques qui balaient l'ecran et poussieres dorees en suspension */
+    for (int k = 0; k < 3; k++) {
+        float span = (float)SCR_WIDTH + 260.0f;
+        float bx = fmodf(menu_clock * (22.0f + 9.0f * (float)k) + (float)k * 190.0f, span) - 160.0f;
+        float bw = 34.0f + 22.0f * (float)k;
+        float q[8] = { bx + 90.0f, 0.0f, bx + 90.0f + bw, 0.0f, bx + bw, (float)SCR_HEIGHT, bx, (float)SCR_HEIGHT };
+        unsigned int a0 = RGBA(255, 236, 170, 0), a1 = RGBA(255, 236, 170, 16 - 4 * k);
+        unsigned int qc[4] = { a0, a1, a0, a1 };
+        render_quad(q, qc);
+    }
+    for (int k = 0; k < 26; k++) {
+        unsigned hsh = (unsigned)k * 2654435761u;
+        float sp = 6.0f + (float)(hsh % 13u);
+        float px = (float)(hsh % (unsigned)SCR_WIDTH) + 10.0f * sinf(menu_clock * 0.7f + (float)k);
+        float py = (float)SCR_HEIGHT - fmodf(menu_clock * sp + (float)((hsh >> 8) % (unsigned)SCR_HEIGHT), (float)SCR_HEIGHT + 10.0f);
+        int a = 60 + (int)(60.0f * (0.5f + 0.5f * sinf(menu_clock * 2.0f + (float)k)));
+        render_rect((int)px, (int)py, k % 3 == 0 ? 2 : 1, k % 3 == 0 ? 2 : 1, RGBA(255, 220, 120, a));
+    }
 }
 
 /* ---------- style ---------- */
@@ -640,14 +659,45 @@ void draw_screen_title(const char *title, const char *sub)
     if (sub && ks > 0.0f) render_text(tw + 22, 16, 1, ui_alpha(GREY, (int)(255.0f * ks)), sub);
 }
 
-/* barre de selection : degrade dore qui s'efface vers la droite, avec un repere a gauche */
+/* barre de selection : degrade dore qui s'efface vers la droite, avec un repere a gauche.
+ * 8.0 : la barre glisse d'une ligne a l'autre (ressort amorti), halo exterieur, chevron qui bat la
+ * mesure et eclat bref a chaque changement de ligne. */
+static int select_calls;
+static float sel_gy = -1.0f, sel_gx, sel_flash;
+static int sel_last_y = -9999, sel_last_x = -9999;
+
 void draw_select(int x, int y, int w, int h)
 {
-    /* respiration lente de la barre et reflet qui la traverse (7.0) */
+    int first = select_calls++ == 0;
+    if (first) {
+        if (y != sel_last_y || x != sel_last_x) {
+            if (sel_gy < 0.0f || abs(y - sel_last_y) > 90 || abs(x - sel_last_x) > 120) { sel_gy = (float)y; sel_gx = (float)x; }
+            sel_flash = 1.0f;
+            sel_last_y = y; sel_last_x = x;
+        }
+        sel_gy += ((float)y - sel_gy) * 0.38f;
+        sel_gx += ((float)x - sel_gx) * 0.38f;
+        if (fabsf(sel_gy - (float)y) < 0.5f) sel_gy = (float)y;
+        if (fabsf(sel_gx - (float)x) < 0.5f) sel_gx = (float)x;
+        y = (int)(sel_gy + 0.5f);
+        x = (int)(sel_gx + 0.5f);
+        sel_flash *= 0.88f;
+    }
     float pulse = 0.5f + 0.5f * sinf(menu_clock * 3.2f);
-    ui_hgrad(x, y, w, h, RGBA(255, 200, 40, 130 + (int)(30.0f * pulse)), RGBA(255, 200, 40, 10));
+    /* halo */
+    ui_hgrad(x - 2, y - 2, w + 4, 2, RGBA(255, 200, 40, 40 + (int)(30.0f * pulse)), RGBA(255, 200, 40, 0));
+    ui_hgrad(x - 2, y + h, w + 4, 2, RGBA(255, 200, 40, 40 + (int)(30.0f * pulse)), RGBA(255, 200, 40, 0));
+    ui_hgrad(x, y, w, h, RGBA(255, 200, 40, 130 + (int)(30.0f * pulse) + (first ? (int)(90.0f * sel_flash) : 0)),
+             RGBA(255, 200, 40, 10));
     render_rect(x, y, 3, h, ACCENT);
     render_rect(x, y, w, 1, RGBA(255, 230, 140, 90));
+    /* chevron anime a gauche de la barre */
+    {
+        float cx = (float)x - 7.0f + 2.0f * sinf(menu_clock * 6.0f), cy = (float)y + (float)h * 0.5f;
+        float tri[8] = { cx - 3.0f, cy - 4.0f, cx + 2.0f, cy, cx + 2.0f, cy, cx - 3.0f, cy + 4.0f };
+        unsigned int tc[4] = { ACCENT, ACCENT, ACCENT, ACCENT };
+        if (x > 8) render_quad(tri, tc);
+    }
     float sweep = fmodf(menu_clock * 0.9f, 1.6f);
     if (sweep < 1.0f && w > 24) {
         int sx = x + (int)((float)(w - 24) * sweep);
@@ -920,10 +970,27 @@ static void draw_options(void)
     char buf[32];
     draw_panel(40, 14, 400, 244);
     draw_heading(20, TR(S_OPTIONS));
+    /* 8.0 : liste defilante a lignes aerees (15 px) avec barre de defilement, au lieu de 20 lignes
+     * serrees qui se chevauchaient */
+    enum { ROWS_VIS = 13, ROW_H = 15, TOP = 46 };
+    static float scroll;
+    int want = cursor - ROWS_VIS / 2;
+    if (want < 0) want = 0;
+    if (want > OPT_COUNT - ROWS_VIS) want = OPT_COUNT - ROWS_VIS;
+    scroll += ((float)want - scroll) * 0.3f;
+    if (fabsf(scroll - (float)want) < 0.02f) scroll = (float)want;
+    {
+        int th = ROWS_VIS * ROW_H;
+        int bh = th * ROWS_VIS / OPT_COUNT;
+        int by = TOP - 2 + (int)((float)(th - bh) * scroll / (float)(OPT_COUNT - ROWS_VIS));
+        render_rect(432, TOP - 2, 3, th, RGBA(255, 255, 255, 30));
+        render_rect(432, by, 3, bh, ACCENT);
+    }
     for (int i = 0; i < OPT_COUNT; i++) {
-        int y = 40 + i * 10;   /* 20 lignes depuis la 7.0 (ballon) */
+        int y = TOP + (int)(((float)i - scroll) * (float)ROW_H + 0.5f);
+        if (y < TOP - 4 || y > TOP + (ROWS_VIS - 1) * ROW_H + 4) continue;
         int sel = i == cursor;
-        if (sel) draw_select(50, y - 1, 380, 10);
+        if (sel) draw_select(50, y - 3, 376, 14);
         if (i == OPT_BACK) { render_text_centered(y, 1, sel ? ACCENT : WHITE, TR(S_BACK)); continue; }
         const char *label = i == OPT_SWITCH ? "Changement de joueur" : i == OPT_PASS ? "Passes"
                           : i == OPT_SHOT ? "Visée des tirs" : i == OPT_RADAR ? "Radar du terrain"
@@ -1011,7 +1078,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 7.0",
+        "DEKI FOOTBALL STREET - version 8.0",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
@@ -1996,6 +2063,7 @@ void ui_update(const InputState *in, float dt)
 void ui_draw(float dt, float fps)
 {
     render_begin();
+    select_calls = 0;
     screen_age += dt;
     menu_clock += dt;
     if (menu_clock > 1000.0f) menu_clock -= 1000.0f;

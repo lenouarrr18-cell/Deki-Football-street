@@ -65,8 +65,19 @@
 | 61 | 7.0 (dév.) | Compilation impossible du menu des modes | `CUP_ROUNDS` déjà défini par la coupe de la carrière | constantes de la coupe des clubs préfixées `CLUBCUP_` | corrigé |
 | 62 | 7.0 (dév.) | Ralenti « vue du gardien » qui filmait le dos du gardien | caméra au centre de la ligne de but, sur l'axe ballon-but | caméra décalée d'un poteau, à l'opposé du ballon | corrigé (vu sur les captures) |
 | 63 | 7.0 (dév.) | Ligne « Retour » des Options qui touchait l'aide en bas de l'écran | une ligne de plus (Ballon) | lignes espacées de 10 pixels au lieu de 11 | corrigé (vu sur les captures) |
+| 64 | 7.0 | Pas d'engagement au centre à la mi-temps | pas de mi-temps dans le match | mi-temps à la moitié du temps, engagement pour l'autre équipe | corrigé (8.0, `sim_test`) |
+| 65 | 7.0 | Passes qui n'arrivent pas, pas de tap-in | receveur humain immobile stick au neutre ; pas de reprise au sol | receveur qui vient au ballon, jeu en une touche | corrigé (8.0, `sim_test`) |
+| 66 | 7.0 | Le receveur d'un corner ou d'une touche tacle au lieu de frapper | Carré sans ballon = tacle, toujours | Carré / X / Rond = reprise, remise, lob quand le ballon vient d'un coéquipier | corrigé (8.0) |
+| 67 | 7.0 | Relances du gardien risquées, défenseurs collés au gardien | relance vers le plus proche ; aucun placement de relance | relance sur un côté ou dégagement long ; bloc qui s'écarte | corrigé (8.0, `sim_test`) |
+| 68 | 7.0 | Gardien non dirigeable ballon en main | gardien toujours IA | le joueur prend la main du gardien (lancer, passe longue, dégagement) | corrigé (8.0, `sim_test`) |
+| 69 | 7.0 | Hors-jeu sifflé sur corner, touche et six mètres | règle appliquée à toutes les passes | exception pour ces remises en jeu | corrigé (8.0, audit) |
+| 70 | 7.0 | Après un centre, on garde le centreur | pas de changement de joueur sur `try_cross` | main au joueur visé | corrigé (8.0, audit) |
+| 71 | 7.0 | Passe en retrait prise à la main par le gardien | aucune règle | jouée au pied en une touche | corrigé (8.0, audit) |
+| 72 | 7.0 | Plus de buts que de tirs cadrés | but cadré seulement si le tir était encore « vivant » | tout but compte comme cadré | corrigé (8.0, `gameplay_stats`) |
+| 73 | 7.0 | Options : lignes qui se chevauchent | 20 lignes à 10 pixels pour une police de 12 | liste défilante à 15 pixels | corrigé (8.0, vu sur les captures) |
+| 74 | 8.0 (dév.) | Tresses plaquées qui couvraient les yeux | bandes centrées à hauteur des yeux | bandes relevées au-dessus des sourcils | corrigé (vu sur l'aperçu `preview` vue 3) |
 
-Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) [`refonte-5.0.md`](refonte-5.0.md) (5.0) [`competitif-6.0.md`](competitif-6.0.md) (6.0) et [`version-7.0.md`](version-7.0.md) (7.0).
+Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) [`refonte-5.0.md`](refonte-5.0.md) (5.0) [`competitif-6.0.md`](competitif-6.0.md) (6.0), [`version-7.0.md`](version-7.0.md) (7.0) et [`version-8.0.md`](version-8.0.md) (8.0).
 
 ## Signaler un bug
 

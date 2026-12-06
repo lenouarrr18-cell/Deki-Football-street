@@ -226,3 +226,21 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 | 7.12 | Écran de résultat, Carré | 12 statistiques comparées, déroulé des buts avec le temps |
 | 7.13 | Ralenti après un but : Gauche/Droite | 7 angles, dont aérien, gardien et tournant |
 | 7.14 | Charger une sauvegarde 6.0 | Divisions et réglages conservés, statistiques et succès à zéro |
+
+### Version 8.0
+
+| # | Test | Attendu |
+|---|---|---|
+| 8.1 | Laisser filer un match de 2 min jusqu'à la moitié | coup de sifflet, replacement, engagement au centre pour l'autre équipe, « Mi-temps ! » au commentaire |
+| 8.2 | Faire une passe, ne plus toucher au stick | le receveur vient au-devant du ballon |
+| 8.3 | Pendant une passe ou un centre vers son attaquant près du but, appuyer sur Carré avant l'arrivée | reprise directe, pas de tacle |
+| 8.4 | Même chose avec X puis Rond | remise en une touche, puis lob en une touche |
+| 8.5 | Corner pour son équipe | attaquants dans la surface entre les poteaux ; Rond : centre, la main passe au joueur visé |
+| 8.6 | Laisser le gardien capter un tir | la main passe au gardien ; les défenseurs s'écartent ; X lancer, Rond passe longue, Carré dégagement ; après 6 s, relance automatique |
+| 8.7 | Six mètres pour son équipe | la main au gardien, Carré : long dégagement ; défenseurs écartés sur les côtés |
+| 8.8 | Passe en retrait au gardien | il ne la prend pas à la main : il la joue en une touche |
+| 8.9 | Hors-jeu activé, corner ou touche vers un joueur seul devant | pas de hors-jeu |
+| 8.10 | Éditeur : parcourir les coiffures | 16 coiffures, dont pics méchés, crête teinte, tresses plaquées, queue de cheval, boucles, dessus platine |
+| 8.11 | Regarder les joueurs courir et attendre | foulée de sprint marquée, attente vivante ; tailles et carrures variées |
+| 8.12 | Options : descendre jusqu'à Retour | la liste défile, barre de défilement, aucune ligne qui se chevauche |
+| 8.13 | Naviguer dans un menu | la barre de sélection glisse d'une ligne à l'autre |

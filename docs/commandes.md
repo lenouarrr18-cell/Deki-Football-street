@@ -56,6 +56,25 @@ Le ballon reste immobile jusqu'à la frappe : on ne peut pas le conduire.
 
 Touche : pas de tir. Coup d'envoi : passe obligatoire. Penalty : tir uniquement.
 
+## Gardien ballon en main et six mètres (8.0)
+
+Le joueur prend la main du gardien quand celui-ci capte le ballon, et sur les six mètres (sauf en
+carrière joueur). La main revient ensuite au joueur de champ le mieux placé.
+
+| Action | A : façon PES | B : classique |
+|---|---|---|
+| Se déplacer dans la surface | stick | stick |
+| Lancer à la main (ou passe courte) vers le stick | X | X |
+| Passe longue lobée vers le stick | Rond | Rond |
+| Dégagement de volée, loin devant | Carré | Carré |
+| Sans action pendant 6 s | relance automatique | idem |
+
+## Jeu en une touche (8.0)
+
+Quand le ballon arrive d'un coéquipier (passe, centre, corner, touche), appuyer **avant** son
+arrivée : Carré = reprise directe (tap-in, volée, tête), X = remise, Rond = lob. Stick au neutre,
+le receveur vient tout seul au-devant du ballon.
+
 ## Sans le ballon
 
 | Action | A : façon PES | B : classique |
