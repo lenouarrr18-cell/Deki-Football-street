@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui_internal.h"
+#include "modes.h"
 
 Screen screen = SCREEN_MAIN;
 int cursor = 0;
@@ -45,6 +46,7 @@ static void apply_settings(void)
     synth_set_volumes(options.vol_master, options.vol_music, options.vol_sfx);
     render_set_camera(options.cam_distance, options.cam_height, options.cam_speed);
     render_set_ambience(options.stadium, options.crowd, kit_rgb(options.banner));
+    render_set_ball_style(options.ball_style);
     input_set_preset(options.control_preset);
 }
 
@@ -793,8 +795,9 @@ static const char *setting_label(int row, char *buf, int n)
 /* ---------- options ---------- */
 
 enum { OPT_MASTER, OPT_MUSIC, OPT_SFX, OPT_FPS, OPT_CAM_DIST, OPT_CAM_HEIGHT, OPT_CAM_SPEED, OPT_PRESET,
-       OPT_SWITCH, OPT_PASS, OPT_SHOT, OPT_RADAR, OPT_REPLAY, OPT_TV, OPT_STADIUM, OPT_CROWD, OPT_BANNER, OPT_MMUSIC, OPT_BACK, OPT_COUNT };
-static const char *const stadium_names[STADIUM_THEMES] = { "Quartier", "Marché", "Front de mer", "Cité" };
+       OPT_SWITCH, OPT_PASS, OPT_SHOT, OPT_RADAR, OPT_REPLAY, OPT_TV, OPT_STADIUM, OPT_BALL, OPT_CROWD, OPT_BANNER, OPT_MMUSIC, OPT_BACK, OPT_COUNT };
+static const char *const stadium_names[STADIUM_THEMES] = { "Quartier", "Marché", "Front de mer", "Cité",
+                                                            "Stade des champions" };
 static const char *const crowd_names[3] = { "Clairsemé", "Normal", "Plein à craquer" };
 
 static const char *const switch_names[3] = { "Manuel", "Semi-assisté", "Assisté" };
@@ -816,7 +819,14 @@ static void change_option(int row, int delta)
     case OPT_RADAR:      options.show_radar = !options.show_radar; break;
     case OPT_REPLAY:     options.replays = !options.replays; break;
     case OPT_TV:         options.tv = !options.tv; break;
-    case OPT_STADIUM:    options.stadium = wrap(options.stadium + delta, STADIUM_THEMES); break;
+    case OPT_STADIUM:    /* les decors verrouilles (recompenses) sont sautes */
+        do options.stadium = wrap(options.stadium + delta, STADIUM_THEMES);
+        while (!stadium_unlocked(options.achievements, options.stadium));
+        break;
+    case OPT_BALL:
+        do options.ball_style = wrap(options.ball_style + delta, BALL_STYLES);
+        while (!ball_unlocked(options.achievements, options.ball_style));
+        break;
     case OPT_CROWD:      options.crowd = clampi(options.crowd + delta, 0, 2); break;
     case OPT_BANNER:     options.banner = wrap(options.banner + delta, KIT_COLORS); break;
     case OPT_MMUSIC:     options.match_music = !options.match_music; break;
@@ -832,8 +842,8 @@ static void draw_options(void)
                                              S_CAM_HEIGHT, S_CAM_SPEED, S_PRESET };
     const int vals[OPT_COUNT] = { options.vol_master, options.vol_music, options.vol_sfx, 0,
                                   options.cam_distance, options.cam_height, options.cam_speed, 0, 0, 0, 0, 0,
-                                  0, 0, 0, 0, 0, 0, 0 };
-    char buf[16];
+                                  0, 0, 0, 0, 0, 0, 0, 0 };
+    char buf[32];
     draw_panel(40, 14, 400, 244);
     draw_heading(20, TR(S_OPTIONS));
     for (int i = 0; i < OPT_COUNT; i++) {
@@ -844,12 +854,17 @@ static void draw_options(void)
         const char *label = i == OPT_SWITCH ? "Changement de joueur" : i == OPT_PASS ? "Passes"
                           : i == OPT_SHOT ? "Visée des tirs" : i == OPT_RADAR ? "Radar du terrain"
                           : i == OPT_REPLAY ? "Ralenti après un but" : i == OPT_TV ? "Présentation télé"
-                          : i == OPT_STADIUM ? "Décor du stade" : i == OPT_CROWD ? "Public"
+                          : i == OPT_STADIUM ? "Décor du stade" : i == OPT_BALL ? "Ballon" : i == OPT_CROWD ? "Public"
                           : i == OPT_BANNER ? "Couleur des banderoles" : i == OPT_MMUSIC ? "Musique pendant le match"
                           : TR(names[i]);
         render_text(62, y, 1, sel ? WHITE : GREY, label);
         if (i == OPT_STADIUM) {
             render_text(330, y, 1, WHITE, stadium_names[clampi(options.stadium, 0, STADIUM_THEMES - 1)]);
+        } else if (i == OPT_BALL) {
+            int got = 0;
+            for (int k = 0; k < BALL_STYLES; k++) got += ball_unlocked(options.achievements, k);
+            snprintf(buf, sizeof buf, "%s  (%d/%d)", ball_style_names[clampi(options.ball_style, 0, 3)], got, BALL_STYLES);
+            render_text(330, y, 1, WHITE, buf);
         } else if (i == OPT_CROWD) {
             render_text(330, y, 1, WHITE, crowd_names[clampi(options.crowd, 0, 2)]);
         } else if (i == OPT_BANNER) {
@@ -1492,6 +1507,7 @@ static void finish_match(void)
 {
     if (match_ctx == CTX_CAREER) career_match_finished();
     if (match_ctx == CTX_MODE) modes_match_finished();
+    if (match_ctx == CTX_EXHIBITION && game.human2 < 0) records_match_end(1);
     go(SCREEN_RESULT);
 }
 

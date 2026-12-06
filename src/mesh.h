@@ -38,6 +38,8 @@ const Mesh *mesh_get(MeshId id);
 int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap);
 /* Ballon : sphere avec pentagones (couleurs par sommet), rayon BALL_RADIUS. */
 const CNVtx *mesh_ball(int *count);
+/* Couleurs du ballon (7.0) : 0 classique, 1 retro, 2 fluo, 3 or. */
+void mesh_ball_style(int style);
 /* Torse avec coordonnees de texture : u fait le tour (dos centre en u = 0.25, poitrine en 0.75,
  * vu de face ou de dos le texte se lit a l'endroit), v va du col (0) a la taille (1). */
 const TNVtx *mesh_torso_tex(int *count);

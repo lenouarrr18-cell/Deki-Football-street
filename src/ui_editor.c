@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui_internal.h"
+#include "modes.h"
 
 static ClubData work;
 static int edit_index = -1;          /* -1 = nouveau club */
@@ -292,7 +293,10 @@ static void change_club(int row, int d)
     case CR_LOGO2:    c->logo_c2 = (uint8_t)wrap(c->logo_c2 + d, KIT_COLORS); break;
     case CR_SHIRT_H:  c->shirt_home = (uint8_t)wrap(c->shirt_home + d, KIT_COLORS); break;
     case CR_SHORTS_H: c->shorts_home = (uint8_t)wrap(c->shorts_home + d, KIT_COLORS); break;
-    case CR_PATTERN:  c->kit_pattern = (uint8_t)wrap(c->kit_pattern + d, KIT_PATTERNS); break;
+    case CR_PATTERN:  /* chevron, damier, epaules : motifs a debloquer (succes) */
+        do c->kit_pattern = (uint8_t)wrap(c->kit_pattern + d, KIT_PATTERNS);
+        while (!kit_pattern_unlocked(options.achievements, c->kit_pattern));
+        break;
     case CR_SHIRT_A:  c->shirt_away = (uint8_t)wrap(c->shirt_away + d, KIT_COLORS); break;
     case CR_SHORTS_A: c->shorts_away = (uint8_t)wrap(c->shorts_away + d, KIT_COLORS); break;
     case CR_STYLE:    c->style = (uint8_t)wrap(c->style + d, STYLE_COUNT); break;

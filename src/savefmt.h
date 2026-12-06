@@ -13,8 +13,8 @@
 
 /* ---------- options ---------- */
 
-#define OPTIONS_VERSION 7
-#define OPTIONS_MAX_BYTES 96
+#define OPTIONS_VERSION 8
+#define OPTIONS_MAX_BYTES 160
 
 typedef struct {
     MatchSettings exhibition;   /* derniers reglages de match exhibition */
@@ -48,9 +48,16 @@ typedef struct {
     int div_results;            /* 2 bits par match de la saison : 1 victoire, 2 nul, 3 defaite */
     int pass_assist;            /* 0 assistee, 1 semi-assistee, 2 manuelle */
     int shot_assist;            /* 0 assiste, 1 manuel */
+    /* v8 (7.0) : hors-jeu, statistiques, succes et recompenses, coupe */
+    int stat_matches, stat_w, stat_d, stat_l, stat_gf, stat_ga;   /* matchs contre l'IA, tous modes */
+    int stat_best_win;          /* plus large victoire (ecart) */
+    unsigned int achievements;  /* bits ACH_* (modes.h) */
+    int ball_style;             /* BALL_STYLES */
+    int cup_wins;               /* coupes des clubs gagnees */
+    int div_goals[SQUAD_SIZE], div_assists[SQUAD_SIZE];   /* buteurs et passeurs du club en Divisions */
 } Options;
 
-#define STADIUM_THEMES 4        /* quartier, marche, front de mer, cite */
+#define STADIUM_THEMES 5        /* quartier, marche, front de mer, cite, stade des champions (recompense) */
 
 void options_default(Options *o);
 /* Ecrit les options dans buf ; renvoie le nombre d'octets, 0 si buf est trop petit. */

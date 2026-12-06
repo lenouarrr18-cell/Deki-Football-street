@@ -329,8 +329,140 @@ static void test_modes(void)
     printf("Modes (tournoi, roi du terrain, defis) : %d titres et %d eliminations sur 200 tournois\n", champions, outs);
 }
 
+static void cup_sim(void *ctx, int a, int b, int knockout, int *ga, int *gb)
+{
+    unsigned int *r = (unsigned int *)ctx;
+    *r = *r * 1664525u + 1013904223u;
+    *ga = (int)((*r >> 10) % 4u);
+    *gb = (int)((*r >> 14) % 4u);
+    if (knockout && *ga == *gb) { if ((*r >> 20) & 1) (*ga)++; else (*gb)++; }
+    (void)a; (void)b;
+}
+
+static void test_competition_7(void)
+{
+    /* classement des divisions : calendrier, coherence des points, match decisif contre le leader */
+    for (uint32_t seed = 1; seed < 60; seed++) {
+        int seen[DIV_RIVALS + 1] = { 0 };
+        for (int r = 0; r < DIV_RIVALS; r++) {
+            int x = div_round_rival(seed, r, 0);
+            CHECK(x >= 1 && x <= DIV_RIVALS, "classement : rival valide (%d)", x);
+            seen[x]++;
+        }
+        for (int k = 1; k <= DIV_RIVALS; k++) CHECK(seen[k] == 1, "classement : chaque rival une fois a l'aller");
+        DivSeason d;
+        div_new_season(&d, 7);
+        int codes = 0;
+        for (int r = 0; r < DIV_SEASON_MATCHES; r++) {
+            int gf = (int)((seed + (uint32_t)r) % 3u), ga = (int)((seed * 3u + (uint32_t)r) % 2u);
+            if (div_outcome(&d) != DIV_RUNNING) break;
+            div_record(&d, gf, ga);
+            codes |= (gf > ga ? 1 : gf == ga ? 2 : 3) << (2 * r);
+        }
+        DivRow rows[DIV_RIVALS + 1];
+        int order[DIV_RIVALS + 1];
+        div_table(&d, seed, codes, rows);
+        div_table_order(rows, order);
+        int games = 0, wins = 0, losses = 0;
+        for (int k = 0; k <= DIV_RIVALS; k++) {
+            CHECK(rows[k].played == d.played, "classement : %d matchs joues pour tous (%d)", d.played, rows[k].played);
+            CHECK(rows[k].pts == 3 * rows[k].w + rows[k].d, "classement : points = 3V + N");
+            games += rows[k].played; wins += rows[k].w; losses += rows[k].l;
+            if (k) CHECK(rows[order[k - 1]].pts >= rows[order[k]].pts, "classement : ordre des points");
+        }
+        CHECK(wins == losses, "classement : autant de victoires que de defaites (%d / %d)", wins, losses);
+        CHECK(games == 10 * d.played, "classement : total des matchs");
+        if (d.played == DIV_SEASON_MATCHES) {
+            DivSeason nine = d;
+            nine.played = DIV_RIVALS;
+            DivRow r9[DIV_RIVALS + 1];
+            div_table(&nine, seed, codes, r9);
+            int lead = div_round_rival(seed, DIV_RIVALS, codes), best = 0;
+            for (int k = 1; k <= DIV_RIVALS; k++) if (r9[k].pts > best) best = r9[k].pts;
+            CHECK(r9[lead].pts == best, "classement : le match decisif oppose le leader");
+        }
+    }
+    /* le meilleur rival vise le seuil de montee : environ 15 a 22 points */
+    int sum = 0;
+    for (uint32_t seed = 1; seed <= 100; seed++) {
+        DivSeason d;
+        div_new_season(&d, 8);
+        int codes = 0;
+        for (int r = 0; r < DIV_SEASON_MATCHES; r++) { d.played++; codes |= 2 << (2 * r); d.d++; d.pts++; }
+        DivRow rows[DIV_RIVALS + 1];
+        div_table(&d, seed, codes, rows);
+        int best = 0;
+        for (int k = 1; k <= DIV_RIVALS; k++) if (rows[k].pts > best) best = rows[k].pts;
+        sum += best;
+    }
+    CHECK(sum >= 1500 && sum <= 2300, "classement : leader moyen a %d pts", sum / 100);
+
+    /* coupe : 4 tours, un vainqueur, elimination du joueur */
+    int clubs[CLUBCUP_TEAMS];
+    for (int k = 0; k < CLUBCUP_TEAMS; k++) clubs[k] = k + 3;
+    int titles = 0, outs = 0;
+    for (int run = 0; run < 200; run++) {
+        Cup c;
+        unsigned int r = 11u + (unsigned)run * 7u;
+        cup_new(&c, clubs);
+        int matches = 0;
+        while (cup_opponent(&c) >= 0) {
+            int opp = cup_opponent(&c);
+            CHECK(opp > 0 && opp < CLUBCUP_TEAMS, "coupe : adversaire valide");
+            int gf = (run + matches) % 3, ga = run % 5 == 0 ? 0 : (run * 5 + matches) % 3;
+            if (run % 5 == 0) gf = 1 + matches % 2;   /* un parcours sur cinq : le joueur gagne tout */
+            cup_record(&c, gf, ga, gf > ga || (gf == ga && run % 3 != 0), cup_sim, &r);
+            if (++matches > CLUBCUP_ROUNDS) break;
+        }
+        cup_finish(&c, cup_sim, &r);
+        CHECK(c.round == CLUBCUP_DONE && c.champion >= 0 && c.champion < CLUBCUP_TEAMS, "coupe : un vainqueur");
+        CHECK(matches <= CLUBCUP_ROUNDS, "coupe : au plus 4 matchs");
+        if (c.champion == 0) { titles++; CHECK(matches == CLUBCUP_ROUNDS && !c.out, "coupe : le vainqueur a joue la finale"); }
+        else CHECK(c.out, "coupe : le joueur est elimine s'il ne gagne pas");
+        if (c.out) outs++;
+        for (int rd = 0; rd < CLUBCUP_ROUNDS; rd++) {
+            int n = CLUBCUP_TEAMS >> rd;
+            for (int i = 0; i < n; i += 2) {
+                int w = c.slot[rd + 1][i / 2];
+                CHECK(w == c.slot[rd][i] || w == c.slot[rd][i + 1], "coupe : le qualifie vient du match");
+            }
+        }
+    }
+    CHECK(titles > 0 && outs > 0, "coupe : titres et eliminations (%d / %d)", titles, outs);
+    CHECK(cup_difficulty(CLUBCUP_R16, 1) == 1 && cup_difficulty(CLUBCUP_FINAL, 1) == 3 && cup_difficulty(CLUBCUP_FINAL, 3) == 3,
+          "coupe : difficulte croissante");
+
+    /* succes et recompenses */
+    MatchFacts f;
+    memset(&f, 0, sizeof f);
+    Records rc;
+    memset(&rc, 0, sizeof rc);
+    rc.div_best = DIV_COUNT;
+    CHECK(ach_update(0, &f, &rc) == 0, "succes : rien sans exploit");
+    f.won = 1; f.gf = 5; f.ga = 0; f.legend = 1; f.comeback = 1;
+    uint32_t h = ach_update(0, &f, &rc);
+    CHECK((h >> ACH_FIRST_WIN & 1u) && (h >> ACH_CLEAN_SHEET & 1u) && (h >> ACH_FIVE_GOALS & 1u) &&
+          (h >> ACH_LEGEND & 1u) && (h >> ACH_COMEBACK & 1u) && !(h >> ACH_HAT_TRICK & 1u), "succes de match");
+    rc.div_best = 1; rc.div_titles = 1; rc.cup_wins = 1; rc.koth_best = 5; rc.matches = 50; rc.goals = 100;
+    rc.stars = 10; rc.tourney_wins = 1;
+    h = ach_update(h, NULL, &rc);
+    CHECK((h >> ACH_PROMOTION & 1u) && (h >> ACH_ELITE & 1u) && (h >> ACH_CHAMPION & 1u) && (h >> ACH_CUP & 1u) &&
+          (h >> ACH_KOTH & 1u) && (h >> ACH_MATCHES & 1u) && (h >> ACH_GOALS & 1u) && (h >> ACH_STARS & 1u),
+          "succes de palmares");
+    CHECK(ach_update(h, NULL, NULL) == h, "succes : jamais perdus");
+    CHECK(ACH_COUNT == 17, "succes : 17 (le format d'options v8 en garde 17)");
+    CHECK(ball_unlocked(0, 0) && !ball_unlocked(0, 3) && ball_unlocked(1u << ACH_CHAMPION, 3), "recompense : ballon en or");
+    CHECK(kit_pattern_unlocked(0, 5) && !kit_pattern_unlocked(0, 6) && kit_pattern_unlocked(1u << ACH_PROMOTION, 6),
+          "recompense : maillot a chevron");
+    CHECK(stadium_unlocked(0, 3) && !stadium_unlocked(0, 4) && stadium_unlocked(1u << ACH_ELITE, 4),
+          "recompense : stade des champions");
+    for (int a = 0; a < ACH_COUNT; a++) CHECK(ach_name(a)[0] && ach_desc(a)[0], "succes %d : textes", a);
+    printf("Competition 7.0 : classement, coupe (%d titres / 200), succes\n", titles);
+}
+
 int main(void)
 {
+    test_competition_7();
     test_modes();
     test_divisions();
     test_coop();

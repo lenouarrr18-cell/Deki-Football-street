@@ -43,6 +43,7 @@ void render_set_camera(int a, int b, int c) { (void)a; (void)b; (void)c; }
 void render_set_ambience(int a, int b, uint32_t c) { (void)a; (void)b; (void)c; }
 void render_set_replay_camera(int on) { (void)on; }
 void render_set_flyover(int on) { (void)on; }
+void render_set_ball_style(int s) { (void)s; }
 void render_set_cine(const RenderCine *c) { (void)c; }
 void render_player_preview(const PlayerData *d, uint32_t a, uint32_t b, float r) { (void)d; (void)a; (void)b; (void)r; }
 void render_logo(int x, int y, int s, int sh, uint32_t a, uint32_t b) { (void)x; (void)y; (void)s; (void)sh; (void)a; (void)b; }
@@ -347,6 +348,41 @@ static void test_modes(void)
     CHECK(game.time_left == t0 && screen == SCREEN_MATCH, "chrono arrete a l'entrainement");
     press(K_START); cursor = 0; press(K_UP); press(K_X);
     CHECK(screen == SCREEN_MODES, "quitter l'entrainement (%d)", screen);
+
+    /* coupe des clubs (7.0) : jusqu'au bout, elimine ou vainqueur */
+    int matches_before = options.stat_matches;
+    cursor = 9; press(K_X);
+    CHECK(screen == SCREEN_MODE_SETUP, "reglages de la coupe (%d)", screen);
+    options.exhibition.duration_min = 2;
+    press(K_START);
+    CHECK(screen == SCREEN_CUP, "tableau de la coupe (%d)", screen);
+    for (int round = 0; round < 10 && screen == SCREEN_CUP; round++) {
+        press(K_X);
+        if (screen == SCREEN_MATCH) {
+            play_out();
+            CHECK(screen == SCREEN_RESULT, "fin d'un match de coupe");
+            press(K_X);
+        }
+        if (screen == SCREEN_MODES_TROPHY) { trophies++; for (int k = 0; k < 2000 && screen == SCREEN_MODES_TROPHY; k++) frame(k % 60 == 0 ? K_X : K_NONE, 0, 0, 0); }
+    }
+    CHECK(screen == SCREEN_MODES || screen == SCREEN_CUP, "coupe terminee (%d)", screen);
+    CHECK(options.stat_matches > matches_before && (options.achievements & 0x1FFFFu) == options.achievements,
+          "statistiques globales comptees (%d)", options.stat_matches);
+    go_main();
+
+    /* palmares et succes */
+    select_main(MAIN_MODES);
+    cursor = 10; press(K_X);
+    CHECK(screen == SCREEN_RECORDS, "palmares et succes (%d)", screen);
+    for (int k = 0; k < 20; k++) press(K_DOWN);
+    press(K_O);
+    CHECK(screen == SCREEN_MODES, "retour du palmares");
+
+    /* divisions : vues classement et buteurs */
+    cursor = 0; press(K_X);
+    CHECK(screen == SCREEN_DIVISIONS, "divisions (%d)", screen);
+    press(K_SQ); wait(5); press(K_SQ); wait(5); press(K_SQ);
+    press(K_O);
     go_main();
 }
 

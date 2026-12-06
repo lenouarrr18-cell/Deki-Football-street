@@ -32,6 +32,7 @@ void render_end(void) {}
 void render_clear(unsigned int c) { for (int y = 0; y < SCR_HEIGHT; y++) for (int x = 0; x < SCR_WIDTH; x++) blend_px(x, y, c | 0xFF000000u); }
 void render_set_camera(int a, int b, int c) { (void)a; (void)b; (void)c; }
 void render_set_ambience(int a, int b, uint32_t c) { (void)a; (void)b; (void)c; }
+void render_set_ball_style(int s) { (void)s; }
 void render_set_replay_camera(int on) { (void)on; }
 void render_set_cine(const RenderCine *c) { (void)c; }
 void render_set_flyover(int on) { (void)on; }
@@ -469,6 +470,29 @@ int main(int argc, char **argv)
     go(SCREEN_DIVISIONS); cursor = 0;
     for (int k = 0; k < 40; k++) step(&in);
     snap(argv[1], "divisions");
+    /* 7.0 : classement, buteurs, coupe, palmares et succes */
+    for (int k = 0; k < SQUAD_SIZE; k++) { options.div_goals[k] = (k * 5 + 3) % 9; options.div_assists[k] = (k * 3 + 1) % 6; }
+    in.square = 1; step(&in); in.square = 0;
+    for (int k = 0; k < 40; k++) step(&in);
+    snap(argv[1], "divisions-classement");
+    in.square = 1; step(&in); in.square = 0;
+    for (int k = 0; k < 40; k++) step(&in);
+    snap(argv[1], "divisions-buteurs");
+    in.square = 1; step(&in); in.square = 0;
+    go(SCREEN_MODES); cursor = 9;
+    in.confirm = 1; step(&in); in.confirm = 0; step(&in);
+    in.start = 1; step(&in); in.start = 0;
+    for (int k = 0; k < 40; k++) step(&in);
+    snap(argv[1], "coupe");
+    options.stat_matches = 64; options.stat_w = 38; options.stat_d = 11; options.stat_l = 15;
+    options.stat_gf = 171; options.stat_ga = 98; options.stat_best_win = 6; options.cup_wins = 1;
+    options.tourney_wins = 2; options.koth_best = 4; options.challenge_total = 7;
+    options.achievements = 0x0D2Fu;
+    go(SCREEN_MODES); cursor = 10;
+    in.confirm = 1; step(&in); in.confirm = 0;
+    for (int k = 0; k < 2; k++) { in.down = 1; step(&in); in.down = 0; step(&in); }
+    for (int k = 0; k < 40; k++) step(&in);
+    snap(argv[1], "palmares");
     career_captures(argv[1], &in);
     return 0;
 }

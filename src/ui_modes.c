@@ -11,11 +11,11 @@
 #include "netlink.h"
 
 enum { MODE_DIVISIONS, MODE_LOCAL, MODE_NET, MODE_TOURNEY, MODE_KOTH, MODE_CHALLENGE, MODE_THEME, MODE_PENALTIES,
-       MODE_TRAINING, MODE_COUNT };
+       MODE_TRAINING, MODE_CUP, MODE_RECORDS, MODE_COUNT };
 
 static const char *const mode_names[MODE_COUNT] = {
     "Divisions", "Match à deux", "Ad hoc : deux PSP", "Tournoi de quartier", "Roi du terrain", "Défis du jour",
-    "Match à thème", "Tirs au but", "Entraînement libre"
+    "Match à thème", "Tirs au but", "Entraînement libre", "Coupe des clubs", "Palmarès et succès"
 };
 static const char *const mode_desc[MODE_COUNT][3] = {
     { "Grimpe de la division 10 à l'élite.", "Saisons de 10 matchs : montée,", "maintien ou descente. Sois le n°1 !" },
@@ -27,6 +27,8 @@ static const char *const mode_desc[MODE_COUNT][3] = {
     { "Sans gardien, buts de loin doublés,", "mort subite, ballon fou,", "pluie, poussière ou soirée." },
     { "Une séance de tirs au but", "directe : 5 tirs chacun,", "puis mort subite." },
     { "Le terrain pour toi : gestes,", "frappes et passes face à un", "gardien. Pas de chrono." },
+    { "16 clubs de tous niveaux,", "élimination directe : tirs au but", "en cas d'égalité. Va au bout !" },
+    { "Tes statistiques, 17 succès", "à débloquer et les récompenses :", "ballons, maillots, stade." },
 };
 
 static const char *const weather_names[WEATHER_COUNT] = { "Temps clair", "Pluie", "Vent de poussière", "Soirée" };
@@ -58,6 +60,11 @@ static uint32_t tour_seed;
 static int koth_streak, koth_over, koth_club;
 static uint32_t koth_seed;
 static Challenge challenges[CHALLENGES_PER_DAY];
+static Cup cup;
+static int cup_on;
+static MatchSettings cup_set;
+static uint32_t cup_seed;
+static void ach_refresh(const MatchFacts *f);
 static int ch_sel, ch_played = -1;
 static char result_note[64];
 
@@ -71,6 +78,7 @@ static const int rows_koth[] = { R_HOME, R_FORMAT, R_GOALS, R_SURFACE, R_START }
 static const int rows_div[] = { R_HOME, R_FORMAT, R_GOALS, R_SURFACE, R_DURATION, R_START };
 static const int rows_pens[] = { R_HOME, R_AWAY, R_DIFF, R_START };
 static const int rows_train[] = { R_HOME, R_FORMAT, R_GOALS, R_SURFACE, R_START };
+static const int rows_cup[] = { R_HOME, R_FORMAT, R_GOALS, R_SURFACE, R_DURATION, R_DIFF, R_START };
 static const int rows_theme[] = { R_HOME, R_AWAY, R_FORMAT, R_GOALS, R_DURATION, R_DIFF, R_WEATHER,
                                   R_NOKEEPER, R_LONG, R_SUDDEN, R_CRAZY, R_START };
 static int setup_mode;
@@ -85,6 +93,7 @@ static const int *setup_rows(int *n)
     case MODE_DIVISIONS: *n = (int)(sizeof rows_div / sizeof rows_div[0]); return rows_div;
     case MODE_PENALTIES: *n = (int)(sizeof rows_pens / sizeof rows_pens[0]); return rows_pens;
     case MODE_TRAINING: *n = (int)(sizeof rows_train / sizeof rows_train[0]); return rows_train;
+    case MODE_CUP:     *n = (int)(sizeof rows_cup / sizeof rows_cup[0]); return rows_cup;
     default:           *n = (int)(sizeof rows_theme / sizeof rows_theme[0]); return rows_theme;
     }
 }
@@ -98,7 +107,8 @@ static void change_row(int row, int delta)
 {
     MatchSettings *s = &options.exhibition;
     int n = club_index_count();
-    int need_real = setup_mode == MODE_TOURNEY || setup_mode == MODE_KOTH || setup_mode == MODE_DIVISIONS;
+    int need_real = setup_mode == MODE_TOURNEY || setup_mode == MODE_KOTH || setup_mode == MODE_DIVISIONS ||
+                    setup_mode == MODE_CUP;
     switch (row) {
     case R_VERSUS: local_versus = !local_versus; break;
     case R_ROLE:   net_host = !net_host; break;
@@ -197,7 +207,7 @@ static void launch(int mode, const MatchSettings *s, const ClubData *home, const
     }
     static const char *const titles[MODE_COUNT] = {
         "Divisions", "Match à deux", "Match ad hoc", "Tournoi de quartier", "Roi du terrain", "Défi du jour",
-        "Match à thème", "Tirs au but", "Entraînement"
+        "Match à thème", "Tirs au but", "Entraînement", "Coupe des clubs", ""
     };
     tv_set_title(titles[mode]);
 }
@@ -314,6 +324,7 @@ static void play_challenge(int i)
     launch(MODE_CHALLENGE, &c->settings, club_by_index(c->home_tier * 8 + c->home_pick),
            club_by_index(c->away_tier * 8 + c->away_pick), 0);
     game.score[1] = c->start_deficit;
+    game.max_deficit[0] = c->start_deficit;
     tv_set_title(c->title);
 }
 
@@ -342,11 +353,31 @@ static void div_store(const DivSeason *d)
 
 static uint32_t div_seed(void) { return (uint32_t)options.div_seasons * 7919u + (uint32_t)options.div_club * 31u + 17u; }
 
+static int div_view;     /* ecran des divisions : 0 saison, 1 classement, 2 buteurs et passeurs */
+
+/* Les 9 rivaux de la division : les clubs du niveau, completes par le niveau voisin. */
+static void div_rivals(int level, int out[DIV_RIVALS])
+{
+    DivSeason tmp;
+    DivOpponent o;
+    div_new_season(&tmp, level);
+    div_opponent(&tmp, 0, &o);
+    int n = 0;
+    for (int k = 0; k < 8 && n < DIV_RIVALS; k++)
+        if (o.tier * 8 + k != options.div_club) out[n++] = o.tier * 8 + k;
+    int other = o.tier < TIER_COUNT - 1 && o.tier < 4 ? o.tier + 1 : o.tier - 1;
+    for (int k = 0; k < 8 && n < DIV_RIVALS; k++)
+        if (other * 8 + k != options.div_club) out[n++] = other * 8 + k;
+}
+
+/* Club adverse de la prochaine journee : un rival du classement (le leader pour le match decisif). */
 static int div_opp_club(const DivOpponent *o)
 {
-    int idx = o->tier * 8 + o->pick;
-    if (idx == options.div_club) idx = o->tier * 8 + (o->pick + 1) % 8;
-    return idx;
+    (void)o;
+    int rivals[DIV_RIVALS];
+    div_rivals(options.div_level, rivals);
+    int r = div_round_rival(div_seed(), options.div_played, options.div_results);
+    return rivals[(r - 1 + DIV_RIVALS) % DIV_RIVALS];
 }
 
 static void play_div(void)
@@ -410,6 +441,7 @@ static void div_finish_season(int out)
     div_new_season(&d, next);
     div_store(&d);
     options.div_results = 0;
+    ach_refresh(NULL);
     persist_options();
 }
 
@@ -440,6 +472,132 @@ static void start_training(void)
     launch(MODE_TRAINING, &s, club_by_index(home), club_by_index(away), 0);
     match_set_training(&game);
     tv_cancel_intro();
+}
+
+/* ---------- coupe des clubs (7.0) ---------- */
+
+static void sim_cup(void *ctx, int a, int b, int knockout, int *ga, int *gb)
+{
+    (void)ctx;
+    career_simulate(&cup_seed, club_by_index(cup.clubs[a]), club_by_index(cup.clubs[b]), ga, gb);
+    if (knockout && *ga == *gb) {
+        cup_seed = cup_seed * 1664525u + 1013904223u;
+        if ((cup_seed >> 16) & 1) (*ga)++; else (*gb)++;
+    }
+}
+
+static void new_cup(void)
+{
+    int me = real_club(options.home_club);
+    int pool[DB_CLUBS], n = 0;
+    cup_seed = seed_counter * 2246822519u + 4242u;
+    for (int k = 0; k < DB_CLUBS; k++) if (k != me) pool[n++] = k;
+    /* 15 adversaires tires au sort : 3 par niveau */
+    int pick[CLUBCUP_TEAMS - 1], np = 0;
+    for (int tier = 0; tier < 5 && np < CLUBCUP_TEAMS - 1; tier++) {
+        int got = 0;
+        for (int tries = 0; tries < 64 && got < 3; tries++) {
+            cup_seed = cup_seed * 1664525u + 1013904223u;
+            int k = tier * 8 + (int)((cup_seed >> 12) % 8u);
+            int dup = k == me;
+            for (int j = 0; j < np; j++) dup |= pick[j] == k;
+            if (!dup) { pick[np++] = k; got++; }
+        }
+    }
+    for (int k = 0; k < n && np < CLUBCUP_TEAMS - 1; k++) {
+        int dup = 0;
+        for (int j = 0; j < np; j++) dup |= pick[j] == pool[k];
+        if (!dup) pick[np++] = pool[k];
+    }
+    /* tableau progressif : les plus faibles d'abord, les meilleurs dans l'autre moitie */
+    for (int i = 1; i < np; i++)
+        for (int j = i; j > 0 && pick[j] / 8 < pick[j - 1] / 8; j--) { int t = pick[j]; pick[j] = pick[j - 1]; pick[j - 1] = t; }
+    int clubs[CLUBCUP_TEAMS];
+    clubs[0] = me;
+    for (int i = 0; i < CLUBCUP_TEAMS - 1; i++) clubs[i + 1] = pick[i];
+    cup_new(&cup, clubs);
+    cup_set = options.exhibition;
+    cup_set.modifiers = 0;
+    cup_set.weather = WEATHER_CLEAR;
+    cup_on = 1;
+}
+
+static void play_cup(void)
+{
+    int opp = cup_opponent(&cup);
+    if (opp < 0) return;
+    MatchSettings s = cup_set;
+    s.knockout = 1;
+    s.difficulty = (Difficulty)cup_difficulty(cup.round, cup_set.difficulty);
+    if (cup.round == CLUBCUP_FINAL) s.weather = WEATHER_EVENING;
+    launch(MODE_CUP, &s, club_by_index(cup.clubs[0]), club_by_index(cup.clubs[opp]), 0);
+    static const char *const stage[] = { "Coupe : huitièmes de finale", "Coupe : quarts de finale",
+                                         "Coupe : demi-finale", "Coupe : FINALE" };
+    tv_set_title(stage[cup.round]);
+}
+
+/* ---------- palmares et succes (7.0) ---------- */
+
+static int rec_sel;
+
+static void ach_refresh(const MatchFacts *f)
+{
+    Records r;
+    r.matches = options.stat_matches;
+    r.goals = options.stat_gf;
+    r.div_best = options.div_best;
+    r.div_titles = options.div_titles;
+    r.cup_wins = options.cup_wins;
+    r.tourney_wins = options.tourney_wins;
+    r.koth_best = options.koth_best;
+    r.stars = options.challenge_total;
+    uint32_t before = options.achievements;
+    uint32_t now = ach_update(before, f, &r);
+    if (now == before) return;
+    options.achievements = now;
+    int first = -1, count = 0;
+    for (int a = 0; a < ACH_COUNT; a++)
+        if ((now >> a) & 1u && !((before >> a) & 1u)) { if (first < 0) first = a; count++; }
+    static char buf[64];    /* toast() garde le pointeur */
+    if (count > 1) snprintf(buf, sizeof buf, "Succès : %s (+%d)", ach_name(first), count - 1);
+    else snprintf(buf, sizeof buf, "Succès débloqué : %s", ach_name(first));
+    toast(buf);
+    sfx(SFX_MENU_OK);
+}
+
+void records_match_end(int count_stats)
+{
+    if (game.human < 0) return;
+    int t = game.players[game.human].team;
+    int gf = game.score[t], ga = game.score[1 - t];
+    int winner = match_winner(&game);
+    MatchFacts f;
+    memset(&f, 0, sizeof f);
+    f.gf = gf;
+    f.ga = ga;
+    f.won = winner == t;
+    f.legend = game.settings.difficulty == DIFF_LEGEND;
+    for (int k = 0; k < SQUAD_SIZE; k++) f.hat_trick |= game.teams[t].stats[k].goals >= 3;
+    f.acro = game.acro_goals[t] > 0;
+    f.comeback = game.max_deficit[t] >= 2;
+    f.shootout_won = game.shootout && f.won;
+    if (count_stats) {
+        options.stat_matches++;
+        if (f.won) options.stat_w++;
+        else if (winner < 0) options.stat_d++;
+        else options.stat_l++;
+        options.stat_gf += gf;
+        options.stat_ga += ga;
+        if (gf - ga > options.stat_best_win) options.stat_best_win = gf - ga;
+    } else {
+        /* tirs au but, entrainement : seule la seance de tirs au but compte */
+        MatchFacts g;
+        memset(&g, 0, sizeof g);
+        g.shootout_won = f.shootout_won;
+        f = g;
+    }
+    ach_refresh(&f);
+    persist_options();
 }
 
 /* ---------- ad hoc ---------- */
@@ -626,6 +784,7 @@ void modes_quit_match(void)
     if (active_mode == MODE_TOURNEY) { active_mode = -1; go(SCREEN_TOURNEY); return; }
     if (active_mode == MODE_KOTH) { koth_over = 1; active_mode = -1; go(SCREEN_KOTH); return; }
     if (active_mode == MODE_CHALLENGE) { active_mode = -1; go(SCREEN_CHALLENGES); return; }
+    if (active_mode == MODE_CUP) { active_mode = -1; go(SCREEN_CUP); return; }
     if (active_mode == MODE_DIVISIONS) {
         /* abandon : defaite sur tapis vert, comme en ligne */
         active_mode = -1;
@@ -680,6 +839,16 @@ void modes_match_finished(void)
         break;
     case MODE_DIVISIONS:
         div_apply_result(gf, ga);
+        for (int k = 0; k < SQUAD_SIZE; k++) {
+            options.div_goals[k] += game.teams[0].stats[k].goals;
+            options.div_assists[k] += game.teams[0].stats[k].assists;
+        }
+        break;
+    case MODE_CUP:
+        cup_record(&cup, gf, ga, winner == 0, sim_cup, NULL);
+        if (cup.out) snprintf(result_note, sizeof result_note, "Éliminé de la coupe...");
+        else if (cup.champion == 0) snprintf(result_note, sizeof result_note, "La coupe est à nous !");
+        else snprintf(result_note, sizeof result_note, "Qualifié pour le tour suivant !");
         break;
     case MODE_CHALLENGE:
         if (ch_played >= 0 && challenge_check(&challenges[ch_played], gf, ga)) {
@@ -696,9 +865,14 @@ void modes_match_finished(void)
     default:
         break;
     }
+    /* statistiques globales : matchs contre l'IA (pas a deux, ni en ad hoc, ni a l'entrainement) */
+    int counts = active_mode != MODE_NET && !(active_mode == MODE_LOCAL && local_versus) &&
+                 active_mode != MODE_TRAINING && active_mode != MODE_PENALTIES;
+    if (active_mode != MODE_NET && !(active_mode == MODE_LOCAL && local_versus)) records_match_end(counts);
 }
 
 static void tourney_trophy_done(void) { go(SCREEN_TOURNEY); }
+static void cup_trophy_done(void) { go(SCREEN_CUP); }
 
 void modes_after_result(void)
 {
@@ -709,6 +883,7 @@ void modes_after_result(void)
         if (tour.out && tour.phase != TP_DONE) tourney_finish(&tour, sim_clubs, NULL);
         if (tour.phase == TP_DONE && tour.champion == 0) {
             options.tourney_wins++;
+            ach_refresh(NULL);
             persist_options();
             tv_trophy_open(club_by_index(tour.clubs[0]), 1, "CHAMPIONS DU QUARTIER !", "Tournoi de quartier", tourney_trophy_done);
             go(SCREEN_MODES_TROPHY);
@@ -718,6 +893,18 @@ void modes_after_result(void)
         break;
     case MODE_KOTH:      go(SCREEN_KOTH); break;
     case MODE_CHALLENGE: go(SCREEN_CHALLENGES); break;
+    case MODE_CUP:
+        if (cup.out && cup.round != CLUBCUP_DONE) cup_finish(&cup, sim_cup, NULL);
+        if (cup.round == CLUBCUP_DONE && cup.champion == 0) {
+            options.cup_wins++;
+            ach_refresh(NULL);
+            persist_options();
+            tv_trophy_open(club_by_index(cup.clubs[0]), 0, "VAINQUEURS DE LA COUPE !", "Coupe des clubs", cup_trophy_done);
+            go(SCREEN_MODES_TROPHY);
+            return;
+        }
+        go(SCREEN_CUP);
+        break;
     case MODE_DIVISIONS: {
         DivSeason d;
         div_load(&d);
@@ -772,8 +959,15 @@ static void open_mode(int m)
     case MODE_KOTH:
         break;
     case MODE_DIVISIONS:
-        if (options.div_club >= 0 && club_by_index(options.div_club)) { go(SCREEN_DIVISIONS); return; }
+        if (options.div_club >= 0 && club_by_index(options.div_club)) { div_view = 0; go(SCREEN_DIVISIONS); return; }
         break;
+    case MODE_CUP:
+        if (cup_on) { go(SCREEN_CUP); return; }
+        break;
+    case MODE_RECORDS:
+        rec_sel = 0;
+        go(SCREEN_RECORDS);
+        return;
     case MODE_CHALLENGE:
         refresh_challenges();
         ch_sel = 0;
@@ -783,7 +977,8 @@ static void open_mode(int m)
         break;
     }
     setup_mode = m;
-    if ((m == MODE_TOURNEY || m == MODE_KOTH || m == MODE_DIVISIONS) && options.home_club < 0) options.home_club = 0;
+    if ((m == MODE_TOURNEY || m == MODE_KOTH || m == MODE_DIVISIONS || m == MODE_CUP) && options.home_club < 0)
+        options.home_club = 0;
     cursor = 0;
     go(SCREEN_MODE_SETUP);
 }
@@ -796,12 +991,18 @@ static void setup_confirm(void)
     case MODE_TOURNEY: new_tourney(); go(SCREEN_TOURNEY); break;
     case MODE_KOTH:    koth_new_run(); go(SCREEN_KOTH); break;
     case MODE_DIVISIONS:
+        if (options.div_club != real_club(options.home_club)) {
+            /* nouveau club : nouveaux buteurs et passeurs */
+            memset(options.div_goals, 0, sizeof options.div_goals);
+            memset(options.div_assists, 0, sizeof options.div_assists);
+        }
         options.div_club = real_club(options.home_club);
         persist_options();
         go(SCREEN_DIVISIONS);
         break;
     case MODE_PENALTIES: start_penalties(); break;
     case MODE_TRAINING: start_training(); break;
+    case MODE_CUP:     new_cup(); go(SCREEN_CUP); break;
     default:           start_theme(); break;
     }
 }
@@ -873,8 +1074,26 @@ void modes_update(const InputState *in, float dt)
         else if (in->back) { sfx(SFX_MENU_OK); go(SCREEN_MODES); cursor = MODE_CHALLENGE; }
         break;
 
+    case SCREEN_CUP:
+        if (in->back) { sfx(SFX_MENU_OK); go(SCREEN_MODES); cursor = MODE_CUP; break; }
+        if (in->triangle) { sfx(SFX_MENU_OK); cup_on = 0; go(SCREEN_MODES); cursor = MODE_CUP; toast("Coupe abandonnée"); break; }
+        if (in->confirm || in->start) {
+            sfx(SFX_MENU_OK);
+            if (cup_opponent(&cup) >= 0) play_cup();
+            else if (cup.round != CLUBCUP_DONE) cup_finish(&cup, sim_cup, NULL);
+            else { cup_on = 0; go(SCREEN_MODES); cursor = MODE_CUP; }
+        }
+        break;
+
+    case SCREEN_RECORDS:
+        if (in->up) { rec_sel = wrap(rec_sel - 1, ACH_COUNT); sfx(SFX_MENU_MOVE); }
+        if (in->down) { rec_sel = wrap(rec_sel + 1, ACH_COUNT); sfx(SFX_MENU_MOVE); }
+        if (in->back || in->confirm) { sfx(SFX_MENU_OK); go(SCREEN_MODES); cursor = MODE_RECORDS; }
+        break;
+
     case SCREEN_DIVISIONS:
         if (in->back) { sfx(SFX_MENU_OK); div_banner[0] = 0; go(SCREEN_MODES); cursor = MODE_DIVISIONS; break; }
+        if (in->square) { sfx(SFX_MENU_MOVE); div_view = (div_view + 1) % 3; break; }
         if (in->triangle) {
             sfx(SFX_MENU_OK);
             if (options.div_played == 0) {
@@ -903,11 +1122,11 @@ static void draw_modes_menu(float dt)
 {
     char buf[64];
     draw_backdrop(dt);
-    draw_screen_title("MODES DE JEU", "Nouveautés 6.0");
+    draw_screen_title("MODES DE JEU", "Nouveautés 7.0");
     draw_panel(12, 44, 200, 196);
     for (int i = 0; i < MODE_COUNT; i++) {
-        int y = 54 + i * 21;
-        if (i == cursor) draw_select(18, y - 5, 188, 19);
+        int y = 52 + i * 17;
+        if (i == cursor) draw_select(18, y - 4, 188, 16);
         render_text(28, y, 1, i == cursor ? WHITE : GREY, mode_names[i]);
     }
     draw_window(222, 44, 246, 196, mode_names[cursor]);
@@ -941,6 +1160,21 @@ static void draw_modes_menu(float dt)
         snprintf(buf, sizeof buf, "Saison en cours : %d pts en %d matchs", options.div_pts, options.div_played);
         render_text(234, y + 32, 1, GREY, buf);
         break;
+    case MODE_CUP:
+        snprintf(buf, sizeof buf, "Coupes gagnées : %d", options.cup_wins);
+        render_text(234, y, 1, ACCENT, buf);
+        render_text(234, y + 16, 1, GREY, "IA de plus en plus dure à chaque tour");
+        if (cup_on) render_text(234, y + 32, 1, GOOD, "Une coupe est en cours");
+        break;
+    case MODE_RECORDS: {
+        int n = 0;
+        for (int a = 0; a < ACH_COUNT; a++) n += (int)((options.achievements >> a) & 1u);
+        snprintf(buf, sizeof buf, "Succès : %d / %d", n, ACH_COUNT);
+        render_text(234, y, 1, ACCENT, buf);
+        snprintf(buf, sizeof buf, "Matchs : %d   %dV %dN %dD", options.stat_matches, options.stat_w, options.stat_d, options.stat_l);
+        render_text(234, y + 16, 1, GREY, buf);
+        break;
+    }
     case MODE_PENALTIES:
         render_text(234, y, 1, ACCENT, "Tireur : viser au stick, Carré.");
         render_text(234, y + 14, 1, GREY, "Gardien : stick vers un côté");
@@ -987,7 +1221,8 @@ static void draw_setup(float dt)
                                 setup_mode == MODE_KOTH ? "ENTRER SUR LE TERRAIN" :
                                 setup_mode == MODE_DIVISIONS ? "VALIDER LE CLUB" :
                                 setup_mode == MODE_PENALTIES ? "PLACE AUX TIRS AU BUT" :
-                                setup_mode == MODE_TRAINING ? "ENTRER SUR LE TERRAIN" : TR(S_START_MATCH);
+                                setup_mode == MODE_TRAINING ? "ENTRER SUR LE TERRAIN" :
+                                setup_mode == MODE_CUP ? "LANCER LA COUPE" : TR(S_START_MATCH);
             if (sel) draw_select(24, y - 4, 432, spacing);
             render_text_centered(y, 1, sel ? ACCENT : WHITE, label);
         } else {
@@ -1170,6 +1405,182 @@ static void draw_challenges(float dt)
     draw_help("X : relever le défi   Rond : retour");
 }
 
+static const char *cclub(int place)
+{
+    const ClubData *c = club_by_index(cup.clubs[place]);
+    return c ? c->abbr : "?";
+}
+
+static void draw_cup(float dt)
+{
+    char buf[64];
+    static const char *const round_names[] = { "Huitièmes", "Quarts", "Demies", "Finale", "Terminée" };
+    static const StrId diffs[DIFF_COUNT] = { S_EASY, S_NORMAL, S_HARD, S_LEGEND };
+    draw_backdrop(dt);
+    draw_screen_title("COUPE DES CLUBS", round_names[cup.round]);
+    draw_panel(8, 38, 464, 176);
+    /* tableau : 4 colonnes (16, 8, 4, 2 equipes) puis le vainqueur */
+    static const int colx[CLUBCUP_ROUNDS + 1] = { 14, 112, 210, 308, 400 };
+    for (int r = 0; r <= CLUBCUP_ROUNDS; r++) {
+        int n = CLUBCUP_TEAMS >> r;
+        float step = 168.0f / (float)(n < 1 ? 1 : n);
+        for (int i = 0; i < n; i++) {
+            int yy = 42 + (int)(step * (float)i + step * 0.5f) - 4;
+            if (r > cup.round) {
+                /* tours a venir */
+                render_text(colx[r], yy, 1, RGBA(255, 255, 255, 60), r == CLUBCUP_ROUNDS ? "?" : "- - -");
+                if (r < CLUBCUP_ROUNDS && (i & 1) == 0) {
+                    int y2 = 42 + (int)(step * (float)(i + 1) + step * 0.5f) - 4;
+                    render_rect(colx[r] + 60, yy + 4, 1, y2 - yy, RGBA(255, 255, 255, 30));
+                    render_rect(colx[r] + 60, (yy + y2) / 2 + 4, 30, 1, RGBA(255, 255, 255, 30));
+                }
+                continue;
+            }
+            int place = cup.slot[r][i];
+            int me = place == 0;
+            unsigned int col = me ? ACCENT : WHITE;
+            if (r < cup.round) {
+                int win = cup.slot[r + 1][i / 2] == place;
+                if (!win) col = me ? BAD : DIM;
+                snprintf(buf, sizeof buf, "%s %d", cclub(place), cup.goals[r][i]);
+            } else snprintf(buf, sizeof buf, "%s", cclub(place));
+            if (r == CLUBCUP_ROUNDS) { col = me ? GOOD : ACCENT; snprintf(buf, sizeof buf, "%s", cclub(place)); }
+            render_text(colx[r], yy, 1, col, buf);
+            if (r < CLUBCUP_ROUNDS && (i & 1) == 0) {
+                int y2 = 42 + (int)(step * (float)(i + 1) + step * 0.5f) - 4;
+                render_rect(colx[r] + 60, yy + 4, 1, y2 - yy, RGBA(255, 255, 255, 50));
+                render_rect(colx[r] + 60, (yy + y2) / 2 + 4, 30, 1, RGBA(255, 255, 255, 50));
+            }
+        }
+    }
+    int opp = cup_opponent(&cup);
+    if (opp >= 0) {
+        const ClubData *c = club_by_index(cup.clubs[opp]);
+        snprintf(buf, sizeof buf, "%s : contre %.18s  (IA %s)", round_names[cup.round], c ? c->name : "?",
+                 TR(diffs[cup_difficulty(cup.round, cup_set.difficulty)]));
+        render_text_centered(222, 1, ACCENT, buf);
+        draw_help("X : jouer   Triangle : abandonner   Rond : retour");
+    } else if (cup.round == CLUBCUP_DONE) {
+        const ClubData *c = club_by_index(cup.clubs[cup.champion]);
+        snprintf(buf, sizeof buf, cup.champion == 0 ? "VAINQUEURS : %s !" : "Vainqueur : %s", c ? c->name : "?");
+        render_text_centered(222, 1, cup.champion == 0 ? GOOD : WHITE, buf);
+        draw_help("X : terminer   Rond : retour");
+    } else {
+        render_text_centered(222, 1, BAD, "Éliminé : X pour voir la suite de la coupe");
+        draw_help("X : simuler la suite   Rond : retour");
+    }
+}
+
+static void draw_records(float dt)
+{
+    char buf[64];
+    draw_backdrop(dt);
+    int got = 0;
+    for (int a = 0; a < ACH_COUNT; a++) got += (int)((options.achievements >> a) & 1u);
+    snprintf(buf, sizeof buf, "%d / %d succès", got, ACH_COUNT);
+    draw_screen_title("PALMARÈS", buf);
+
+    /* --- gauche : statistiques --- */
+    draw_window(10, 40, 196, 196, "STATISTIQUES");
+    int y = 64;
+    const char *lab[] = { "Matchs joués", "Victoires", "Nuls", "Défaites", "Buts marqués", "Buts encaissés",
+                          "Plus large victoire", "Coupes", "Tournois", "Roi du terrain", "Étoiles", "Divisions" };
+    char val[12][24];
+    snprintf(val[0], 24, "%d", options.stat_matches);
+    snprintf(val[1], 24, "%d", options.stat_w);
+    snprintf(val[2], 24, "%d", options.stat_d);
+    snprintf(val[3], 24, "%d", options.stat_l);
+    snprintf(val[4], 24, "%d", options.stat_gf);
+    snprintf(val[5], 24, "%d", options.stat_ga);
+    snprintf(val[6], 24, "+%d", options.stat_best_win);
+    snprintf(val[7], 24, "%d", options.cup_wins);
+    snprintf(val[8], 24, "%d", options.tourney_wins);
+    snprintf(val[9], 24, "série %d", options.koth_best);
+    snprintf(val[10], 24, "%d", options.challenge_total);
+    snprintf(val[11], 24, "div. %d, %d titre%s", options.div_best, options.div_titles, options.div_titles > 1 ? "s" : "");
+    for (int k = 0; k < 12; k++, y += 13) {
+        render_text(20, y, 1, GREY, lab[k]);
+        render_text(196 - render_text_width(val[k], 1), y, 1, k == 1 ? GOOD : WHITE, val[k]);
+    }
+
+    /* --- droite : succes --- */
+    draw_window(214, 40, 256, 196, "SUCCÈS");
+    int first = rec_sel - 4;
+    if (first < 0) first = 0;
+    if (first > ACH_COUNT - 9) first = ACH_COUNT - 9;
+    for (int i = 0; i < 9; i++) {
+        int a = first + i, yy = 62 + i * 13;
+        int have = (int)((options.achievements >> a) & 1u);
+        if (a == rec_sel) draw_select(218, yy - 3, 248, 13);
+        render_rect(224, yy, 7, 7, have ? GOOD : RGBA(255, 255, 255, 40));
+        render_text(238, yy, 1, have ? WHITE : (a == rec_sel ? GREY : DIM), ach_name(a));
+    }
+    render_rect(222, 182, 240, 1, RGBA(255, 255, 255, 40));
+    render_text(224, 188, 1, ACCENT, ach_desc(rec_sel));
+    int rw = -1;
+    for (int r = 0; r < RW_COUNT; r++) if (reward_achievement(r) == rec_sel) rw = r;
+    if (rw >= 0) {
+        int have = (int)((options.achievements >> rec_sel) & 1u);
+        snprintf(buf, sizeof buf, "%s : %s", have ? "Débloqué" : "Récompense", reward_name(rw));
+        render_text(224, 204, 1, have ? GOOD : GREY, buf);
+        if (have) render_text(224, 218, 1, DIM, rw <= RW_BALL_GOLD ? "Options > Ballon" : rw == RW_STADIUM_CHAMPIONS ?
+                              "Options > Décor du stade" : "Éditeur > Motif du maillot");
+    }
+    draw_help("Haut/Bas : parcourir   Rond : retour");
+}
+
+static void draw_div_table(void)
+{
+    char buf[64];
+    DivSeason d;
+    div_load(&d);
+    DivRow rows[DIV_RIVALS + 1];
+    int order[DIV_RIVALS + 1], rivals[DIV_RIVALS];
+    div_table(&d, div_seed(), options.div_results, rows);
+    div_table_order(rows, order);
+    div_rivals(d.level, rivals);
+    snprintf(buf, sizeof buf, "CLASSEMENT : DIVISION %d", d.level);
+    draw_window(16, 40, 448, 182, buf);
+    render_text(250, 60, 1, DIM, "J    V  N  D   Diff  Pts");
+    for (int k = 0; k <= DIV_RIVALS; k++) {
+        int t = order[k], yy = 74 + k * 14;
+        const ClubData *c = club_by_index(t == 0 ? options.div_club : rivals[t - 1]);
+        unsigned int col = t == 0 ? ACCENT : k < 2 ? WHITE : GREY;
+        if (t == 0) draw_select(22, yy - 3, 436, 14);
+        snprintf(buf, sizeof buf, "%2d. %.20s", k + 1, c ? c->name : "?");
+        render_text(30, yy, 1, col, buf);
+        const DivRow *r = &rows[t];
+        snprintf(buf, sizeof buf, "%-2d  %2d %2d %2d   %+3d  %3d", r->played, r->w, r->d, r->l, r->gf - r->ga, r->pts);
+        render_text(250, yy, 1, col, buf);
+    }
+}
+
+static void draw_div_scorers(void)
+{
+    char buf[64];
+    const ClubData *me = club_by_index(options.div_club);
+    snprintf(buf, sizeof buf, "BUTEURS ET PASSEURS : %.16s", me ? me->name : "?");
+    draw_window(16, 40, 448, 182, buf);
+    int idx[SQUAD_SIZE];
+    for (int k = 0; k < SQUAD_SIZE; k++) idx[k] = k;
+    for (int i = 1; i < SQUAD_SIZE; i++)
+        for (int j = i; j > 0; j--) {
+            int a = idx[j - 1], b = idx[j];
+            if (options.div_goals[b] * 2 + options.div_assists[b] <= options.div_goals[a] * 2 + options.div_assists[a]) break;
+            idx[j] = a; idx[j - 1] = b;
+        }
+    render_text(300, 62, 1, DIM, "Buts   Passes déc.");
+    for (int k = 0; k < SQUAD_SIZE; k++) {
+        int p = idx[k], yy = 78 + k * 16;
+        unsigned int col = k == 0 && options.div_goals[p] > 0 ? ACCENT : WHITE;
+        snprintf(buf, sizeof buf, "%d. %.20s", k + 1, me ? me->squad[p].name : "?");
+        render_text(30, yy, 1, col, buf);
+        snprintf(buf, sizeof buf, "%3d      %3d", options.div_goals[p], options.div_assists[p]);
+        render_text(300, yy, 1, col, buf);
+    }
+    render_text(30, 206, 1, DIM, "Tous les matchs de Divisions avec ce club.");
+}
+
 static void draw_divisions(float dt)
 {
     char buf[64];
@@ -1179,6 +1590,11 @@ static void draw_divisions(float dt)
     draw_backdrop(dt);
     snprintf(buf, sizeof buf, "Saison %d", options.div_seasons + 1);
     draw_screen_title("DIVISIONS", buf);
+    if (div_view != 0) {
+        if (div_view == 1) draw_div_table(); else draw_div_scorers();
+        draw_help("X : jouer   Carré : vue suivante   Rond : retour");
+        return;
+    }
 
     /* --- gauche : division, points, forme --- */
     draw_window(16, 40, 222, 182, d.level == 1 ? "ÉLITE" : "TA DIVISION");
@@ -1189,7 +1605,14 @@ static void draw_divisions(float dt)
     const ClubData *me = club_by_index(options.div_club);
     snprintf(buf, sizeof buf, "%.18s", me ? me->name : "?");
     render_text(96, 80, 1, WHITE, buf);
-    snprintf(buf, sizeof buf, "%d pts", d.pts);
+    {
+        DivRow rows[DIV_RIVALS + 1];
+        int order[DIV_RIVALS + 1], rank = 1;
+        div_table(&d, div_seed(), options.div_results, rows);
+        div_table_order(rows, order);
+        for (int k = 0; k <= DIV_RIVALS; k++) if (order[k] == 0) rank = k + 1;
+        snprintf(buf, sizeof buf, "%d pts   %d%s / 10", d.pts, rank, rank == 1 ? "er" : "e");
+    }
     render_text(96, 94, 1, ACCENT, buf);
 
     /* barre de points : maintien et montee */
@@ -1250,7 +1673,7 @@ static void draw_divisions(float dt)
         ui_slant(40, 226, 400, 16, 5, RGBA(10, 16, 36, 230), RGBA(4, 6, 16, 240));
         render_text_centered(229, 1, div_banner_col, div_banner);
     }
-    draw_help("X : jouer   Triangle : club et format   Rond : retour");
+    draw_help("X : jouer   Carré : classement   Triangle : club   Rond : retour");
 }
 
 void modes_draw(float dt)
@@ -1263,6 +1686,8 @@ void modes_draw(float dt)
     case SCREEN_KOTH:         draw_koth(dt); break;
     case SCREEN_CHALLENGES:   draw_challenges(dt); break;
     case SCREEN_DIVISIONS:    draw_divisions(dt); break;
+    case SCREEN_CUP:          draw_cup(dt); break;
+    case SCREEN_RECORDS:      draw_records(dt); break;
     case SCREEN_MODES_TROPHY: tv_trophy_draw(dt); break;
     default: break;
     }

@@ -91,9 +91,15 @@ static unsigned int amb_banner = 0xFFD020;
 
 void render_set_ambience(int stadium, int crowd, uint32_t banner)
 {
-    amb_stadium = stadium < 0 || stadium > 3 ? 0 : stadium;
+    amb_stadium = stadium < 0 || stadium > 4 ? 0 : stadium;
     amb_crowd = crowd < 0 || crowd > 2 ? 1 : crowd;
-    amb_banner = banner & 0xFFFFFFu;
+    amb_banner = stadium == 4 ? 0xFFC83Cu : banner & 0xFFFFFFu;   /* stade des champions : banderoles dorees */
+}
+
+void render_set_ball_style(int style)
+{
+    mesh_ball_style(style);
+    sceKernelDcacheWritebackAll();
 }
 
 static unsigned int mix_col(unsigned int a, unsigned int b, float t)
@@ -1584,7 +1590,16 @@ static void draw_decor(const Match *m)
     /* le decor recule derriere une tribune profonde */
     float back = zs - fmaxf(0.0f, stand_depth + 0.6f - 4.2f) - 1.0f;
     int n = (int)(hl / 4.0f) + 2;
-    if (amb_stadium == 2) {
+    if (amb_stadium == 4) {
+        /* stade des champions : anneau superieur continu, bandeau dore et lumieres de toit */
+        float w = hl * 2.0f + 40.0f;
+        draw_box(0.0f, 7.0f, back - 7.0f, w, 14.0f, 5.0f, 0.0f, pal->night ? RGBA(18, 22, 52, 255) : RGBA(34, 44, 96, 255));
+        draw_box(0.0f, 9.5f, back - 4.4f, w, 0.7f, 0.3f, 0.0f, RGBA(240, 196, 60, 255));
+        draw_box(0.0f, 14.2f, back - 6.0f, w, 0.5f, 7.0f, 0.0f, RGBA(200, 204, 214, 255));
+        for (int k = -n; k <= n; k++)
+            draw_box(k * 6.0f, 13.6f, back - 3.2f, 1.2f, 0.25f, 0.25f, 0.0f,
+                     pal->night ? RGBA(255, 250, 220, 255) : RGBA(220, 220, 210, 255));
+    } else if (amb_stadium == 2) {
         /* front de mer : la mer et une digue a la place des immeubles */
         draw_box(0.0f, 0.05f, back - 30.0f, 200.0f, 0.1f, 40.0f, 0.0f, pal->night ? RGBA(16, 30, 70, 255) : RGBA(40, 120, 190, 255));
         draw_box(0.0f, 0.5f, back - 9.0f, hl * 2.0f + 30.0f, 1.0f, 1.2f, 0.0f, RGBA(206, 196, 170, 255));

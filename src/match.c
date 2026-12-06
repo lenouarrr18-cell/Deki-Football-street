@@ -1401,10 +1401,13 @@ static void score_goal(Match *m, int scorer_team)
         if (m->shot_live && m->shot_taker == k) stats_of(m, k)->shots_on++;
         int a = b->prev_kicker;
         if (a >= 0 && a != k && m->players[a].team == scorer_team) stats_of(m, a)->assists++;
+        if (m->players[k].acro_timer > 0.0f && m->players[k].acro_kind != 3) m->acro_goals[scorer_team]++;
     } else {
         /* contre son camp : le joueur adverse le plus proche celebre */
         m->scorer = nearest_of_team(m, scorer_team, b->x, b->z, 0);
     }
+    for (int t = 0; t < 2; t++)
+        if (m->score[1 - t] - m->score[t] > m->max_deficit[t]) m->max_deficit[t] = m->score[1 - t] - m->score[t];
     m->celebration = (int)(rnd(m) * 3.0f);
     b->vx = b->vz = 0.0f;
 }

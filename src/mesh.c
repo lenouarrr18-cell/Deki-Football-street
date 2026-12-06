@@ -16,6 +16,8 @@ static NVtx __attribute__((aligned(16))) pool[POOL_VERTS];
 static int pool_used = 0;
 static Mesh meshes[M_COUNT];
 static CNVtx __attribute__((aligned(16))) ball[BALL_RINGS * (2 * (BALL_SEGS + 1) + 2)];
+static unsigned char ball_class[BALL_RINGS * (2 * (BALL_SEGS + 1) + 2)];   /* 0 panneau, 1 pentagone, +2 couture */
+static int ball_style_cur;
 static int ball_count = 0;
 #define TORSO_SEGS 16
 #define TORSO_RINGS 9
@@ -209,11 +211,14 @@ static void build_ball(void)
                 unsigned int col = is_pent ? 0xFF1E1E22u : 0xFFF6F6F6u;
                 if (best - second < 0.01f) col = is_pent ? 0xFF505058u : 0xFFB8B8C0u;   /* couture */
                 CNVtx v = { col, n[0], n[1], n[2], p[0], p[1], p[2] };
-                if (i == 0 && h == 0 && r > 0) ball[k++] = v;
+                unsigned char cls = (unsigned char)(is_pent + (best - second < 0.01f ? 2 : 0));
+                if (i == 0 && h == 0 && r > 0) { ball_class[k] = cls; ball[k++] = v; }
+                ball_class[k] = cls;
                 ball[k++] = v;
             }
         }
         ball[k] = ball[k - 1];
+        ball_class[k] = ball_class[k - 1];
         k++;
     }
     ball_count = k;
@@ -287,6 +292,21 @@ const TNVtx *mesh_torso_tex(int *count)
 }
 
 const Mesh *mesh_get(MeshId id) { return &meshes[id]; }
+
+void mesh_ball_style(int style)
+{
+    /* couleurs ABGR : panneau, pentagone, coutures du panneau et du pentagone */
+    static const unsigned int pal[4][4] = {
+        { 0xFFF6F6F6u, 0xFF1E1E22u, 0xFFB8B8C0u, 0xFF505058u },   /* classique */
+        { 0xFFB4DCECu, 0xFF1E3C78u, 0xFF8AA8B4u, 0xFF14284Eu },   /* retro : cuir creme et brun */
+        { 0xFF28FAE6u, 0xFF9628F0u, 0xFF1EBCACu, 0xFF701EB4u },   /* fluo */
+        { 0xFF3CC4F0u, 0xFFF0FAFAu, 0xFF2C92B4u, 0xFFB4BCBCu },   /* or */
+    };
+    if (style < 0 || style > 3) style = 0;
+    if (style == ball_style_cur) return;
+    ball_style_cur = style;
+    for (int k = 0; k < ball_count; k++) ball[k].color = pal[style][ball_class[k]];
+}
 
 const CNVtx *mesh_ball(int *count)
 {

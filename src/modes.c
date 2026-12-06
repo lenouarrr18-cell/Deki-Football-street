@@ -307,3 +307,291 @@ void div_opponent(const DivSeason *s, uint32_t season_seed, DivOpponent *o)
     if (s->played >= DIV_SEASON_MATCHES - 2 && o->difficulty < 3 && lv <= 8) o->difficulty++;
     if (o->rival) o->pick = (int)((season_seed + (uint32_t)lv) % 8u);
 }
+
+/* ---------- divisions 7.0 : classement ---------- */
+
+static uint32_t mix32(uint32_t h)
+{
+    h ^= h >> 16; h *= 0x7feb352du;
+    h ^= h >> 15; h *= 0x846ca68bu;
+    h ^= h >> 16;
+    return h;
+}
+
+/* Permutation des 9 rivaux selon la saison (perm[k] : etiquette 1..9). */
+static void div_perm(uint32_t seed, int perm[DIV_RIVALS])
+{
+    for (int k = 0; k < DIV_RIVALS; k++) perm[k] = k + 1;
+    uint32_t h = mix32(seed ^ 0x51ed270bu);
+    for (int k = DIV_RIVALS - 1; k > 0; k--) {
+        h = mix32(h + (uint32_t)k);
+        int j = (int)(h % (uint32_t)(k + 1));
+        int t = perm[k]; perm[k] = perm[j]; perm[j] = t;
+    }
+}
+
+int div_rival_strength(uint32_t seed, int rival)
+{
+    static const int str[DIV_RIVALS] = { 88, 80, 72, 65, 58, 52, 46, 40, 34 };
+    int perm[DIV_RIVALS];
+    div_perm(seed ^ 0xa5a5u, perm);
+    if (rival < 1 || rival > DIV_RIVALS) return 50;
+    return str[perm[rival - 1] - 1];
+}
+
+/* Journee r (0..8) de la phase aller, methode du cercle : 5 rencontres (a[i], b[i]), le joueur (0) en premier. */
+static void div_round_pairs(uint32_t seed, int r, int a[5], int b[5])
+{
+    int perm[DIV_RIVALS], arr[DIV_RIVALS + 1];
+    div_perm(seed, perm);
+    arr[0] = 0;
+    for (int k = 0; k < DIV_RIVALS; k++) arr[1 + k] = perm[(k + r) % DIV_RIVALS];
+    for (int i = 0; i < 5; i++) { a[i] = arr[i]; b[i] = arr[DIV_RIVALS - i]; }
+}
+
+static void row_add(DivRow *r, int gf, int ga)
+{
+    r->played++;
+    r->gf += gf;
+    r->ga += ga;
+    if (gf > ga) { r->w++; r->pts += 3; }
+    else if (gf == ga) { r->d++; r->pts++; }
+    else r->l++;
+}
+
+static void div_sim_pair(uint32_t seed, int r, int x, int y, int *gx, int *gy)
+{
+    uint32_t h = mix32(seed * 2654435761u + (uint32_t)(r * 131 + x * 17 + y * 7 + 1));
+    float sx = (float)div_rival_strength(seed, x), sy = (float)div_rival_strength(seed, y);
+    float px = sx / (sx + sy), pd = 0.24f;
+    float u = (float)(h >> 8) / 16777216.0f;
+    int g1 = 1 + (int)((h >> 2) % 3u), g2 = (int)((h >> 4) % (uint32_t)g1);
+    if (u < (1.0f - pd) * px) { *gx = g1; *gy = g2; }
+    else if (u < (1.0f - pd) * px + pd) { *gx = *gy = (int)((h >> 6) % 3u); }
+    else { *gx = g2; *gy = g1; }
+}
+
+void div_table_order(const DivRow rows[DIV_RIVALS + 1], int order[DIV_RIVALS + 1])
+{
+    for (int k = 0; k <= DIV_RIVALS; k++) order[k] = k;
+    for (int i = 1; i <= DIV_RIVALS; i++)
+        for (int j = i; j > 0; j--) {
+            const DivRow *p = &rows[order[j - 1]], *q = &rows[order[j]];
+            int better = q->pts > p->pts || (q->pts == p->pts && (q->gf - q->ga > p->gf - p->ga ||
+                         (q->gf - q->ga == p->gf - p->ga && q->gf > p->gf)));
+            if (!better) break;
+            int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t;
+        }
+}
+
+/* Leader des rivaux (le joueur exclu) */
+static int rivals_leader(const DivRow rows[DIV_RIVALS + 1])
+{
+    int order[DIV_RIVALS + 1];
+    div_table_order(rows, order);
+    return order[0] != 0 ? order[0] : order[1];
+}
+
+/* Rivaux seuls (rows[0] laisse vide) apres `rounds` journees. */
+static void rivals_table(uint32_t seed, int rounds, int codes, DivRow rows[DIV_RIVALS + 1])
+{
+    memset(rows, 0, sizeof(DivRow) * (DIV_RIVALS + 1));
+    for (int r = 0; r < rounds && r < DIV_SEASON_MATCHES; r++) {
+        int a[5], b[5];
+        if (r < DIV_RIVALS) div_round_pairs(seed, r, a, b);
+        else {
+            /* match decisif : le joueur contre le leader, les 8 autres entre eux */
+            int lead = rivals_leader(rows), n = 0, rest[DIV_RIVALS];
+            for (int k = 1; k <= DIV_RIVALS; k++) if (k != lead) rest[n++] = k;
+            a[0] = 0; b[0] = lead;
+            for (int i = 0; i < 4; i++) { a[1 + i] = rest[2 * i]; b[1 + i] = rest[2 * i + 1]; }
+        }
+        for (int i = 0; i < 5; i++) {
+            int gx, gy;
+            if (a[i] == 0) {
+                /* resultat du joueur : seul le vainqueur compte, score type pour le rival */
+                int code = (codes >> (2 * r)) & 3;
+                gx = code == 1 ? 0 : code == 2 ? 1 : 1;
+                gy = code == 1 ? 1 : code == 2 ? 1 : 0;
+                row_add(&rows[b[i]], gx, gy);
+                continue;
+            }
+            div_sim_pair(seed, r, a[i], b[i], &gx, &gy);
+            row_add(&rows[a[i]], gx, gy);
+            row_add(&rows[b[i]], gy, gx);
+        }
+    }
+}
+
+int div_round_rival(uint32_t seed, int round, int codes)
+{
+    if (round < 0) round = 0;
+    if (round < DIV_RIVALS) {
+        int a[5], b[5];
+        div_round_pairs(seed, round, a, b);
+        return b[0];
+    }
+    DivRow rows[DIV_RIVALS + 1];
+    rivals_table(seed, DIV_RIVALS, codes, rows);
+    return rivals_leader(rows);
+}
+
+void div_table(const DivSeason *s, uint32_t seed, int codes, DivRow rows[DIV_RIVALS + 1])
+{
+    rivals_table(seed, s->played, codes, rows);
+    rows[0].played = s->played;
+    rows[0].pts = s->pts;
+    rows[0].w = s->w; rows[0].d = s->d; rows[0].l = s->l;
+    rows[0].gf = s->gf; rows[0].ga = s->ga;
+}
+
+/* ---------- coupe ---------- */
+
+void cup_new(Cup *c, const int clubs[CLUBCUP_TEAMS])
+{
+    memset(c, 0, sizeof *c);
+    for (int i = 0; i < CLUBCUP_TEAMS; i++) { c->clubs[i] = clubs[i]; c->slot[0][i] = i; }
+    c->champion = -1;
+}
+
+static int cup_slot_of(const Cup *c, int place)
+{
+    if (c->round >= CLUBCUP_DONE) return -1;
+    int n = CLUBCUP_TEAMS >> c->round;
+    for (int i = 0; i < n; i++) if (c->slot[c->round][i] == place) return i;
+    return -1;
+}
+
+int cup_opponent(const Cup *c)
+{
+    if (c->out) return -1;
+    int i = cup_slot_of(c, 0);
+    return i < 0 ? -1 : c->slot[c->round][i ^ 1];
+}
+
+/* Joue le tour courant ; pi : creneau du joueur (-1 s'il ne joue pas), gf/ga/won : son match. */
+static void cup_play_round(Cup *c, int pi, int gf, int ga, int won, TourneySim sim, void *ctx)
+{
+    int r = c->round, n = CLUBCUP_TEAMS >> r;
+    for (int i = 0; i < n; i += 2) {
+        int a = c->slot[r][i], b = c->slot[r][i + 1], g1, g2, wa;
+        if (pi == i || pi == i + 1) {
+            g1 = pi == i ? gf : ga;
+            g2 = pi == i ? ga : gf;
+            wa = pi == i ? won : !won;
+        } else {
+            sim(ctx, a, b, 1, &g1, &g2);
+            wa = g1 > g2;
+        }
+        c->goals[r][i] = g1;
+        c->goals[r][i + 1] = g2;
+        c->slot[r + 1][i / 2] = wa ? a : b;
+    }
+    c->round++;
+    if (c->round == CLUBCUP_DONE) c->champion = c->slot[CLUBCUP_DONE][0];
+}
+
+void cup_record(Cup *c, int gf, int ga, int won, TourneySim sim, void *ctx)
+{
+    int pi = c->out ? -1 : cup_slot_of(c, 0);
+    if (pi < 0 || c->round >= CLUBCUP_DONE) return;
+    if (gf != ga) won = gf > ga;
+    cup_play_round(c, pi, gf, ga, won, sim, ctx);
+    if (!won) c->out = 1;
+}
+
+void cup_finish(Cup *c, TourneySim sim, void *ctx)
+{
+    while (c->round < CLUBCUP_DONE) {
+        int pi = c->out ? -1 : cup_slot_of(c, 0);
+        if (pi >= 0) return;            /* le joueur doit jouer son match */
+        cup_play_round(c, -1, 0, 0, 0, sim, ctx);
+    }
+}
+
+int cup_difficulty(int round, int base)
+{
+    int d = base + (round >= CLUBCUP_SF) + (round >= CLUBCUP_FINAL);
+    return d < 0 ? 0 : d > 3 ? 3 : d;
+}
+
+/* ---------- succes et recompenses ---------- */
+
+static const char *const ach_names[ACH_COUNT] = {
+    "Premier succès", "Mur de béton", "Coup du chapeau", "Festival", "Remontada", "Tombeur de légendes",
+    "Acrobate", "Sang-froid", "Ça monte !", "L'élite", "Champion", "Vainqueur de coupe", "Roi du quartier",
+    "Indéboulonnable", "Collectionneur", "Fidèle au poste", "Machine à buts"
+};
+static const char *const ach_descs[ACH_COUNT] = {
+    "Gagner un match", "Gagner sans encaisser de but", "Un joueur marque 3 buts dans un match",
+    "Marquer 5 buts dans un match", "Gagner après avoir été mené de 2 buts", "Battre l'IA Légende",
+    "Marquer sur un retourné ou un ciseau", "Se qualifier aux tirs au but", "Monter de division",
+    "Atteindre la division 1", "Être champion de l'élite", "Gagner la coupe des clubs",
+    "Gagner un tournoi de quartier", "5 victoires d'affilée au roi du terrain", "Gagner 10 étoiles de défis",
+    "Jouer 50 matchs", "Marquer 100 buts"
+};
+
+const char *ach_name(int a) { return a >= 0 && a < ACH_COUNT ? ach_names[a] : "?"; }
+const char *ach_desc(int a) { return a >= 0 && a < ACH_COUNT ? ach_descs[a] : "?"; }
+
+uint32_t ach_update(uint32_t have, const MatchFacts *f, const Records *r)
+{
+    uint32_t h = have;
+    if (f) {
+        if (f->won) h |= 1u << ACH_FIRST_WIN;
+        if (f->won && f->ga == 0) h |= 1u << ACH_CLEAN_SHEET;
+        if (f->hat_trick) h |= 1u << ACH_HAT_TRICK;
+        if (f->gf >= 5) h |= 1u << ACH_FIVE_GOALS;
+        if (f->won && f->comeback) h |= 1u << ACH_COMEBACK;
+        if (f->won && f->legend) h |= 1u << ACH_LEGEND;
+        if (f->acro) h |= 1u << ACH_ACRO;
+        if (f->shootout_won) h |= 1u << ACH_SHOOTOUT;
+    }
+    if (r) {
+        if (r->div_best < DIV_COUNT) h |= 1u << ACH_PROMOTION;
+        if (r->div_best <= 1) h |= 1u << ACH_ELITE;
+        if (r->div_titles > 0) h |= 1u << ACH_CHAMPION;
+        if (r->cup_wins > 0) h |= 1u << ACH_CUP;
+        if (r->tourney_wins > 0) h |= 1u << ACH_TOURNEY;
+        if (r->koth_best >= 5) h |= 1u << ACH_KOTH;
+        if (r->stars >= 10) h |= 1u << ACH_STARS;
+        if (r->matches >= 50) h |= 1u << ACH_MATCHES;
+        if (r->goals >= 100) h |= 1u << ACH_GOALS;
+    }
+    return h & ((1u << ACH_COUNT) - 1u);
+}
+
+static const int reward_ach[RW_COUNT] = {
+    ACH_HAT_TRICK, ACH_CUP, ACH_CHAMPION, ACH_PROMOTION, ACH_TOURNEY, ACH_KOTH, ACH_ELITE
+};
+static const char *const reward_names[RW_COUNT] = {
+    "Ballon rétro", "Ballon fluo", "Ballon en or", "Maillot à chevron", "Maillot damier",
+    "Maillot à épaules", "Stade des champions"
+};
+const char *const ball_style_names[BALL_STYLES] = { "Classique", "Rétro", "Fluo", "Or" };
+
+int reward_achievement(int reward) { return reward >= 0 && reward < RW_COUNT ? reward_ach[reward] : 0; }
+const char *reward_name(int reward) { return reward >= 0 && reward < RW_COUNT ? reward_names[reward] : "?"; }
+
+static int has_reward(uint32_t ach, int reward) { return (int)((ach >> reward_ach[reward]) & 1u); }
+
+int ball_unlocked(uint32_t ach, int style)
+{
+    if (style <= 0) return 1;
+    if (style >= BALL_STYLES) return 0;
+    return has_reward(ach, RW_BALL_RETRO + style - 1);
+}
+
+int kit_pattern_unlocked(uint32_t ach, int pattern)
+{
+    /* motifs 6 a 8 (chevron, damier, epaules) : recompenses */
+    if (pattern < 6) return 1;
+    if (pattern > 8) return 0;
+    return has_reward(ach, RW_KIT_CHEVRON + pattern - 6);
+}
+
+int stadium_unlocked(uint32_t ach, int stadium)
+{
+    if (stadium < 4) return 1;
+    return stadium == 4 && has_reward(ach, RW_STADIUM_CHAMPIONS);
+}

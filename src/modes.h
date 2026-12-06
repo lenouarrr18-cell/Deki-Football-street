@@ -99,4 +99,85 @@ int div_next_level(int level, int outcome);
 int div_can_promote(const DivSeason *s);
 void div_opponent(const DivSeason *s, uint32_t season_seed, DivOpponent *o);
 
+/* ---------- divisions 7.0 : classement face a 9 clubs IA ---------- */
+
+#define DIV_RIVALS 9            /* 10 clubs par division : le joueur (place 0) et 9 rivaux (places 1..9) */
+
+typedef struct {
+    int played, pts, w, d, l, gf, ga;
+} DivRow;
+
+/* Rival (1..9) affronte par le joueur a la journee round (0..9) : calendrier aller (journees 0 a 8),
+ * puis match decisif contre le leader du classement. codes : resultats du joueur (2 bits par match :
+ * 1 victoire, 2 nul, 3 defaite). */
+int div_round_rival(uint32_t seed, int round, int codes);
+/* Classement apres `played` journees : rows[0] = le joueur (rempli depuis s), rows[1..9] = les rivaux. */
+void div_table(const DivSeason *s, uint32_t seed, int codes, DivRow rows[DIV_RIVALS + 1]);
+/* Ordre du classement (indices de rows, du premier au dernier). */
+void div_table_order(const DivRow rows[DIV_RIVALS + 1], int order[DIV_RIVALS + 1]);
+/* Force (0..100) d'un rival : sert a l'affichage et a la simulation. */
+int div_rival_strength(uint32_t seed, int rival);
+
+/* ---------- coupe (7.0) : 16 clubs, elimination directe ---------- */
+
+#define CLUBCUP_TEAMS 16
+#define CLUBCUP_ROUNDS 4
+enum { CLUBCUP_R16, CLUBCUP_QF, CLUBCUP_SF, CLUBCUP_FINAL, CLUBCUP_DONE };
+
+typedef struct {
+    int clubs[CLUBCUP_TEAMS];               /* identifiants fournis par l'appelant ; place 0 = le joueur */
+    int round;                          /* CUP_* : prochain tour a jouer */
+    int slot[CLUBCUP_ROUNDS + 1][CLUBCUP_TEAMS];  /* places engagees a chaque tour (16, 8, 4, 2, puis le vainqueur) */
+    int goals[CLUBCUP_ROUNDS][CLUBCUP_TEAMS];   /* buts de l'equipe du creneau i au tour r (match i contre i ^ 1) */
+    int champion;                       /* place du vainqueur, -1 tant que la coupe continue */
+    int out;                            /* 1 : le joueur est elimine */
+} Cup;
+
+void cup_new(Cup *c, const int clubs[CLUBCUP_TEAMS]);
+int cup_opponent(const Cup *c);         /* place de l'adversaire du joueur, -1 s'il ne joue plus */
+/* Match du joueur (won : qualifie, tirs au but compris), puis simulation du reste du tour. */
+void cup_record(Cup *c, int gf, int ga, int won, TourneySim sim, void *ctx);
+void cup_finish(Cup *c, TourneySim sim, void *ctx);
+/* Difficulte de l'IA a chaque tour, a partir du niveau choisi (de plus en plus dur). */
+int cup_difficulty(int round, int base);
+
+/* ---------- succes et recompenses (7.0) ---------- */
+
+enum {
+    ACH_FIRST_WIN, ACH_CLEAN_SHEET, ACH_HAT_TRICK, ACH_FIVE_GOALS, ACH_COMEBACK, ACH_LEGEND, ACH_ACRO,
+    ACH_SHOOTOUT, ACH_PROMOTION, ACH_ELITE, ACH_CHAMPION, ACH_CUP, ACH_TOURNEY, ACH_KOTH, ACH_STARS,
+    ACH_MATCHES, ACH_GOALS, ACH_COUNT
+};
+
+typedef struct {        /* un match termine (contre l'IA) */
+    int gf, ga, won;
+    int legend;         /* IA Legende */
+    int hat_trick;      /* un joueur a marque 3 buts */
+    int acro;           /* but sur retourne ou ciseau */
+    int comeback;       /* victoire apres avoir ete mene de 2 buts */
+    int shootout_won;   /* qualification aux tirs au but */
+} MatchFacts;
+
+typedef struct {        /* palmares cumule */
+    int matches, goals;
+    int div_best, div_titles;
+    int cup_wins, tourney_wins, koth_best, stars;
+} Records;
+
+/* Succes acquis (bits ACH_*) apres ce match (facts peut etre NULL) et ce palmares. */
+uint32_t ach_update(uint32_t have, const MatchFacts *facts, const Records *r);
+const char *ach_name(int a);
+const char *ach_desc(int a);
+
+/* Recompenses : ballons, motifs de maillot, stade. */
+#define BALL_STYLES 4           /* classique, retro, fluo, or */
+enum { RW_BALL_RETRO, RW_BALL_NEON, RW_BALL_GOLD, RW_KIT_CHEVRON, RW_KIT_CHECKER, RW_KIT_SHOULDERS,
+       RW_STADIUM_CHAMPIONS, RW_COUNT };
+int reward_achievement(int reward);     /* succes qui debloque la recompense */
+const char *reward_name(int reward);
+int ball_unlocked(uint32_t ach, int style);
+int kit_pattern_unlocked(uint32_t ach, int pattern);
+int stadium_unlocked(uint32_t ach, int stadium);
+extern const char *const ball_style_names[BALL_STYLES];
+
 #endif

@@ -27,7 +27,7 @@ typedef enum {
     SCREEN_EDITOR_MENU, SCREEN_EDIT_CLUB, SCREEN_EDIT_SQUAD, SCREEN_EDIT_PLAYER, SCREEN_KEYBOARD,
     /* modes de jeu 4.0 : contigus, de SCREEN_MODES a SCREEN_MODES_TROPHY */
     SCREEN_MODES, SCREEN_MODE_SETUP, SCREEN_NET_LOBBY, SCREEN_TOURNEY, SCREEN_KOTH, SCREEN_CHALLENGES,
-    SCREEN_DIVISIONS, SCREEN_MODES_TROPHY
+    SCREEN_DIVISIONS, SCREEN_CUP, SCREEN_RECORDS, SCREEN_MODES_TROPHY
 } Screen;
 
 typedef enum { CTX_EXHIBITION, CTX_CAREER, CTX_TUTORIAL, CTX_MODE } MatchContext;
@@ -123,6 +123,8 @@ int modes_match_input(const InputState *in);    /* Start pendant un match ad hoc
 void modes_match_update(const InputState *in, float dt);
 void modes_draw_hud(void);
 void modes_match_finished(void);
+/* Statistiques globales et succes apres un match contre l'IA (exhibition et modes, 7.0). */
+void records_match_end(int count_stats);
 void modes_after_result(void);
 void modes_quit_match(void);
 const char *modes_result_title(int winner);     /* NULL : titre habituel */

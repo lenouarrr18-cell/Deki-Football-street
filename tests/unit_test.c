@@ -48,6 +48,33 @@ static void test_save_roundtrip(void)
           b.div_results == (1 | 1 << 2 | 2 << 4), "options v7 relues differentes");
     options_default(&b);
     CHECK(b.div_level == 10 && b.div_club == -1 && b.pass_assist == 0, "options v7 par defaut");
+    /* v8 (7.0) : hors-jeu, statistiques, succes, recompenses, buteurs */
+    a.exhibition.offside = 1;
+    a.stat_matches = 70; a.stat_w = 40; a.stat_d = 10; a.stat_l = 20; a.stat_gf = 1234; a.stat_ga = 99;
+    a.stat_best_win = 7; a.achievements = 0x1A5A5u; a.ball_style = 3; a.cup_wins = 4;
+    for (int k = 0; k < SQUAD_SIZE; k++) { a.div_goals[k] = 300 + k; a.div_assists[k] = k * 3; }
+    n = options_serialize(&a, buf, sizeof buf);
+    CHECK(n > 0 && n <= OPTIONS_MAX_BYTES, "options v8 : taille %d", n);
+    CHECK(options_deserialize(&b, buf, n) == 1 && b.exhibition.offside == 1 && b.stat_matches == 70 && b.stat_w == 40 &&
+          b.stat_d == 10 && b.stat_l == 20 && b.stat_gf == 1234 && b.stat_ga == 99 && b.stat_best_win == 7 &&
+          b.achievements == 0x1A5A5u && b.ball_style == 3 && b.cup_wins == 4 && b.div_goals[7] == 307 &&
+          b.div_assists[5] == 15 && b.div_level == 4, "options v8 relues differentes");
+    /* incoherence corrigee : plus de victoires que de matchs */
+    a.stat_w = 500;
+    n = options_serialize(&a, buf, sizeof buf);
+    CHECK(options_deserialize(&b, buf, n) == 1 && b.stat_w == 0 && b.stat_l == b.stat_matches - b.stat_d,
+          "options v8 : bilan corrige");
+    {
+        /* un fichier v7 (6.0) reste lisible : les ajouts v8 prennent leur valeur par defaut */
+        unsigned char v7[OPTIONS_MAX_BYTES];
+        const unsigned char *pl;
+        unsigned int ver;
+        n = options_serialize(&a, buf, sizeof buf);
+        CHECK(blob_unpack(buf, n, 8, &ver, &pl) > 55, "options v8 : contenu");
+        int m = blob_pack(v7, sizeof v7, 7, pl, 55);
+        CHECK(options_deserialize(&b, v7, m) == 1 && b.div_level == 4 && b.exhibition.offside == 0 &&
+              b.stat_matches == 0 && b.achievements == 0 && b.ball_style == 0, "options v7 lues en 7.0");
+    }
 
     /* un octet corrompu doit etre detecte par le CRC */
     unsigned char bad[OPTIONS_MAX_BYTES];

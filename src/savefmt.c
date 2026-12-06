@@ -8,6 +8,7 @@
 #define OPTIONS_V5_BYTES 22
 #define OPTIONS_V6_BYTES 37
 #define OPTIONS_V7_BYTES 55
+#define OPTIONS_V8_BYTES 107
 
 unsigned int crc32_bytes(const unsigned char *data, int len)
 {
@@ -55,6 +56,12 @@ static int in_range(int v, int lo, int hi, int fallback) { return (v < lo || v >
 
 /* ---------- options ---------- */
 
+#define ACH_COUNT_SAVE 17       /* nombre de succes (modes.h : ACH_COUNT) */
+
+/* entier 16 bits borne (compteurs) */
+static void put16c(unsigned char *p, int v) { put16(p, (unsigned int)(v < 0 ? 0 : v > 65535 ? 65535 : v)); }
+static int get16i(const unsigned char *p) { return (int)get16(p); }
+
 void options_default(Options *o)
 {
     memset(o, 0, sizeof *o);
@@ -83,7 +90,7 @@ void options_default(Options *o)
 
 int options_serialize(const Options *o, unsigned char *buf, int cap)
 {
-    unsigned char pl[OPTIONS_V7_BYTES];
+    unsigned char pl[OPTIONS_V8_BYTES];
     pl[0] = (unsigned char)o->exhibition.team_size;
     pl[1] = (unsigned char)o->exhibition.goal_type;
     pl[2] = (unsigned char)o->exhibition.duration_min;
@@ -140,7 +147,19 @@ int options_serialize(const Options *o, unsigned char *buf, int cap)
     pl[50] = (unsigned char)o->pass_assist;
     pl[51] = (unsigned char)o->shot_assist;
     for (int k = 0; k < 3; k++) pl[52 + k] = (unsigned char)((unsigned int)o->div_results >> (8 * k));
-    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V7_BYTES);
+    /* ajouts de la version 8 */
+    pl[55] = (unsigned char)(o->exhibition.offside ? 1 : 0);
+    const int st[6] = { o->stat_matches, o->stat_w, o->stat_d, o->stat_l, o->stat_gf, o->stat_ga };
+    for (int k = 0; k < 6; k++) put16c(pl + 56 + 2 * k, st[k]);
+    pl[68] = (unsigned char)(o->stat_best_win > 255 ? 255 : o->stat_best_win);
+    for (int k = 0; k < 4; k++) pl[69 + k] = (unsigned char)(o->achievements >> (8 * k));
+    pl[73] = (unsigned char)o->ball_style;
+    pl[74] = (unsigned char)(o->cup_wins > 255 ? 255 : o->cup_wins);
+    for (int k = 0; k < SQUAD_SIZE; k++) {
+        put16c(pl + 75 + 2 * k, o->div_goals[k]);
+        put16c(pl + 91 + 2 * k, o->div_assists[k]);
+    }
+    return blob_pack(buf, cap, OPTIONS_VERSION, pl, OPTIONS_V8_BYTES);
 }
 
 int options_deserialize(Options *o, const unsigned char *buf, int len)
@@ -155,6 +174,7 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
     if (version >= 5 && size < OPTIONS_V5_BYTES) return 0;
     if (version >= 6 && size < OPTIONS_V6_BYTES) return 0;
     if (version >= 7 && size < OPTIONS_V7_BYTES) return 0;
+    if (version >= 8 && size < OPTIONS_V8_BYTES) return 0;
 
     Options d;
     options_default(&d);
@@ -217,6 +237,24 @@ int options_deserialize(Options *o, const unsigned char *buf, int len)
         o->shot_assist = in_range(pl[51], 0, 1, d.shot_assist);
         o->div_results = (int)(((unsigned int)pl[52] | (unsigned int)pl[53] << 8 | (unsigned int)pl[54] << 16) &
                                ((1u << (2 * o->div_played)) - 1u));
+    }
+    if (version >= 8) {
+        o->exhibition.offside = pl[55] ? 1 : 0;
+        o->stat_matches = get16i(pl + 56);
+        o->stat_w = in_range(get16i(pl + 58), 0, o->stat_matches, 0);
+        o->stat_d = in_range(get16i(pl + 60), 0, o->stat_matches - o->stat_w, 0);
+        o->stat_l = o->stat_matches - o->stat_w - o->stat_d;
+        o->stat_gf = get16i(pl + 64);
+        o->stat_ga = get16i(pl + 66);
+        o->stat_best_win = pl[68];
+        o->achievements = ((unsigned int)pl[69] | (unsigned int)pl[70] << 8 | (unsigned int)pl[71] << 16 |
+                           (unsigned int)pl[72] << 24) & ((1u << ACH_COUNT_SAVE) - 1u);
+        o->ball_style = in_range(pl[73], 0, 3, 0);
+        o->cup_wins = pl[74];
+        for (int k = 0; k < SQUAD_SIZE; k++) {
+            o->div_goals[k] = get16i(pl + 75 + 2 * k);
+            o->div_assists[k] = get16i(pl + 91 + 2 * k);
+        }
     }
     return 1;
 }

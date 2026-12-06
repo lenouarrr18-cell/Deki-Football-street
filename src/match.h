@@ -235,6 +235,8 @@ typedef struct {
     int golden_goal;
     int shootout, pens[2];
     int long_goal;          /* le dernier but comptait double (but de loin) */
+    int acro_goals[2];      /* buts sur retourne ou ciseau (7.0, succes) */
+    int max_deficit[2];     /* plus gros retard au score de chaque equipe (7.0, remontada) */
 
     RestartType restart_type;
     int restart_team, restart_taker;
