@@ -92,7 +92,7 @@ void start_restart(Match *m, RestartType type, int team, float x, float z, int t
     b->receiver = -1;
     m->events |= EV_WHISTLE;
     /* le controle humain passe au tireur de son equipe */
-    if (m->human >= 0 && !m->lock_human && team == 0 && taker >= 0 &&
+    if (m->human >= 0 && !m->lock_human && m->players[m->human].team == team && taker >= 0 &&
         m->players[taker].role == ROLE_FIELD)
         set_human(m, taker);
     /* six metres : le joueur humain relance lui-meme avec son gardien (8.0) */
@@ -147,6 +147,62 @@ void restart_target(Match *m, int i, float *tx, float *tz)
         return;
     }
     if (m->restart_type == RESTART_GOALKICK && p->team == rt) { buildup_target(m, i, tx, tz); return; }
+    if (m->restart_type == RESTART_CORNER || m->restart_type == RESTART_THROWIN) {
+        /* rang du joueur dans son equipe (hors gardien et tireur), du plus offensif au plus defensif */
+        float sp = attack_dir(p->team);
+        int rank = 0, n = 0;
+        for (int j = 0; j < m->num_players; j++) {
+            const Player *q = &m->players[j];
+            if (q->team != p->team || q->role != ROLE_FIELD || j == m->restart_taker || !active(q)) continue;
+            n++;
+            if (j != i && (q->home_x * sp > p->home_x * sp || (q->home_x == p->home_x && j < i))) rank++;
+        }
+        float gx = s_rt * m->hl;   /* but attaque par l'equipe qui joue la remise */
+        if (m->restart_type == RESTART_CORNER) {
+            /* attaquants dans la surface, etages entre les poteaux ; un a l'entree, un ou deux restent
+             * derriere ; les defenseurs prennent chacun un attaquant, cote but */
+            int box = n >= 4 ? n - 2 : n - 1;
+            if (box < 1) box = 1;
+            float lane = rank < box ? ((float)rank - (float)(box - 1) * 0.5f) : 0.0f;
+            float ax = gx - s_rt * (2.4f + 1.2f * (float)(rank % 2));
+            float az = lane * m->goal_hw * 0.9f;
+            if (rank == box) { ax = gx - s_rt * 8.0f; az = -signf(bz) * 1.5f; }
+            else if (rank > box) { ax = s_rt * m->hl * 0.05f; az = 0.0f; }
+            if (p->team == rt) { *tx = ax; *tz = az; }
+            else {
+                /* marquage : position equivalente cote but */
+                *tx = ax + s_rt * 0.8f;
+                *tz = az * 0.9f;
+                if (rank > box) { *tx = gx - s_rt * 5.0f; *tz = signf(bz) * 1.2f; }   /* premier poteau */
+            }
+        } else if (p->team == rt) {
+            /* touche : deux solutions courtes pour le lanceur, les autres a leur poste decale */
+            float fx = -signf(bz);
+            if (rank == n - 1 || rank == n - 2) {
+                float k = rank == n - 1 ? 1.0f : -1.0f;
+                *tx = bx + k * s_rt * 4.5f;
+                *tz = bz + fx * (rank == n - 1 ? 3.5f : 6.0f);
+            } else {
+                *tx = p->home_x + bx * 0.5f + s_rt * 2.0f;
+                *tz = p->home_z + bz * 0.35f;
+            }
+        } else {
+            *tx = p->home_x + bx * 0.5f - s_rt * 1.0f;
+            *tz = p->home_z + bz * 0.35f;
+        }
+        *tx = clampf(*tx, -m->hl + 1.0f, m->hl - 1.0f);
+        *tz = clampf(*tz, -m->hw + 0.8f, m->hw - 0.8f);
+        if (p->team != rt) {
+            float d = dist2d(*tx, *tz, bx, bz);
+            if (d < 3.6f) {
+                float dx = *tx - bx, dz = *tz - bz;
+                if (d < 0.01f) { dx = -s_rt; dz = 0.0f; d = 1.0f; }
+                *tx = bx + dx / d * 3.6f;
+                *tz = bz + dz / d * 3.6f;
+            }
+        }
+        return;
+    }
     float s = attack_dir(p->team);
     *tx = clampf(p->home_x + bx * 0.5f + (p->team == rt ? s * 2.0f : -s * 1.0f), -m->hl + 1.0f, m->hl - 1.0f);
     *tz = clampf(p->home_z + bz * 0.3f, -m->hw + 0.8f, m->hw - 0.8f);
@@ -425,6 +481,12 @@ int setpiece_spot(Match *m, int i, float *tx, float *tz)
         for (int k = 0; k < m->wall_n; k++)
             if (m->wall[k] == i) { *tx = m->wall_x[k]; *tz = m->wall_z[k]; return 1; }
     if (m->so_live || m->restart_type == RESTART_PENALTY) { restart_target(m, i, tx, tz); return 1; }
+    /* corner, touche, six metres : chacun garde son placement tant que le ballon n'est pas joue (8.0) */
+    if (m->setpiece && i != m->restart_taker &&
+        (m->restart_type == RESTART_CORNER || m->restart_type == RESTART_THROWIN || m->restart_type == RESTART_GOALKICK)) {
+        restart_target(m, i, tx, tz);
+        return 1;
+    }
     return 0;
 }
 

@@ -402,6 +402,10 @@ void pass_to_point(Match *m, int pi, int receiver, float tx, float tz, float lof
     rotate(&dx, &dz, (rnd(m) * 2.0f - 1.0f) * 0.15f * (1.0f - A(p, ATTR_PASS)) * ((p->traits & TRAIT_VISION) ? 0.7f : 1.0f));
     float power = clampf(d * 1.3f + 4.0f, 7.0f, 17.0f);
     if (loft > 2.0f) power = clampf(d * 0.95f + 3.0f, 6.0f, 15.0f);
+    /* pas de hors-jeu sur corner, touche ni six metres (8.0) */
+    int no_offside = m->setpiece && pi == m->restart_taker &&
+                     (m->restart_type == RESTART_CORNER || m->restart_type == RESTART_THROWIN ||
+                      m->restart_type == RESTART_GOALKICK);
     kick(m, pi, dx, dz, power, loft);
     Ball *b = &m->ball;
     b->last_was_pass = 1;
@@ -410,7 +414,7 @@ void pass_to_point(Match *m, int pi, int receiver, float tx, float tz, float lof
     b->target_z = tz;
     b->receiver_timer = 2.0f;
     stats_of(m, pi)->passes++;
-    m->offside_player = receiver >= 0 && offside_position(m, receiver, p->x) ? receiver : -1;
+    m->offside_player = receiver >= 0 && !no_offside && offside_position(m, receiver, p->x) ? receiver : -1;
 }
 
 /* charge : 0..1 (jauge du joueur humain) ; l'IA tire a 0.8, la puissance d'origine. */
@@ -1444,7 +1448,11 @@ static void score_goal(Match *m, int scorer_team)
     if (k >= 0 && m->players[k].team == scorer_team) {
         m->scorer = k;
         stats_of(m, k)->goals++;
-        if (m->shot_live && m->shot_taker == k) stats_of(m, k)->shots_on++;
+        /* tout but est un tir cadre (avant : seulement si le tir etait encore "vivant", d'ou plus de buts que
+         * de tirs cadres apres un poteau, une deviation ou un ballon pousse au fond) */
+        PlayerStats *ks = stats_of(m, k);
+        ks->shots_on++;
+        if (ks->shots < ks->shots_on) ks->shots = ks->shots_on;
         int a = b->prev_kicker;
         if (a >= 0 && a != k && m->players[a].team == scorer_team) stats_of(m, a)->assists++;
         if (m->players[k].acro_timer > 0.0f && m->players[k].acro_kind != 3) m->acro_goals[scorer_team]++;
@@ -2389,7 +2397,10 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
             dribble(m, i);
         } else if (in->cross) {
             /* centre depuis un couloir, sinon passe lobee dans la direction visee (manuel : toujours vise) */
-            if (m->assist_pass == 2 || !try_cross(m, i)) {
+            if (m->assist_pass != 2 && try_cross(m, i)) {
+                /* la main passe au joueur vise par le centre (avant : on gardait le centreur) */
+                if (b->receiver >= 0) set_human(m, b->receiver);
+            } else {
                 int r = human_receiver(m, i, ax, az);
                 if (r >= 0) {
                     Player *q = &m->players[r];
