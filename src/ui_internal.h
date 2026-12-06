@@ -91,7 +91,11 @@ void start_game_seeded(const MatchSettings *s, const TeamSetup *home, const Team
 /* menu principal (ui_home.c) */
 void home_navigate(const InputState *in);
 void home_draw(float dt, const char *const *titles);
-void home_reset_anim(void);                     /* rejoue l'entree animee des tuiles */
+void home_reset_anim(void);
+/* Boutons des actions selon le prereglage (ecran Commandes, rappels, tutoriel). */
+enum { BTN_SHOOT, BTN_PASS, BTN_THROUGH, BTN_CROSS, BTN_SKILL, BTN_FLICK, BTN_TACKLE, BTN_SLIDE, BTN_PRESS,
+       BTN_TEAM_PRESS, BTN_RUSH, BTN_CANCEL, BTN_LOFTED, BTN_COUNT };
+const char *btn_name(int action);                     /* rejoue l'entree animee des tuiles */
 
 /* carrieres (ui_career.c) */
 void career_open(int mode);

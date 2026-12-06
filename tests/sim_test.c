@@ -860,7 +860,7 @@ static void test_gameplay_41(void)
     m.protect_timer = 0.0f;
     InputState in;
     memset(&in, 0, sizeof in);
-    in.lob_held = 1;
+    in.team_press = 1;
     float d0 = hypotf(m.players[mate].x - m.players[carrier].x, m.players[mate].z - m.players[carrier].z);
     for (int f = 0; f < 20; f++) {
         m.ball.controller = carrier;

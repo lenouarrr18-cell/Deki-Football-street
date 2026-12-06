@@ -3,7 +3,7 @@
 #include "net.h"
 
 #define NET_MAGIC   0x44    /* 'D' */
-#define NET_VERSION 1
+#define NET_VERSION 2     /* 2 : actions separees des commandes 6.0 */
 enum { PK_HELLO = 'H', PK_ACK = 'A', PK_INPUT = 'I', PK_QUIT = 'Q' };
 
 typedef struct {
@@ -14,7 +14,8 @@ typedef struct {
 
 enum {
     NB_SPRINT = 1, NB_PASS = 2, NB_SHOOT = 4, NB_SHOOT_HELD = 8, NB_PASS_HELD = 16, NB_LOB_HELD = 32,
-    NB_SWITCH_HELD = 64, NB_LOB = 128, NB_SKILL = 256, NB_SWITCH = 512
+    NB_SWITCH_HELD = 64, NB_LOB = 128, NB_SKILL = 256, NB_SWITCH = 512,
+    NB_CROSS = 1024, NB_SLIDE = 2048, NB_RUSH = 4096, NB_TPRESS = 8192, NB_CANCEL = 16384
 };
 
 static int8_t q8(float v)
@@ -32,7 +33,9 @@ void net_pack(const InputState *in, NetInput *o)
     o->bits = (uint16_t)((in->sprint ? NB_SPRINT : 0) | (in->pass ? NB_PASS : 0) | (in->shoot ? NB_SHOOT : 0) |
                          (in->shoot_held ? NB_SHOOT_HELD : 0) | (in->pass_held ? NB_PASS_HELD : 0) |
                          (in->lob_held ? NB_LOB_HELD : 0) | (in->switch_held ? NB_SWITCH_HELD : 0) |
-                         (in->lob ? NB_LOB : 0) | (in->skill ? NB_SKILL : 0) | (in->switch_player ? NB_SWITCH : 0));
+                         (in->lob ? NB_LOB : 0) | (in->skill ? NB_SKILL : 0) | (in->switch_player ? NB_SWITCH : 0) |
+                         (in->cross ? NB_CROSS : 0) | (in->slide ? NB_SLIDE : 0) | (in->keeper_rush ? NB_RUSH : 0) |
+                         (in->team_press ? NB_TPRESS : 0) | (in->cancel ? NB_CANCEL : 0));
 }
 
 void net_unpack(const NetInput *n, InputState *o)
@@ -50,6 +53,11 @@ void net_unpack(const NetInput *n, InputState *o)
     o->lob = (n->bits & NB_LOB) != 0;
     o->skill = (n->bits & NB_SKILL) != 0;
     o->switch_player = (n->bits & NB_SWITCH) != 0;
+    o->cross = (n->bits & NB_CROSS) != 0;
+    o->slide = (n->bits & NB_SLIDE) != 0;
+    o->keeper_rush = (n->bits & NB_RUSH) != 0;
+    o->team_press = (n->bits & NB_TPRESS) != 0;
+    o->cancel = (n->bits & NB_CANCEL) != 0;
 }
 
 static void send_packet(NetSession *s, int type, uint32_t base, int count, const void *body, int body_len)

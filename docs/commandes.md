@@ -1,24 +1,32 @@
 # Liste des commandes (§6.4)
 
 Deux préréglages, au choix dans *Options → Commandes* ou dans l'écran *Commandes* (Gauche/Droite).
+Depuis la 6.0, le préréglage **A (défaut) suit la disposition des jeux de football de référence
+(façon PES)** : chaque bouton a un rôle avec le ballon et un autre sans. Le préréglage **B** reprend
+la disposition classique des versions 5.x.
 
 ## Avec le ballon
 
-| Action | Préréglage A (défaut) | Préréglage B |
+| Action | A : façon PES (défaut) | B : classique |
 |---|---|---|
 | Se déplacer | Stick / croix | Stick / croix |
 | Sprint (maintenu) | R | R |
 | Protéger le ballon | R sans direction | idem |
-| Tir : maintenir pour charger, viser au stick, relâcher pour frapper | Carré | X |
-| Tir placé enroulé (au relâchement) | R + Carré | R + X |
-| Piqué (au relâchement) | L + Carré | L + X |
-| Passe vers le coéquipier visé | X | Carré |
-| Une-deux (le passeur garde le contrôle et file dans l'espace) | L + X | L + Carré |
-| Passe en profondeur dans la course | Rond | Triangle |
-| Centre (depuis un couloir) ou passe lobée | R + Rond | R + Triangle |
-| Geste technique (voir ci-dessous) | Triangle + stick | Rond + stick |
-| Sombrero (ballon levé par-dessus le défenseur) | R + Triangle | R + Rond |
-| Célébration (après un but de votre équipe) | Triangle | Rond |
+| Passe vers le coéquipier visé | X | X |
+| Une-deux (le passeur garde le contrôle et file dans l'espace) | L + X | L + X |
+| Tir : maintenir pour charger, viser au stick, relâcher pour frapper | Carré | Carré |
+| Tir placé enroulé (au relâchement) | R + Carré | R + Carré |
+| Piqué (au relâchement) | L + Carré | L + Carré |
+| Centre (passe lobée hors des couloirs) | Rond | R + Rond |
+| Passe en profondeur dans la course | Triangle | Rond |
+| Passe en profondeur lobée | L + Triangle | L + Rond |
+| Geste technique (voir ci-dessous) | L appui bref + stick | Triangle + stick |
+| Sombrero (ballon levé par-dessus le défenseur) | R + L appui bref | R + Triangle |
+| Super annulation : le joueur s'arrête, la frappe chargée est annulée | L + R | — |
+| Célébration (après un but de votre équipe) | L appui bref | Triangle |
+
+L'appui bref sur L (moins d'un quart de seconde, sans autre bouton) déclenche le geste au
+relâchement ; maintenu, L sert de modificateur (une-deux, piqué, lobée) et à changer de joueur.
 
 Gestes techniques, selon la direction du stick par rapport à la course du joueur :
 
@@ -34,27 +42,30 @@ Gestes techniques, selon la direction du stick par rapport à la course du joueu
 
 Le ballon reste immobile jusqu'à la frappe : on ne peut pas le conduire.
 
-| Action | Préréglage A | Préréglage B |
+| Action | A : façon PES | B : classique |
 |---|---|---|
 | Viser (le tireur tourne autour du ballon) | stick | stick |
-| Passe (touche courte, sortie de but courte) | X | Carré |
-| Passe lobée, touche longue, dégagement ; R + : centre (corner) | Rond | Triangle |
-| Tir (coup franc, corner, penalty) ; R + : enroulé, L + : piqué | Carré | X |
+| Passe (touche courte, sortie de but courte) | X | X |
+| Centre (corner), touche longue, dégagement lobé | Rond | R + Rond |
+| Tir (coup franc, corner, penalty) ; R + : enroulé, L + : piqué | Carré | Carré |
 | Penalty adverse : plongeon du gardien | stick vers un côté au moment du tir | idem |
 
 Touche : pas de tir. Coup d'envoi : passe obligatoire. Penalty : tir uniquement.
 
 ## Sans le ballon
 
-| Action | Préréglage A | Préréglage B |
+| Action | A : façon PES | B : classique |
 |---|---|---|
-| Tacle debout (court, on reste sur ses appuis) | Carré | X |
-| Tacle glissé (long, risqué : au sol si raté, carton si par derrière) | R + Carré | R + X |
-| Jockey : défense placée face au porteur, en pas chassés (maintenu) | X | Carré |
-| Pressing : le coéquipier le plus proche va presser le porteur (maintenu) | Rond | Triangle |
-| Changer de joueur (repère blanc) | L | L |
+| Pression : le joueur va au contact, puis jockey face au porteur (maintenu) | X | X |
+| Interception, tacle debout | Carré | Carré |
+| Tacle glissé (long, risqué : au sol si raté, carton si par derrière) | Rond | R + Carré |
+| Second défenseur : le coéquipier le plus proche presse le porteur (maintenu) | Carré maintenu | Rond maintenu |
+| Sortie du gardien sur le porteur ou le ballon libre (maintenu) | Triangle | Triangle |
+| Annuler le changement automatique de joueur | L + R | — |
+| Changer de joueur (curseur, repère blanc) | L | L |
 | Changer de joueur dans une direction | L + stick | L + stick |
-| Demander la passe (carrière joueur) | L | L |
+| Demander la passe, « appel » (carrière joueur) | L | L |
+| Sprint | R | R |
 | Pause, statistiques, remplacements | START | START |
 
 Dans les menus : X valide, Rond revient, croix ou stick pour naviguer, Gauche/Droite pour régler.

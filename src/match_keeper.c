@@ -127,6 +127,14 @@ void keeper_start_dive(Match *m, int pi, float zc, float yc, float t)
 /* Gardien (§6.4) : se place sur la bissectrice de l'angle de tir et avance quand le ballon approche,
  * recule sur les ballons aeriens, sort dans les pieds sur un face-a-face, capte les centres, plonge
  * avec une trajectoire recalculee a chaque image. */
+/* Tir adverse rapide en cours : le gardien reste sur sa ligne pour plonger. */
+static int opp_shot_fast(const Match *m, const Player *p)
+{
+    const Ball *b = &m->ball;
+    return b->last_team >= 0 && b->last_team != p->team && !b->last_was_pass &&
+           b->vx * b->vx + b->vz * b->vz > 64.0f;
+}
+
 void keeper_update(Match *m, int pi, float *tx, float *tz, float *speed)
 {
     Player *p = &m->players[pi];
@@ -179,12 +187,15 @@ void keeper_update(Match *m, int pi, float *tx, float *tz, float *speed)
             if ((q->x - c->x) * s < 0.0f && dist2d(q->x, q->z, c->x, c->z) < cd * 0.8f &&
                 fabsf(q->z - c->z) < 2.0f) covered = 1;
         }
-        if (!covered && cd < 8.0f * fmaxf(0.8f, k) && fabsf(c->z) < m->goal_hw + 3.0f &&
-            in_penalty_zone(m, p->team, c->x, c->z)) {
+        /* Triangle maintenu par l'humain : le gardien sort sur le porteur, ou qu'il soit */
+        int rush = m->keeper_rush[p->team] > 0.0f;
+        if (rush || (!covered && cd < 8.0f * fmaxf(0.8f, k) && fabsf(c->z) < m->goal_hw + 3.0f &&
+            in_penalty_zone(m, p->team, c->x, c->z))) {
             *tx = b->x; *tz = b->z;
             *speed = run_speed(m, p, PLAYER_SPRINT * 1.05f);
             float d = dist2d(p->x, p->z, b->x, b->z);
-            if (d < 1.25f && p->kick_cooldown <= 0.0f) {
+            /* hors de sa surface, le gardien ne peut pas se jeter avec les mains : il bloque seulement */
+            if (d < 1.25f && p->kick_cooldown <= 0.0f && in_penalty_zone(m, p->team, p->x, p->z)) {
                 /* plongeon dans les pieds : reussite selon les reflexes face a la technique du porteur */
                 float win = 0.35f + 0.4f * A(p, ATTR_DEFENSE) + 0.2f * A(p, ATTR_ACCEL) -
                             0.35f * A(c, ATTR_TECHNIQUE) - 0.15f * A(c, ATTR_CONTROL);
@@ -201,6 +212,12 @@ void keeper_update(Match *m, int pi, float *tx, float *tz, float *speed)
                 return;
             }
         }
+    }
+
+    /* sortie demandee sur un ballon libre : le gardien va le chercher */
+    if (m->keeper_rush[p->team] > 0.0f && b->controller < 0 && b->held_by < 0 && !opp_shot_fast(m, p)) {
+        *tx = b->x; *tz = b->z;
+        *speed = run_speed(m, p, PLAYER_SPRINT * 1.05f);
     }
 
     /* plongeon : trajectoire du ballon projetee sur la ligne du gardien, recalculee a chaque image */

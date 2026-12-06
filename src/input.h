@@ -15,6 +15,12 @@ typedef struct {
     int lob;                /* appui : passe en profondeur (R + : lobee) */
     int skill;              /* appui : geste technique */
     int switch_player;      /* appui */
+    /* actions separees (6.0, commandes facon PES ; le prereglage classique les deduit des combinaisons) */
+    int cross;              /* appui : centre (avec le ballon) */
+    int slide;              /* appui : tacle glisse (sans le ballon) */
+    int keeper_rush;        /* maintenu : sortie du gardien (sans le ballon) */
+    int team_press;         /* maintenu : un coequipier presse le porteur (sans le ballon) */
+    int cancel;             /* maintenu : super annulation (L + R) */
     int start;              /* appui */
     int select;             /* appui */
     /* navigation dans les menus (front montant, croix ou stick) */
@@ -34,7 +40,7 @@ enum {
 };
 
 void input_init(void);
-/* 0 = prereglage A, 1 = prereglage B (voir ui : ecran Commandes). */
+/* 0 = prereglage A (facon PES, defaut en 6.0), 1 = prereglage B (classique 5.0) ; voir ui : ecran Commandes. */
 void input_set_preset(int preset);
 void input_poll(InputState *out);
 

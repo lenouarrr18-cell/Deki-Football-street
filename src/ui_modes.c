@@ -401,6 +401,9 @@ static void net_match_update(const InputState *in, float dt)
     net_pending.sprint = local.sprint; net_pending.shoot_held = local.shoot_held;
     net_pending.pass_held = local.pass_held; net_pending.lob_held = local.lob_held;
     net_pending.switch_held = local.switch_held;
+    net_pending.keeper_rush = local.keeper_rush; net_pending.team_press = local.team_press;
+    net_pending.cancel = local.cancel;
+    net_pending.cross |= local.cross; net_pending.slide |= local.slide;
     net_pending.pass |= local.pass; net_pending.shoot |= local.shoot; net_pending.lob |= local.lob;
     net_pending.skill |= local.skill; net_pending.switch_player |= local.switch_player;
 
@@ -421,10 +424,10 @@ static void net_match_update(const InputState *in, float dt)
         uint32_t before = ns.local_next;
         InputState home, away;
         if (!net_step(&ns, &net_pending, &home, &away)) {
-            if (ns.local_next != before) net_pending.pass = net_pending.shoot = net_pending.lob = net_pending.skill = net_pending.switch_player = 0;
+            if (ns.local_next != before) net_pending.pass = net_pending.shoot = net_pending.lob = net_pending.skill = net_pending.switch_player = net_pending.cross = net_pending.slide = 0;
             break;
         }
-        if (ns.local_next != before) net_pending.pass = net_pending.shoot = net_pending.lob = net_pending.skill = net_pending.switch_player = 0;
+        if (ns.local_next != before) net_pending.pass = net_pending.shoot = net_pending.lob = net_pending.skill = net_pending.switch_player = net_pending.cross = net_pending.slide = 0;
         match_update2(&game, &home, &away, step);
         events |= game.events;
         if (hl == HL_NONE && game.highlight != HL_NONE) { hl = game.highlight; hlp = game.highlight_player; }

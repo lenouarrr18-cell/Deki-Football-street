@@ -323,13 +323,25 @@ static void draw_cards(const Match *m)
 }
 
 
+/* Nom du bouton d'une action selon le prereglage (A : facon PES, B : classique 5.0). */
+const char *btn_name(int action)
+{
+    static const char *const names[2][BTN_COUNT] = {
+        { "Carré", "X", "Triangle", "Rond", "L (bref)", "R + L", "Carré", "Rond", "X maintenu", "Carré maintenu",
+          "Triangle maintenu", "L + R", "L + Triangle" },
+        { "Carré", "X", "Rond", "R + Rond", "Triangle", "R + Triangle", "Carré", "R + Carré", "X maintenu",
+          "Rond maintenu", "Triangle maintenu", "-", "L + Rond" },
+    };
+    int p = options.control_preset ? 1 : 0;
+    return action >= 0 && action < BTN_COUNT ? names[p][action] : "?";
+}
+
 /* Balle arretee : rappel des commandes du tireur humain ; penalty adverse : plongeon du gardien. */
 static void draw_setpiece_hint(const Match *m)
 {
     if (!m->setpiece || m->state != STATE_PLAYING || m->human < 0 || match_ctx == CTX_TUTORIAL) return;
     if (m->restart_type == RESTART_KICKOFF && kickoff_timer > 0.0f) return;   /* apres le bandeau COUP D'ENVOI */
-    static const char *const btn[2][3] = { { "Carré", "X", "Rond" }, { "X", "Carré", "Triangle" } };
-    const char *const *k = btn[options.control_preset ? 1 : 0];
+    const char *k[4] = { btn_name(BTN_SHOOT), btn_name(BTN_PASS), btn_name(BTN_THROUGH), btn_name(BTN_CROSS) };
     char title[40], line[96];
     title[0] = line[0] = 0;
     int human_team = m->players[m->human].team;
@@ -337,11 +349,11 @@ static void draw_setpiece_hint(const Match *m)
         switch (m->restart_type) {
         case RESTART_FREEKICK:
             snprintf(title, sizeof title, "COUP FRANC");
-            snprintf(line, sizeof line, "Stick viser | %s passe | %s lobée | %s tir", k[1], k[2], k[0]);
+            snprintf(line, sizeof line, "Stick viser | %s passe | %s lobée | %s tir", k[1], k[3], k[0]);
             break;
         case RESTART_CORNER:
             snprintf(title, sizeof title, "CORNER");
-            snprintf(line, sizeof line, "Stick viser | %s passe | R+%s centre | %s tir", k[1], k[2], k[0]);
+            snprintf(line, sizeof line, "Stick viser | %s passe | %s centre | %s tir", k[1], k[3], k[0]);
             break;
         case RESTART_THROWIN:
             snprintf(title, sizeof title, "TOUCHE");
@@ -842,7 +854,7 @@ static void draw_options(void)
         } else if (i == OPT_FPS) {
             render_text(330, y, 1, WHITE, TR(options.show_fps ? S_YES : S_NO));
         } else if (i == OPT_PRESET) {
-            render_text(330, y, 1, WHITE, options.control_preset ? "Préréglage B" : "Préréglage A");
+            render_text(330, y, 1, WHITE, options.control_preset ? "B : classique" : "A : façon PES");
         } else {
             int max = i <= OPT_SFX ? 10 : 4;
             draw_bar(250, y, 120, 9, vals[i] / (float)max, sel ? ACCENT : WHITE);
@@ -855,30 +867,40 @@ static void draw_options(void)
 
 static void draw_controls(void)
 {
-    /* noms des boutons selon le prereglage : tir, passe, profondeur, geste */
-    static const char *const btn[2][4] = { { "Carré", "X", "Rond", "Triangle" }, { "X", "Carré", "Triangle", "Rond" } };
-    const char *const *k = btn[options.control_preset ? 1 : 0];
-    char l[11][2][48];
-    snprintf(l[0][0], 48, "R (maintenu)");         snprintf(l[0][1], 48, "sprint ; immobile : protéger le ballon");
-    snprintf(l[1][0], 48, "%s", k[0]);              snprintf(l[1][1], 48, "tir (maintenir = puissance, stick = visée)");
-    snprintf(l[2][0], 48, "R / L + %s", k[0]);      snprintf(l[2][1], 48, "tir placé enroulé / piqué");
-    snprintf(l[3][0], 48, "%s", k[1]);              snprintf(l[3][1], 48, "passe ; L + %s : une-deux", k[1]);
-    snprintf(l[4][0], 48, "%s / R + %s", k[2], k[2]); snprintf(l[4][1], 48, "profondeur / centre ou lobe");
-    snprintf(l[5][0], 48, "%s + stick", k[3]);      snprintf(l[5][1], 48, "geste : feinte, crochet, roulette, pont");
-    snprintf(l[6][0], 48, "R + %s", k[3]);          snprintf(l[6][1], 48, "sombrero");
-    snprintf(l[7][0], 48, "%s / R + %s", k[0], k[0]); snprintf(l[7][1], 48, "sans ballon : tacle debout / glissé");
-    snprintf(l[8][0], 48, "%s / %s maintenu", k[1], k[2]); snprintf(l[8][1], 48, "jockey / pressing d'un coéquipier");
-    snprintf(l[9][0], 48, "L (+ stick)");          snprintf(l[9][1], 48, "changer de joueur (dans la direction)");
-    snprintf(l[10][0], 48, "START");               snprintf(l[10][1], 48, "pause, statistiques, remplacements");
+    char l[14][2][48];
+    int n = 0;
+#define CL(a, b) do { snprintf(l[n][0], 48, "%s", a); snprintf(l[n][1], 48, "%s", b); n++; } while (0)
+    char t[48];
+    CL("", "AVEC LE BALLON");
+    CL(btn_name(BTN_PASS), "passe ; L + : une-deux");
+    snprintf(t, sizeof t, "%s / R + / L +", btn_name(BTN_SHOOT));
+    CL(t, "tir (jauge, stick) / enroulé / piqué");
+    snprintf(t, sizeof t, "%s / %s", btn_name(BTN_THROUGH), btn_name(BTN_LOFTED));
+    CL(t, "passe en profondeur / lobée");
+    CL(btn_name(BTN_CROSS), "centre (passe lobée hors des couloirs)");
+    snprintf(t, sizeof t, "%s + stick / %s", btn_name(BTN_SKILL), btn_name(BTN_FLICK));
+    CL(t, "geste technique / sombrero");
+    snprintf(t, sizeof t, "R / %s", btn_name(BTN_CANCEL));
+    CL(t, "sprint (immobile : protéger) / annulation");
+    CL("", "SANS LE BALLON");
+    snprintf(t, sizeof t, "%s / %s", btn_name(BTN_PRESS), btn_name(BTN_TEAM_PRESS));
+    CL(t, "pression / second défenseur");
+    snprintf(t, sizeof t, "%s / %s", btn_name(BTN_TACKLE), btn_name(BTN_SLIDE));
+    CL(t, "interception, tacle debout / glissé");
+    CL(btn_name(BTN_RUSH), "sortie du gardien");
+    CL("L (+ stick)", "changer de joueur ; carrière : appel");
+#undef CL
     draw_panel(14, 12, 452, 248);
     draw_heading(20, TR(S_CONTROLS));
-    render_text_centered(40, 1, GREY, options.control_preset ? "Préréglage B" : "Préréglage A");
-    for (int i = 0; i < 11; i++) {
-        render_text(26, 56 + i * 15, 1, ACCENT, l[i][0]);
-        render_text(166, 56 + i * 15, 1, WHITE, l[i][1]);
+    render_text_centered(38, 1, GREY, options.control_preset ? "Préréglage B : classique" : "Préréglage A : façon PES");
+    for (int i = 0; i < n; i++) {
+        int y = 52 + i * 13;
+        if (!l[i][0][0]) { render_text(26, y, 1, TEAL, l[i][1]); continue; }
+        render_text(26, y, 1, ACCENT, l[i][0]);
+        render_text(182, y, 1, WHITE, l[i][1]);
     }
-    render_text_centered(226, 1, GREY, "Gauche/Droite : changer de préréglage");
-    render_text_centered(240, 1, GREY, "Menus : X valider, Rond retour");
+    render_text_centered(228, 1, GREY, "Gauche/Droite : changer de préréglage   START : pause");
+    render_text_centered(242, 1, GREY, "Menus : X valider, Rond retour");
 }
 
 static void draw_credits(void)
@@ -909,9 +931,9 @@ static const TutoStep tuto_steps[] = {
     { "Se déplacer", "Utilisez le stick ou la croix pour courir." },
     { "Sprinter", "Maintenez R en courant (l'endurance baisse)." },
     { "Passer", "Avec le ballon, visez un coéquipier et faites une passe." },
-    { "Geste technique", "Geste + direction du stick : feinte, crochet, roulette." },
+    { "Geste technique", "Geste (préréglage A : L bref) + stick : feinte, crochet, roulette." },
     { "Tirer", "Maintenez tir, visez au stick, relâchez. Marquez !" },
-    { "Tacler", "Sans le ballon : tacle (R + tacle : glissé)." },
+    { "Tacler", "Sans le ballon : Carré tacle debout ; glissé : Rond (B : R + Carré)." },
     { "Changer de joueur", "L (+ stick) pour contrôler un autre joueur." },
 };
 #define TUTO_COUNT 7
@@ -1011,7 +1033,12 @@ static void draw_tutorial(void)
     render_text_centered(12, 1, ACCENT, buf);
     render_text_centered(28, 1, WHITE, tuto_steps[tuto_step].text);
     if (tuto_step <= 1) draw_bar(160, 42, 160, 7, tuto_progress, GOOD);
-    else render_text_centered(42, 1, GREY, options.control_preset ? "Préréglage B : voir Commandes" : "X passe  Carré tir/tacle  Triangle geste");
+    else {
+        char hint[96];
+        snprintf(hint, sizeof hint, "%s passe   %s tir / tacle   %s geste", btn_name(BTN_PASS), btn_name(BTN_SHOOT),
+                 btn_name(BTN_SKILL));
+        render_text_centered(42, 1, GREY, hint);
+    }
 }
 
 /* ---------- HUD ---------- */

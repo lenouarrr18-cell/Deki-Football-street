@@ -253,6 +253,7 @@ typedef struct {
     int shot_taker;         /* auteur du tir en cours (tirs cadres comptes sur but ou arret) */
     int press_mate[2];      /* coequipier envoye au pressing par l'humain (Rond maintenu), par equipe */
     int press_next[2];      /* demande de l'image en cours, appliquee a l'image suivante */
+    float keeper_rush[2];   /* sortie du gardien demandee par l'humain (Triangle maintenu), par equipe (s) */
     float call_flash;       /* carriere joueur : demande de passe affichee au-dessus de l'avatar */
 
     /* balle arretee : apres une remise en jeu, le ballon reste immobile jusqu'a la premiere touche ;

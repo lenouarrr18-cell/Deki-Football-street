@@ -377,8 +377,10 @@ void setpiece_taker(Match *m, int i, const InputState *in, int is_human, float d
         setpiece_hold(m, i);
         InputState si = *in;
         si.skill = 0;
+        si.cancel = 0;
         if (rt == RESTART_THROWIN || rt == RESTART_KICKOFF) { si.shoot = si.shoot_held = 0; m->shot_charge = -1.0f; }
-        if (rt == RESTART_PENALTY) { si.pass = si.lob = 0; }
+        if (rt == RESTART_KICKOFF) si.cross = 0;
+        if (rt == RESTART_PENALTY) { si.pass = si.lob = si.cross = 0; }
         float dx, dz, sp;
         int sk = 0;
         human_actions(m, i, &si, &dx, &dz, &sp, &sk);

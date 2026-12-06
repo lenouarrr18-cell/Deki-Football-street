@@ -1302,6 +1302,7 @@ static void auto_switch(Match *m, const InputState *in, float dt)
         set_human(m, b->controller);   /* un coequipier recupere le ballon : on le prend */
         return;
     }
+    if (in->cancel) return;    /* super annulation : pas de changement automatique */
     if (m->switch_mode == SWITCH_ASSISTED && m->switch_cooldown <= 0.0f &&
         (b->controller < 0 || m->players[b->controller].team != team)) {
         int c = match_switch_candidate(m);
@@ -1904,6 +1905,14 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
             float l = sqrtf(*dirx * *dirx + *dirz * *dirz);
             ax = *dirx / l; az = *dirz / l;
         }
+        if (in->cancel) {
+            /* L + R : super annulation. La frappe en preparation est abandonnee et le joueur arrete le
+             * ballon sous la semelle, pour repartir dans la direction voulue. */
+            m->shot_charge = -1.0f;
+            *speed = moving ? base * 0.45f : 0.0f;
+            dribble(m, i);
+            return;
+        }
         if (in->shoot && m->shot_charge < 0.0f) m->shot_charge = 0.0f;   /* debut de la jauge */
         if (m->shot_charge >= 0.0f) {
             /* maintenir pour charger, relacher pour tirer ; tir automatique jauge pleine */
@@ -1951,23 +1960,33 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
             } else {
                 kick(m, i, ax, az, 11.0f, 0.5f);
             }
-        } else if (in->lob) {
-            if (in->sprint) {
-                if (!try_cross(m, i)) kick(m, i, ax, az, 11.0f, 7.0f);    /* R + Rond : centre ou passe lobee */
-            } else {
-                /* Rond : passe en profondeur dans la course d'un coequipier */
+        } else if (in->cross) {
+            /* centre depuis un couloir, sinon passe lobee dans la direction visee */
+            if (!try_cross(m, i)) {
                 int r = choose_receiver(m, i, ax, az, 1);
-                if (r < 0) r = choose_receiver(m, i, 0, 0, 0);
                 if (r >= 0) {
                     Player *q = &m->players[r];
-                    float s = attack_dir(p->team);
-                    float tx = clampf(q->x + s * 4.0f + q->vx * 0.5f, -m->hl + 1.0f, m->hl - 1.0f);
-                    float tz = clampf(q->z + q->vz * 0.5f, -m->hw + 1.0f, m->hw - 1.0f);
-                    pass_to_point(m, i, r, tx, tz, 0.3f);
+                    pass_to_point(m, i, r, q->x + q->vx * 0.6f, q->z + q->vz * 0.6f, 7.0f);
                     set_human(m, r);
                 } else {
-                    kick(m, i, ax, az, 12.0f, 0.3f);
+                    kick(m, i, ax, az, 11.0f, 7.0f);
                 }
+            }
+        } else if (in->lob) {
+            /* passe en profondeur dans la course d'un coequipier ; L + : lobee par-dessus la defense */
+            int lofted = in->switch_held;
+            int r = choose_receiver(m, i, ax, az, 1);
+            if (r < 0) r = choose_receiver(m, i, 0, 0, 0);
+            if (r >= 0) {
+                Player *q = &m->players[r];
+                float s = attack_dir(p->team);
+                float lead = lofted ? 5.0f : 4.0f;
+                float tx = clampf(q->x + s * lead + q->vx * 0.5f, -m->hl + 1.0f, m->hl - 1.0f);
+                float tz = clampf(q->z + q->vz * 0.5f, -m->hw + 1.0f, m->hw - 1.0f);
+                pass_to_point(m, i, r, tx, tz, lofted ? 5.5f : 0.3f);
+                set_human(m, r);
+            } else {
+                kick(m, i, ax, az, 12.0f, lofted ? 5.5f : 0.3f);
             }
         } else if (in->skill && p->skill_cooldown <= 0.0f && p->stamina >= 0.15f) {
             do_skill_type(m, i, *dirx, *dirz, skill_kind(m, i, *dirx, *dirz, in->sprint));
@@ -1975,10 +1994,10 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
         } else {
             dribble(m, i);
         }
-    } else if (in->shoot) {
-        /* Carre : tacle debout ; R + Carre : tacle glisse */
+    } else if (in->slide || in->shoot) {
+        /* tacle glisse (Rond ; classique : R + Carre) ou tacle debout / interception (Carre) */
         m->shot_charge = -1.0f;
-        start_tackle(p, 9.0f + 2.0f * A(p, ATTR_ACCEL), in->sprint ? 1 : 0);
+        start_tackle(p, 9.0f + 2.0f * A(p, ATTR_ACCEL), in->slide ? 1 : 0);
         *skip = 1;
     } else if (in->switch_player && m->lock_human) {
         /* carriere joueur : L = demander la passe */
@@ -1986,22 +2005,29 @@ void human_actions(Match *m, int i, const InputState *in, float *dirx, float *di
         m->call_flash = 1.0f;
         if (c >= 0 && m->players[c].team == p->team && rnd(m) < 0.4f + 0.6f * A(&m->players[c], ATTR_PASS))
             pass_to_point(m, c, i, p->x + p->vx * 0.4f, p->z + p->vz * 0.4f, 0.5f);
-    } else if (in->pass_held && b->controller >= 0 && m->players[b->controller].team != p->team) {
-        /* Croix maintenue : jockey, on reste face au porteur entre lui et le but, en pas chasses */
+    } else if (in->pass_held && !in->cancel && b->controller >= 0 && m->players[b->controller].team != p->team) {
+        /* Croix maintenue : pression. Loin du porteur, le joueur fonce se placer cote but (au sprint avec R) ;
+         * a moins de 3 m, il passe en jockey : face au porteur, en pas chasses, a distance de tacle. */
         Player *c = &m->players[b->controller];
         float own_x = -attack_dir(p->team) * m->hl;
-        p->jockey = 1;
+        float gx = own_x - c->x, gz = -c->z;
+        float gl = sqrtf(gx * gx + gz * gz) + 0.01f;
+        float tx = c->x + gx / gl * 1.2f, tz = c->z + gz / gl * 1.2f;
+        float dc = dist2d(p->x, p->z, c->x, c->z);
         if (!moving) {
-            float gx = own_x - c->x, gz = -c->z;
-            float gl = sqrtf(gx * gx + gz * gz) + 0.01f;
-            float tx = c->x + gx / gl * 1.3f, tz = c->z + gz / gl * 1.3f;
             float dx = tx - p->x, dz = tz - p->z, dl = sqrtf(dx * dx + dz * dz);
             if (dl > 0.15f) { *dirx = dx / dl; *dirz = dz / dl; }
             else { *dirx = *dirz = 0.0f; }
         }
-        *speed = base * 0.62f;
+        if (dc < 3.0f) {
+            p->jockey = 1;
+            *speed = base * 0.62f;
+        } else if (!in->sprint) {
+            *speed = base;
+        }
     }
-    if (in->lob_held && b->controller >= 0 && m->players[b->controller].team != p->team) {
+    if (in->keeper_rush && b->controller != i) m->keeper_rush[p->team] = 0.12f;   /* Triangle : sortie du gardien */
+    if (in->team_press && b->controller >= 0 && m->players[b->controller].team != p->team) {
         /* Rond maintenu : le coequipier le plus proche du porteur va presser */
         Player *c = &m->players[b->controller];
         float bd = 1e9f;
@@ -2457,7 +2483,10 @@ static void match_step(Match *m, const InputState *in, const InputState *in2, fl
     cur_in = in;
     /* pressing demande par un humain a l'image precedente (tous les coequipiers le voient, quel que soit
      * leur ordre de mise a jour) */
-    for (int t = 0; t < 2; t++) { m->press_mate[t] = m->press_next[t]; m->press_next[t] = -1; }
+    for (int t = 0; t < 2; t++) {
+        m->press_mate[t] = m->press_next[t]; m->press_next[t] = -1;
+        if (m->keeper_rush[t] > 0.0f) m->keeper_rush[t] -= dt;
+    }
     if (m->human >= 0 && m->ball.controller != m->human) m->shot_charge = -1.0f;
     if (m->human2 >= 0 && m->ball.controller != m->human2) m->shot_charge2 = -1.0f;
     if (m->call_flash > 0.0f) m->call_flash -= dt;
