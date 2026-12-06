@@ -39,6 +39,14 @@ static int pattern_at(int pattern, int x, int y)
     }
     case 4: return x >= 16 && x < 48;                               /* moities */
     case 5: return x % 6 == 0;                                      /* fines rayures */
+    case 6: {                                                       /* chevron sur la poitrine (7.0) */
+        if (x < 32) return 0;
+        int dx = x - 48;
+        int v = 14 + (int)((float)(dx < 0 ? -dx : dx) * 0.6f);
+        return y >= v && y < v + 5;
+    }
+    case 7: return ((x / 8) + (y / 8)) & 1;                         /* damier */
+    case 8: return y < 8;                                           /* epaules contrastees */
     default: return 0;
     }
 }
@@ -88,6 +96,9 @@ void kit_texture(unsigned int *out, uint32_t shirt, uint32_t second, int pattern
     for (int y = 0; y < KIT_TEX; y++)
         for (int x = 0; x < KIT_TEX; x++) {
             const float *c = pattern_at(pattern, x, y) ? c1 : c0;
+            /* 7.0 : passepoil sur les cotes et bas du maillot dans la couleur secondaire */
+            if (pattern % KIT_PATTERNS != 4 && y > 12 && (x == 0 || x == 63 || x == 31 || x == 32)) c = c1;
+            if (y >= KIT_TEX - 2) c = c1;
             /* tissu : leger grain, epaules un peu plus claires, cotes plus sombres */
             seed = seed * 1103515245u + 12345u;
             float grain = 0.96f + 0.06f * (float)((seed >> 16) & 255) / 255.0f;

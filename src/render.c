@@ -830,6 +830,8 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
     a.time = anim_time + i * 0.37f;
     a.kick = p->kick_anim > 0.0f ? 1.0f - p->kick_anim / 0.3f : -1.0f;
     a.kick_left = p->data.foot == 1;
+    a.acro = p->acro_timer > 0.0f ? 1.0f - p->acro_timer / (p->acro_kind == 3 ? CHEST_ANIM : ACRO_ANIM) : -1.0f;
+    a.acro_kind = p->acro_kind;
     a.kick_type = p->kick_type == KICK_HEADER ? 1 : p->kick_type == KICK_VOLLEY ? 2 : p->kick_type == KICK_CHIP ? 3 : 0;
     a.tackle_kind = p->tackle_kind;
     a.tackle = p->tackle_timer > 0.0f ? 1.0f - p->tackle_timer / (p->tackle_kind ? 0.45f : 0.3f) : -1.0f;
@@ -2053,7 +2055,7 @@ void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t sh
     draw_disc(0.0f, 0.0f, 0.6f, COL_SHADOW);
     AnimInput a;
     memset(&a, 0, sizeof a);
-    a.kick = a.tackle = a.skill = a.dive = -1.0f;
+    a.kick = a.tackle = a.skill = a.dive = a.acro = -1.0f;
     a.celebrate = -1;
     a.time = anim_time;
     anim_time += 1.0f / 60.0f;

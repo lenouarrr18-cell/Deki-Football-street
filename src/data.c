@@ -29,14 +29,15 @@ const char *const kit_color_names[KIT_COLORS] = {
 };
 const char *const logo_shape_names[LOGO_SHAPES] = { "Rond", "Écusson", "Étoile", "Losange" };
 const char *const kit_pattern_names[KIT_PATTERNS] = { "Uni", "Rayures", "Cerceaux", "Écharpe", "Moitiés",
-                                                      "Fines rayures" };
+                                                      "Fines rayures", "Chevron", "Damier", "Épaules" };
 
 static const uint32_t kit_colors[KIT_COLORS] = {
     0xF2F2F2, 0x202020, 0xD02828, 0x1E9C2E, 0xF2C81F, 0x1F4FC8, 0xF07818, 0x7A2FB0,
     0x7A1E32, 0x6EB8F0, 0x7CD650, 0x7A4A22, 0x8A8A8A, 0xF07AB0, 0x1EB8A8, 0xC8A032
 };
 static const uint32_t skin_colors[SKIN_TONES] = { 0x3B2416, 0x5A3820, 0x7A4E2E, 0x9C6A42, 0xC08A5E };
-static const uint32_t hair_colors[HAIR_STYLES] = { 0x101010, 0x101010, 0x2A1A0E, 0x101010, 0x5A3A1A };
+static const uint32_t hair_colors[HAIR_STYLES] = { 0x101010, 0x101010, 0x2A1A0E, 0x101010, 0x5A3A1A,
+                                                   0x141010, 0x1C140C, 0x101010, 0x241810, 0x181210 };
 
 uint32_t kit_rgb(int i) { return kit_colors[(unsigned)i % KIT_COLORS]; }
 uint32_t skin_rgb(int i) { return skin_colors[(unsigned)i % SKIN_TONES]; }

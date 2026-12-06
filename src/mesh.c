@@ -269,6 +269,14 @@ void mesh_build_all(void)
     s = ellipsoid(0, -0.12f, -0.022f, 0.068f, 0.11f, 0.066f, 0.0f, 1.0f);           build(M_CALF, &s, 8, 6);
     s = ellipsoid(0, 0.105f, 0.045f, 0.074f, 0.05f, 0.068f, 0.0f, 1.0f);            build(M_JAW, &s, 8, 5);
     s = ellipsoid(0, -0.005f, 0.035f, 0.05f, 0.05f, 0.045f, 0.0f, 1.0f);           build(M_KNEE, &s, 6, 4);
+    /* 7.0 : barbe, moustache, dreadlocks, coupe haute, chignon */
+    s = ellipsoid(0, 0.085f, 0.06f, 0.082f, 0.06f, 0.07f, 0.0f, 0.62f);             build(M_BEARD, &s, 6, 3);
+    s = ellipsoid(0, 0.142f, 0.108f, 0.034f, 0.009f, 0.012f, 0.0f, 1.0f);            build(M_MOUSTACHE, &s, 4, 2);
+    s = ellipsoid(0.1f, 0.12f, -0.03f, 0.045f, 0.16f, 0.06f, 0.0f, 1.0f);            build(M_DREAD_L, &s, 5, 3);
+    s = ellipsoid(-0.1f, 0.12f, -0.03f, 0.045f, 0.16f, 0.06f, 0.0f, 1.0f);           build(M_DREAD_R, &s, 5, 3);
+    s = ellipsoid(0, 0.1f, -0.11f, 0.09f, 0.18f, 0.05f, 0.0f, 1.0f);                 build(M_DREAD_B, &s, 6, 4);
+    s = ellipsoid(0, 0.27f, -0.01f, 0.118f, 0.13f, 0.125f, 0.0f, 0.62f);            build(M_HIGHTOP, &s, 8, 4);
+    s = ellipsoid(0, 0.33f, -0.05f, 0.05f, 0.045f, 0.05f, 0.0f, 1.0f);               build(M_BUN, &s, 5, 3);
     build_ball();
 }
 
@@ -310,6 +318,12 @@ int mesh_body_parts(int hair, int accessory, int keeper, BodyPart *out, int cap)
     case 2: ADD(B_HEAD, M_HAIR_AFRO, C_HAIR); break;
     case 3: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); ADD(B_HEAD, M_HAIR_TRESSES, C_HAIR); break;
     case 4: ADD(B_HEAD, M_HAIR_CREST, C_HAIR); break;
+    case 5: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); ADD(B_HEAD, M_BEARD, C_HAIR); break;                 /* courts et barbe */
+    case 6: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); ADD(B_HEAD, M_DREAD_L, C_HAIR); ADD(B_HEAD, M_DREAD_R, C_HAIR);
+            ADD(B_HEAD, M_DREAD_B, C_HAIR); break;                                                  /* dreadlocks */
+    case 7: ADD(B_HEAD, M_HIGHTOP, C_HAIR); ADD(B_HEAD, M_MOUSTACHE, C_HAIR); break;                /* coupe haute */
+    case 8: ADD(B_HEAD, M_HAIR_SHORT, C_HAIR); ADD(B_HEAD, M_BUN, C_HAIR); break;                    /* chignon */
+    case 9: ADD(B_HEAD, M_BEARD, C_HAIR); ADD(B_HEAD, M_MOUSTACHE, C_HAIR); break;                  /* rase, barbu */
     default: break;   /* rase */
     }
     if (accessory == 1) ADD(B_HEAD, M_HEADBAND, C_WHITE);

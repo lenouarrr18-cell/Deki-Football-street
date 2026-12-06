@@ -209,7 +209,7 @@ static AnimInput base(void)
 {
     AnimInput a;
     memset(&a, 0, sizeof a);
-    a.kick = a.tackle = a.skill = a.dive = -1.0f;
+    a.kick = a.tackle = a.skill = a.dive = a.acro = -1.0f;
     a.celebrate = -1;
     a.time = 1.0f;
     return a;

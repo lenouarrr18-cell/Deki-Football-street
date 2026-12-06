@@ -12,7 +12,7 @@ static AnimInput base(void)
 {
     AnimInput a;
     memset(&a, 0, sizeof a);
-    a.kick = a.tackle = a.skill = a.dive = a.stumble = -1.0f;
+    a.kick = a.tackle = a.skill = a.dive = a.stumble = a.acro = -1.0f;
     a.celebrate = -1;
     return a;
 }
@@ -24,7 +24,8 @@ int main(void)
     mesh_build_all();
     int total = mesh_vertex_total();
     printf("Sommets par joueur (maximum) : %d\n", total);
-    CHECK(total > 500 && total < 4000, "budget de sommets %d", total);
+    /* bibliotheque complete (reserve de 9000 sommets) ; un joueur n'en dessine qu'une partie (une coiffure) */
+    CHECK(total > 500 && total < 4500, "budget de sommets %d", total);
     for (int id = 0; id < M_COUNT; id++) {
         const Mesh *me = mesh_get((MeshId)id);
         CHECK(me->count >= 3, "maillage %d vide", id);
@@ -42,7 +43,7 @@ int main(void)
 
     /* toutes les poses sur une grille de parametres */
     int poses = 0;
-    for (int kind = 0; kind < 27; kind++)
+    for (int kind = 0; kind < 30; kind++)
         for (int f = 0; f <= 20; f++) {
             AnimInput a = base();
             float t = f / 20.0f;
@@ -65,6 +66,7 @@ int main(void)
             case 20: a.speed = 7.0f; a.phase = t * 6.2832f; a.lean = (f & 1) ? 0.4f : -0.4f; break;
             case 21: case 22: a.skill = t; a.skill_type = kind == 21 ? 1 : 4; break;
             case 26: a.throwin = 1.0f + t; break;                                              /* touche */
+            case 27: case 28: case 29: a.acro = t; a.acro_kind = kind - 26; a.kick_left = f & 1; break;   /* 7.0 */
             default: a.keeper = 1; a.keeper_action = kind - 22; a.action = t; break;   /* poing, sortie, relance */
             }
             Skeleton s;

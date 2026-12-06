@@ -401,6 +401,64 @@ static void pose_volley(Joints *j, float t, int k)
     j->arm_abd[k] = 1.3f;
 }
 
+/* Retourne acrobatique (7.0) : le joueur bascule en arriere, la jambe de frappe passe au-dessus de la tete. */
+static void pose_bicycle(Joints *j, float t, int k)
+{
+    int o = 1 - k;
+    float rise = smooth(t / 0.35f), fall = smooth((t - 0.55f) / 0.45f);
+    float whip = t < 0.3f ? 0.0f : smooth((t - 0.3f) / 0.25f);
+    memset(j, 0, sizeof *j);
+    j->pelvis_pitch = -1.25f * rise * (1.0f - 0.35f * fall);
+    j->pelvis_y = SK_PELVIS_Y - 0.1f + 0.25f * rise - 0.62f * fall;
+    j->thigh[o] = 1.3f * rise;
+    j->knee[o] = 1.1f * rise;
+    j->thigh[k] = 0.4f + 2.1f * whip;
+    j->knee[k] = 0.9f * (1.0f - whip) + 0.1f;
+    j->ankle[k] = 0.3f;
+    for (int s = 0; s < 2; s++) { j->arm_abd[s] = 0.9f + 0.4f * rise; j->elbow[s] = 0.4f; j->arm_swing[s] = -0.5f * rise; }
+    j->head_pitch = 0.45f * rise;
+}
+
+/* Ciseau (7.0) : volee sur le cote, le corps presque a l'horizontale. */
+static void pose_scissors(Joints *j, float t, int k)
+{
+    float sk = k == 1 ? 1.0f : -1.0f;
+    float up = sinf(clampf(t, 0.0f, 1.0f) * PI), fall = smooth((t - 0.6f) / 0.4f);
+    float whip = smooth((t - 0.25f) / 0.3f);
+    memset(j, 0, sizeof *j);
+    j->pelvis_roll = sk * 1.05f * up;
+    j->torso_roll = sk * 0.35f * up;
+    j->pelvis_y = SK_PELVIS_Y - 0.05f + 0.2f * up - 0.3f * fall;
+    j->thigh[k] = 0.3f + 1.4f * whip;
+    j->spread[k] = 0.6f * up;
+    j->knee[k] = 0.6f * (1.0f - whip);
+    j->thigh[1 - k] = 0.9f * up;
+    j->knee[1 - k] = 1.2f * up;
+    j->arm_abd[k] = 1.4f * up; j->arm_abd[1 - k] = 0.6f;
+    j->elbow[0] = j->elbow[1] = 0.5f;
+}
+
+/* Amorti de la poitrine (7.0) : buste en arriere, bras ouverts, regard sur le ballon. */
+static void pose_chest(Joints *j, float t)
+{
+    float w = sinf(clampf(t, 0.0f, 1.0f) * PI);
+    j->torso_lean -= 0.5f * w;
+    j->head_pitch += 0.35f * w;
+    j->pelvis_y -= 0.04f * w;
+    for (int s = 0; s < 2; s++) {
+        j->arm_abd[s] = lerpf(j->arm_abd[s], 0.95f, w);
+        j->elbow[s] = lerpf(j->elbow[s], 0.6f, w);
+        j->knee[s] += 0.2f * w;
+        j->thigh[s] += 0.08f * w;
+    }
+}
+
+/* Poids d'une action courte : entree et sortie adoucies (7.0, transitions sans a-coup). */
+static float action_weight(float t, float in, float out)
+{
+    return smooth(t / in) * smooth((1.0f - t) / out);
+}
+
 /* Pique : frappe courte sous le ballon, corps en arriere. */
 static void pose_chip(Joints *j, float t, int k)
 {
@@ -570,8 +628,13 @@ void anim_skeleton(const AnimInput *in, Skeleton *out)
         j.torso_roll += l * 0.5f;
     }
     float spin = 0.0f;
-    if (in->skill >= 0.0f) { tmp = j; pose_skill_type(&tmp, in->skill, in->skill_type, &spin); j = tmp; j.pelvis_yaw += spin; }
-    if (in->kick >= 0.0f) {
+    if (in->skill >= 0.0f) {
+        tmp = j;
+        pose_skill_type(&tmp, in->skill, in->skill_type, &spin);
+        blend(&j, &tmp, action_weight(in->skill, 0.08f, 0.12f));
+        j.pelvis_yaw += spin;
+    }
+    if (in->kick >= 0.0f && in->acro < 0.0f) {
         int k = in->kick_left ? 0 : 1;
         tmp = j;
         switch (in->kick_type) {
@@ -581,7 +644,16 @@ void anim_skeleton(const AnimInput *in, Skeleton *out)
         case 4: pose_poke(&tmp, in->kick, k); break;
         default: pose_kick(&tmp, in->kick, k); break;
         }
-        j = tmp;
+        /* entree tres courte (la frappe doit partir vite), sortie adoucie vers la course */
+        blend(&j, &tmp, action_weight(in->kick, 0.06f, 0.2f));
+    }
+    if (in->acro >= 0.0f) {
+        int k = in->kick_left ? 0 : 1;
+        tmp = j;
+        if (in->acro_kind == 1) pose_bicycle(&tmp, in->acro, k);
+        else if (in->acro_kind == 2) pose_scissors(&tmp, in->acro, k);
+        else pose_chest(&tmp, in->acro);
+        blend(&j, &tmp, in->acro_kind == 3 ? 1.0f : action_weight(in->acro, 0.05f, 0.15f));
     }
     if (in->tackle >= 0.0f) {
         if (in->tackle_kind) pose_tackle(&j, in->tackle);

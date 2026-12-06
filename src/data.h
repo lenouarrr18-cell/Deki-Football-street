@@ -45,9 +45,9 @@ enum {
 #define STARTERS 5
 #define KIT_COLORS 16
 #define SKIN_TONES 5
-#define HAIR_STYLES 5
+#define HAIR_STYLES 10
 #define LOGO_SHAPES 4
-#define KIT_PATTERNS 6     /* uni, rayures, cerceaux, echarpe, moities, fines rayures */
+#define KIT_PATTERNS 9     /* uni, rayures, cerceaux, echarpe, moities, fines rayures, chevron, damier, epaules */
 
 typedef struct {
     char name[NAME_LEN];

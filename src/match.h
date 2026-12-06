@@ -81,6 +81,8 @@ typedef enum {
 
 /* Animation de frappe en cours. */
 typedef enum { KICK_FOOT = 0, KICK_HEADER = 1, KICK_VOLLEY = 2, KICK_CHIP = 3, KICK_POKE = 4 } KickType;
+#define ACRO_ANIM 0.85f     /* retourne, ciseau : duree du geste (s) */
+#define CHEST_ANIM 0.35f    /* amorti de la poitrine */
 
 /* Action speciale du gardien. */
 typedef enum { GK_NONE = 0, GK_PUNCH = 1, GK_SMOTHER = 2, GK_THROW = 3 } KeeperAction;
@@ -115,6 +117,8 @@ typedef struct {
     float sinbin_timer;     /* exclusion temporaire (carton rouge), joueur hors du terrain */
     int yellow;             /* cartons jaunes recus */
     float throw_anim;       /* touche : temps restant du geste de lancer a deux mains (rendu) */
+    float acro_timer;       /* geste acrobatique ou amorti de la poitrine en cours (rendu, 7.0) */
+    int acro_kind;          /* 1 retourne, 2 ciseau, 3 amorti de la poitrine */
     int traits;             /* traits speciaux (carriere joueur) : finisseur, enroule, dribbleur... */
     int team;
     PlayerRole role;
@@ -282,7 +286,7 @@ typedef enum {
     HL_NONE, HL_SHOT, HL_SAVE, HL_PARRY, HL_POST, HL_OVER, HL_WIDE, HL_TACKLE, HL_INTERCEPT, HL_SKILL_STEPOVER,
     HL_SKILL_ROULETTE, HL_SKILL_KNOCK, HL_SKILL_FAKE, HL_SKILL_FLICK, HL_SKILL_NUTMEG, HL_HEADER, HL_VOLLEY,
     HL_YELLOW, HL_RED, HL_PUNCH, HL_SMOTHER, HL_CHIP, HL_GIVE_GO, HL_ADVANTAGE, HL_COUNTER,
-    HL_FOULS, HL_RUN_CALL, HL_ORIENTED, HL_OFFSIDE, HL_FAKE_SHOT, HL_COUNT
+    HL_FOULS, HL_RUN_CALL, HL_ORIENTED, HL_OFFSIDE, HL_FAKE_SHOT, HL_BICYCLE, HL_SCISSORS, HL_COUNT
 } HighlightId;
 
 void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, unsigned int seed);

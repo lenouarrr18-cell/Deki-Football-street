@@ -204,6 +204,7 @@ static void reset_positions(Match *m)
         p->skill_cooldown = 0.0f;
         p->shielding = 0;
         p->stumble_timer = p->action_timer = p->run_timer = p->turn_rate = 0.0f;
+        p->acro_timer = 0.0f;
         p->jockey = 0;
         p->keeper_action = GK_NONE;
         p->tackle_kind = 0;
@@ -1609,8 +1610,38 @@ static void aerial_duel(Match *m)
     Player *p = &m->players[best];
     float s = attack_dir(p->team);
     float spd = sqrtf(b->vx * b->vx + b->vz * b->vz);
+    /* 7.0 : retourne ou ciseau sur un ballon a mi-hauteur pres du but adverse */
+    {
+        float gx0 = s * m->hl;
+        float dg0 = dist2d(p->x, p->z, gx0, 0.0f);
+        int attacking = (b->last_team == p->team || b->last_was_pass) && p->x * s > 0.0f;
+        if (attacking && b->y > 0.95f && b->y < 1.75f && dg0 < 10.0f * fmaxf(0.8f, field_scale(m)) &&
+            fabsf(p->z) < m->hw * 0.6f) {
+            int wants = best == m->human && cur_in ? (cur_in->shoot || cur_in->shoot_held)
+                                                   : rnd(m) < 0.25f * A(p, ATTR_TECHNIQUE);
+            if (wants) {
+                float facing = sinf(p->face) * s;    /* > 0 : face au but adverse */
+                int bicycle = facing < -0.2f;
+                float aim = 2.0f;
+                if (best == m->human && cur_in && cur_in->move_z * cur_in->move_z > 0.04f)
+                    aim = clampf(cur_in->move_z * 1.4f * s, -1.0f, 1.0f) * s;
+                shoot_aimed(m, best, aim, 0.7f, 0);
+                rotate(&b->vx, &b->vz, (rnd(m) - 0.5f) * (bicycle ? 0.35f : 0.22f) * (1.3f - A(p, ATTR_TECHNIQUE)));
+                p->kick_type = KICK_VOLLEY;
+                p->acro_kind = bicycle ? 1 : 2;
+                p->acro_timer = ACRO_ANIM;
+                p->kick_cooldown = 0.9f;
+                p->stumble_timer = 0.0f;
+                highlight(m, bicycle ? HL_BICYCLE : HL_SCISSORS, best);
+                if (best == m->human) m->shot_charge = -1.0f;
+                return;
+            }
+        }
+    }
     if (b->y <= 1.35f && spd < 13.0f + 5.0f * A(p, ATTR_CONTROL)) {
         /* amorti de la poitrine : le ballon retombe au pied */
+        p->acro_kind = 3;
+        p->acro_timer = CHEST_ANIM;
         b->vx = p->vx * 0.8f + sinf(p->face) * 1.0f;
         b->vz = p->vz * 0.8f + cosf(p->face) * 1.0f;
         b->vy = -1.0f;
@@ -2263,6 +2294,7 @@ static int update_player(Match *m, int i, const InputState *in, float dt)
     if (p->action_timer > 0.0f) { p->action_timer -= dt; if (p->action_timer <= 0.0f) p->keeper_action = GK_NONE; }
     if (p->run_timer > 0.0f) p->run_timer -= dt;
     if (p->throw_anim > 0.0f) p->throw_anim -= dt;
+    if (p->acro_timer > 0.0f) p->acro_timer -= dt;
     p->jockey = is_human ? p->jockey : 0;
 
     if (m->setpiece && i == m->restart_taker) {

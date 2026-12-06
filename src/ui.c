@@ -268,7 +268,8 @@ static void comment_update(const Match *m, float dt)
         [HL_RED] = "Carton rouge : %s exclu !", [HL_PUNCH] = "%s boxe le ballon",
         [HL_SMOTHER] = "%s plonge dans les pieds !", [HL_CHIP] = "Piqué de %s !",
         [HL_GIVE_GO] = "Une-deux pour %s", [HL_RUN_CALL] = "Appel en profondeur de %s",
-        [HL_ORIENTED] = "Contrôle orienté de %s", [HL_OFFSIDE] = "Hors-jeu de %s", [HL_FAKE_SHOT] = "Feinte de frappe de %s", [HL_ADVANTAGE] = "Avantage ! %s peut continuer",
+        [HL_ORIENTED] = "Contrôle orienté de %s", [HL_OFFSIDE] = "Hors-jeu de %s", [HL_FAKE_SHOT] = "Feinte de frappe de %s",
+        [HL_BICYCLE] = "Retourné acrobatique de %s !", [HL_SCISSORS] = "Ciseau de %s !", [HL_ADVANTAGE] = "Avantage ! %s peut continuer",
         [HL_COUNTER] = "Contre-attaque menée par %s !", [HL_FOULS] = "Jaune pour %s : trop de fautes",
     };
     const char *f = fmt[m->highlight];
