@@ -56,8 +56,11 @@
 | 52 | 4.1 | L'IA remplaçait un joueur en pleine action | remplacements vérifiés toutes les 4 s, sans condition de jeu | seulement sur balle arrêtée ou ballon dans les mains du gardien | corrigé (5.0) |
 | 53 | 4.1 | Fond des menus presque invisible | voile à 75 % et tuiles opaques | voile en dégradé, tuiles en verre | corrigé (5.0) |
 | 54 | 4.1 | Sur un but, tout le public sautait, même les supporters de l'équipe qui encaisse | texture de public animée en bloc | supporters 3D par équipe | corrigé (5.0) |
+| 55 | 5.0 | Outil de captures de l'interface (`ui-preview.sh`) qui ne compilait plus | fonction `render_set_flyover` ajoutée en 5.0 sans équivalent dans l'outil | fonction vide ajoutée à l'outil | corrigé (6.0) |
+| 56 | 5.0 | Dans l'écran Commandes, les libellés longs (« X maintenu / Carré maintenu ») chevauchaient leur description | colonne des descriptions trop proche | colonne décalée de 14 pixels | corrigé (vu sur les captures 6.0) |
+| 57 | 6.0 (dév.) | Visée manuelle « à côté » restait cadrée sur les petits buts | dépassement proportionnel à la demi-largeur utile (0,32 m) | dépassement proportionnel à la largeur réelle du but | corrigé (trouvé par `sim_test`) |
 
-Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) et [`refonte-5.0.md`](refonte-5.0.md) (5.0).
+Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) [`refonte-5.0.md`](refonte-5.0.md) (5.0) et [`competitif-6.0.md`](competitif-6.0.md) (6.0).
 
 ## Signaler un bug
 

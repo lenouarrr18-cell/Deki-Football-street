@@ -1,4 +1,4 @@
-# Manuel du joueur — DEKI FOOTBALL STREET 4.0
+# Manuel du joueur — DEKI FOOTBALL STREET 6.0
 
 Football de rue africain en 3D pour PSP et PPSSPP. Du 2 contre 2 au 6 contre 6, sur béton,
 terre battue, synthétique ou terrain urbain, avec des buts de handball ou des petits poteaux.
@@ -42,6 +42,35 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   lentement depuis un autre angle. Gauche/Droite change d'angle (bord du terrain, derrière le but,
   plan large, gros plan), X passe ; désactivable dans les Options. À la reprise, un bandeau rappelle
   la minute, le buteur et son total (doublé, coup du chapeau).
+
+## Ce qui change en 6.0 (version compétitive)
+
+- **Commandes façon PES** (préréglage A, par défaut ; liste complète dans [`commandes.md`](commandes.md)) :
+
+  | Bouton | Avec le ballon | Sans le ballon |
+  |---|---|---|
+  | X | passe | pression (maintenu) |
+  | Carré | tir | interception, tacle debout ; maintenu : second défenseur |
+  | Rond | centre | tacle glissé |
+  | Triangle | passe en profondeur (L + : lobée) | sortie du gardien (maintenu) |
+  | L | appui bref : geste technique | curseur (changer de joueur) ; carrière joueur : appel |
+  | R | sprint | sprint |
+  | L + R | super annulation : le joueur s'arrête, frappe annulée | annule le changement automatique |
+
+  L'ancienne disposition reste disponible : préréglage B, dans Options ou dans l'écran Commandes.
+- **Mode Divisions** (Modes de jeu) : on part de la division 10. Une saison compte 10 matchs : 3 points
+  par victoire, 1 par nul. On monte dès que le total de points est atteint (barre verte). En fin de
+  saison, sous la barre rouge, on descend. Plus on monte, plus les adversaires et l'IA sont forts.
+  Le dernier match est un match décisif contre le leader. Abandonner un match compte comme une
+  défaite 0-3. Titre de l'élite en division 1. Club et format se changent entre deux saisons
+  (Triangle).
+- **Tirs au but** : une séance directe, 5 tirs chacun puis mort subite.
+- **Entraînement libre** : les adversaires restent immobiles, leur gardien joue, le chrono ne tourne
+  pas. START puis Quitter pour sortir.
+- **Assistances** (Options) : *Passes* assistées (le jeu choisit le partenaire), semi-assistées (seul
+  un partenaire bien dans l'axe du stick est servi) ou manuelles (le ballon part exactement dans la
+  direction du stick). *Visée des tirs* manuelle : on peut viser à côté, mais la frappe est plus précise.
+- **IA Légende** plus forte.
 
 ## Ce qui change en 5.0 (vraie 3D, stade, réalisme)
 

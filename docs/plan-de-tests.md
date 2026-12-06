@@ -8,12 +8,12 @@
 |---|---|
 | `sim_test` | 4.1 : plus de 70 % de passes réussies, tirs cadrés cohérents, sprint de l'IA, pressing demandé par le joueur, égalité en face-à-face, joueurs humains réattribués après un but ; plongeons des gardiens ; aucune parade dans son propre but ; poteaux ; tir placé enroulé, piqué, visée au stick ; cartons et exclusions temporaires (l'exclu ne touche plus le ballon, puis revient) ; une-deux et changement de joueur directionnel ; gestes selon la direction ; tir chargé (jauge) ; modes de changement de joueur (manuel, semi-assisté, assisté, L vers le candidat) ; 80 matchs IA contre IA (2v2 à 6v6, deux types de buts) sans valeur invalide ni sortie de terrain ; tir humain face au but ; engagement après un but ; clubs des 5 niveaux avec sorties, fautes et remplacements ; touche, renvoi, corner ; élimination directe (toujours un vainqueur, but en or, tirs au but) ; règles des remplacements ; penalty sur faute dans la surface |
 | `career_test` | monde persistant : structure de la saison, carrière invaincue jusqu'à l'élite (5 championnats, 5 coupes), relégation et limogeage ; marché (recherche, contre-proposition, refus, agent libre, mercato fermé, installations, recruteur, vente, échanges) ; tous les événements et leurs choix ; carrière joueur jusqu'à la retraite et reconversion ; conversion des sauvegardes v1 ; équilibrage 3 × 20 saisons (champions variés, argent borné, âge moyen stable, note max ≤ 92) |
-| `unit_test` | options (v1 à v6), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation, chants de tribune et musique de match audibles |
+| `unit_test` | options (v1 à v7), clubs et carrières : relecture identique, corruption, troncature, version future, valeurs incohérentes ; synthétiseur sans saturation, chants de tribune et musique de match audibles |
 | `net_test` | manette partagée (appui bref = passe, appui long = tir chargé, tacle, directions du J2, sprint) ; paquets de commandes ; lockstep sur boucle locale avec 0 %, 25 % et 40 % de pertes et du retard : les deux consoles jouent exactement le même match, identique à une simulation de référence ; détection d'une désynchronisation ; abandon vu par l'autre console ; tournoi (200 tournois : 3 matchs de poule par équipe, un champion), roi du terrain, défis du jour (même jour = mêmes défis, tous les types tirés) |
 | `anim_test` | 546 poses (course, frappe des deux pieds, tête, volée, piqué, tacle debout et glissé, déséquilibre, jockey, inclinaison, gestes, protection, gardien, plongeon des deux côtés, poing, sortie, relance, 4 célébrations) : matrices finies, os sans déformation, tête à hauteur normale, pieds au-dessus du sol ; maillages valides ; budget de sommets |
 | `ui_smoke_test` | parcours de tous les écrans : éditeur et clavier, exhibition avec club créé et remplacement, tutoriel, carrière équipe (emplacements, tous les écrans du tableau de bord, 2 saisons jouées / simulées, limogeage, remplacement d'une carrière, cérémonie du trophée), carrière joueur (atelier joué, matchs, progression, retraite, devenir entraîneur) ; modes de jeu (match à deux face à face et duo joués avec la manette partagée, salle d'attente ad hoc, tournoi complet, roi du terrain, défi du jour, match à thème) ; aucun texte hors écran ; AddressSanitizer et UBSan |
 
-## 2. Tests dans PPSSPP (à faire par le testeur, version 5.0)
+## 2. Tests dans PPSSPP (à faire par le testeur, version 6.0)
 
 Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, appareil, fps).
 
@@ -22,6 +22,23 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 - [ ] Menu principal : 9 tuiles (dont « Modes de jeu »), musique, match de démonstration derrière
 - [ ] Options : volumes, fps, caméra (distance, hauteur, réactivité), préréglage A/B ; conservées après redémarrage
 - [ ] Commandes : changement de préréglage avec Gauche/Droite
+
+### Nouveautés 6.0 (version compétitive)
+- [ ] Préréglage A par défaut. Avec le ballon : X passe, Carré tir chargé, Rond centre, Triangle passe en profondeur, L + Triangle lobée, L bref + stick geste, R + L bref sombrero, R sprint
+- [ ] L + R balle au pied : le joueur s'arrête net, une frappe en charge est annulée
+- [ ] Sans le ballon : X maintenu, le joueur va au contact puis temporise ; Carré tacle debout ; Rond tacle glissé ; Carré maintenu, un coéquipier presse ; Triangle maintenu, le gardien sort sur le porteur
+- [ ] L sans le ballon : changement de joueur ; carrière joueur : bulle « Passe ! »
+- [ ] Après un but : L bref change la célébration
+- [ ] Préréglage B : ancienne disposition ; écran Commandes à jour pour A et B ; rappels de balles arrêtées (corner : Rond centre en A)
+- [ ] Divisions : choix du club, tableau (barre de points, seuils de maintien et de montée, carrés V/N/D, prochain adversaire), match, retour au tableau avec le total à jour
+- [ ] Divisions : abandon par la pause, défaite 0-3 ; Triangle refusé en cours de saison
+- [ ] Divisions : montée ou titre, cérémonie du trophée puis nouvelle saison dans la division supérieure ; conservé après redémarrage
+- [ ] Tirs au but : la séance démarre directement, résultat et Rejouer
+- [ ] Entraînement libre : chrono figé, adversaires immobiles, gardien actif ; sortie par la pause
+- [ ] Options Passes : semi-assistées, une passe hors de l'axe part dans le vide ; manuelles, le ballon suit exactement le stick
+- [ ] Options Visée des tirs manuelle : un tir visé large sort du cadre
+- [ ] Ad hoc entre une 5.0 et une 6.0 : la connexion ne se fait pas (versions différentes) ; entre deux 6.0 : toutes les commandes passent
+- [ ] Crédits : « version 6.0 »
 
 ### Nouveautés 5.0 (vraie 3D, stade, réalisme)
 - [ ] Caméra : quand le jeu va vers un but, la caméra pivote (la tribune et les virages défilent en perspective) et zoome ; elle tremble sur un but ou un poteau

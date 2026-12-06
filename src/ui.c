@@ -907,7 +907,7 @@ static void draw_controls(void)
         int y = 52 + i * 13;
         if (!l[i][0][0]) { render_text(26, y, 1, TEAL, l[i][1]); continue; }
         render_text(26, y, 1, ACCENT, l[i][0]);
-        render_text(182, y, 1, WHITE, l[i][1]);
+        render_text(196, y, 1, WHITE, l[i][1]);
     }
     render_text_centered(228, 1, GREY, "Gauche/Droite : changer de préréglage   START : pause");
     render_text_centered(242, 1, GREY, "Menus : X valider, Rond retour");
@@ -916,7 +916,7 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 5.0",
+        "DEKI FOOTBALL STREET - version 6.0",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",

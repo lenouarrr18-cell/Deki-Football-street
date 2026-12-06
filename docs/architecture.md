@@ -281,3 +281,23 @@ Voir [`refonte-5.0.md`](refonte-5.0.md).
   sommet, facteurs de mélange `GU_FIX`, et pic de liste d'affichage par image (`gushim_list_peak`).
 - **Ballon** (`update_ball`) : traînée quadratique au-delà de 12 m/s, perte horizontale au rebond par
   surface, décélération de roulement de 0,3 m/s². `ai_substitutions` attend l'arrêt du jeu.
+
+## Version compétitive (6.0)
+
+Voir [`competitif-6.0.md`](competitif-6.0.md).
+
+- **Commandes** : `input.c` traduit les boutons en actions (`InputState`) selon le préréglage. Le
+  moteur ne lit que des actions : `cross`, `slide`, `keeper_rush`, `team_press`, `cancel` s'ajoutent en
+  6.0. Le geste du préréglage A part au relâchement d'un appui bref sur L (`L_TAP_FRAMES`), sans autre
+  bouton pendant l'appui. Ad hoc : 5 bits de plus dans `NetInput`, `NET_VERSION` 2.
+- **Sortie du gardien** : `keeper_rush[team]` (match.h), entretenu tant que Triangle est maintenu ;
+  `match_keeper.c` envoie le gardien sur le porteur, ou sur le ballon libre sauf tir adverse en cours.
+- **Divisions** : règles pures dans `modes.c` (`div_record`, `div_outcome`, `div_opponent`), écran et
+  enchaînement dans `ui_modes.c`. La saison en cours est rangée dans les options (format v7,
+  55 octets).
+- **Entraînement** : `match_set_training` (équipe 1 passive sauf son gardien, chrono arrêté).
+  **Tirs au but** : `match_begin_shootout` juste après `match_init`. `tv_cancel_intro` saute
+  l'avant-match.
+- **Assistances** : `Match.assist_pass` et `assist_shot`, appliqués au joueur humain. Ils sont forcés à 0
+  à deux et en ad hoc. `human_receiver` choisit le cône (large, serré) ou aucun receveur.
+  `shoot_aimed` accepte une visée au-delà du poteau (|aim| entre 1 et 1,4).

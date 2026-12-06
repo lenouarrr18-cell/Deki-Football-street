@@ -34,6 +34,7 @@ void render_set_camera(int a, int b, int c) { (void)a; (void)b; (void)c; }
 void render_set_ambience(int a, int b, uint32_t c) { (void)a; (void)b; (void)c; }
 void render_set_replay_camera(int on) { (void)on; }
 void render_set_cine(const RenderCine *c) { (void)c; }
+void render_set_flyover(int on) { (void)on; }
 void input_set_preset(int p) { (void)p; }
 unsigned int render_rgb(uint32_t rgb) { return RGBA((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255); }
 
@@ -420,11 +421,11 @@ int main(int argc, char **argv)
     snap(argv[1], "exhibition");
     in.back = 1; step(&in);
     cursor = MAIN_OPTIONS; in.confirm = 1; step(&in);
-    for (int k = 0; k < 5; k++) step(&in);
+    for (int k = 0; k < 40; k++) step(&in);
     snap(argv[1], "options");
     in.back = 1; step(&in);
     cursor = MAIN_CONTROLS; in.confirm = 1; step(&in);
-    for (int k = 0; k < 5; k++) step(&in);
+    for (int k = 0; k < 40; k++) step(&in);
     snap(argv[1], "commandes");
     in.back = 1; step(&in);
     cursor = MAIN_EXHIBITION; in.confirm = 1; step(&in);
@@ -456,6 +457,18 @@ int main(int argc, char **argv)
     in.start = 1; step(&in);
     step(&in);
     snap(argv[1], "pause");
+    /* modes 6.0 : menu des modes et tableau des divisions en cours de saison */
+    memset(&in, 0, sizeof in);
+    go(SCREEN_MODES); cursor = 0;
+    for (int k = 0; k < 40; k++) step(&in);
+    snap(argv[1], "modes");
+    options.div_club = 3; options.div_level = 7; options.div_best = 6; options.div_titles = 0; options.div_seasons = 3;
+    options.div_played = 6; options.div_w = 4; options.div_d = 1; options.div_l = 1; options.div_pts = 13;
+    options.div_gf = 14; options.div_ga = 7;
+    options.div_results = 1 | 1 << 2 | 3 << 4 | 1 << 6 | 2 << 8 | 1 << 10;
+    go(SCREEN_DIVISIONS); cursor = 0;
+    for (int k = 0; k < 40; k++) step(&in);
+    snap(argv[1], "divisions");
     career_captures(argv[1], &in);
     return 0;
 }
