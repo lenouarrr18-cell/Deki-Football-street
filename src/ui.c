@@ -286,7 +286,7 @@ static void comment_update(const Match *m, float dt)
     }
     if (m->events & EV_ADDED) {
         static char ab[64];
-        snprintf(ab, sizeof ab, "Le quatrième arbitre annonce %d minute%s de temps additionnel", added_minutes(m),
+        snprintf(ab, sizeof ab, "Le 4e arbitre annonce %d minute%s de plus", added_minutes(m),
                  added_minutes(m) > 1 ? "s" : "");
         comment_say(ab);
     }

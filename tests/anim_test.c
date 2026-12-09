@@ -107,6 +107,37 @@ int main(void)
             poses++;
             if (failures > 10) return 1;
         }
+    /* 9.0 : melange inertiel. Fin d'un tacle glisse puis course : sans etat, la pose saute d'une image a
+     * l'autre ; avec l'etat, chaque image ne deplace un pied que de quelques centimetres de plus que la course. */
+    {
+        AnimState st;
+        memset(&st, 0, sizeof st);
+        Skeleton prev, cur, raw0, raw1;
+        float worst = 0.0f, raw_jump = 0.0f;
+        for (int f = 0; f < 60; f++) {
+            AnimInput a = base();
+            a.speed = 6.0f; a.phase = f * 0.25f; a.time = f / 60.0f;
+            a.accel = f < 30 ? 4.0f : -6.0f;
+            a.back = f > 45 ? 1.0f : 0.0f;
+            if (f < 20) { a.tackle = f / 20.0f; a.tackle_kind = 1; }
+            anim_skeleton_ex(&a, &st, 1.0f / 60.0f, &cur);
+            anim_skeleton(&a, f == 20 ? &raw1 : &raw0);
+            if (f == 19) prev = cur;
+            if (f == 20) {
+                AnimInput b = base(); b.speed = 6.0f; b.phase = 19 * 0.25f; b.tackle = 0.95f; b.tackle_kind = 1;
+                anim_skeleton(&b, &raw0);
+                for (int k = B_FOOT_L; k <= B_FOOT_R; k += 3)
+                    raw_jump = fmaxf(raw_jump, hypotf(raw1.bone[k].m[12] - raw0.bone[k].m[12], raw1.bone[k].m[13] - raw0.bone[k].m[13]));
+                for (int k = B_FOOT_L; k <= B_FOOT_R; k += 3)
+                    worst = fmaxf(worst, hypotf(cur.bone[k].m[12] - prev.bone[k].m[12], cur.bone[k].m[13] - prev.bone[k].m[13]));
+            }
+            for (int b = 0; b < B_COUNT; b++)
+                for (int q = 0; q < 16; q++) CHECK(isfinite(cur.bone[b].m[q]), "melange inertiel : valeur non finie");
+        }
+        CHECK(raw_jump > 0.25f, "test du melange : la fin du tacle devrait sauter sans etat (%.2f m)", raw_jump);
+        CHECK(worst < 0.5f * raw_jump, "melange inertiel : saut de %.2f m (sans etat %.2f m)", worst, raw_jump);
+        printf("Melange inertiel : saut de pose %.2f m -> %.2f m a la fin d'un tacle\n", raw_jump, worst);
+    }
     printf("Poses verifiees : %d\n", poses);
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");

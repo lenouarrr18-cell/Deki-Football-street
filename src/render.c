@@ -654,6 +654,29 @@ static void draw_disc(float x, float z, float r, unsigned int color)
 #define COL_WHITE  RGBA(240, 240, 240, 255)
 
 static float run_phase[MAX_PLAYERS];
+/* 9.0 : mouvement humain. Etat par joueur : vitesse, elan et orientation lisses, fondu des postures,
+ * melange inertiel des poses (anim_skeleton_ex). */
+typedef struct {
+    float speed, accel, face, lean, back, w_shield, w_jockey;
+    int init;
+    AnimState st;
+} BodyMotion;
+static BodyMotion motion[MAX_PLAYERS];
+static Skeleton frame_skel[MAX_PLAYERS];
+
+static float clamp01r(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+static float approach(float cur, float target, float rate, float dt)
+{
+    return cur + (target - cur) * (1.0f - expf(-rate * dt));
+}
+
+static float wrap_pi(float a)
+{
+    while (a > 3.14159265f) a -= 6.2831853f;
+    while (a < -3.14159265f) a += 6.2831853f;
+    return a;
+}
 static int next_switch = -1;
 #define COL_NEXT   RGBA(255, 255, 255, 230)
 
@@ -781,7 +804,7 @@ static void draw_body_ex(float x, float z, float face, const AnimInput *a, const
     BodyPart parts[56];
     Kit kit;
     Mat4 t, r, root, w, base;
-    anim_skeleton(a, &sk);
+    if (a->pre) sk = *a->pre; else anim_skeleton(a, &sk);
     int n = mesh_body_parts(d->hair, d->accessory, keeper, parts, 56);
     make_kit(&kit, d, shirt, shorts);
     mat_translate(&t, x, 0.0f, z);
@@ -855,9 +878,39 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
     const Player *p = &m->players[i];
     AnimInput a;
     memset(&a, 0, sizeof a);
-    a.speed = sqrtf(p->vx * p->vx + p->vz * p->vz);
-    run_phase[i] += a.speed * dt * 6.2832f / anim_stride(a.speed);
+    float raw_speed = sqrtf(p->vx * p->vx + p->vz * p->vz);
+    BodyMotion *bm = &motion[i];
+    if (!bm->init || dt > 0.25f) {
+        /* premiere image ou saut (chargement, ralenti) : on se recale sans transition */
+        bm->speed = raw_speed; bm->accel = 0.0f; bm->face = p->face; bm->lean = 0.0f; bm->back = 0.0f;
+        bm->w_shield = (float)p->shielding; bm->w_jockey = (float)p->jockey;
+        bm->init = 1;
+    } else if (dt > 0.0f) {
+        float prev = bm->speed;
+        bm->speed = approach(bm->speed, raw_speed, 9.0f, dt);
+        bm->accel = approach(bm->accel, (bm->speed - prev) / dt, 6.0f, dt);
+        /* le corps pivote vite mais pas instantanement (le moteur peut retourner un joueur d'une image a
+         * l'autre) ; pendant une frappe ou un tacle, il suit le moteur de pres */
+        float rate = (p->kick_anim > 0.0f || p->tackle_timer > 0.0f || p->dive_timer > 0.0f) ? 30.0f : 13.0f;
+        bm->face = wrap_pi(bm->face + wrap_pi(p->face - bm->face) * (1.0f - expf(-rate * dt)));
+        bm->lean = approach(bm->lean, -p->turn_rate * fminf(raw_speed, 8.0f) * 0.012f, 7.0f, dt);
+        bm->w_shield = approach(bm->w_shield, (float)p->shielding, 9.0f, dt);
+        bm->w_jockey = approach(bm->w_jockey, (float)p->jockey, 8.0f, dt);
+        /* course arriere : deplacement oppose a l'orientation du corps */
+        float fwd = raw_speed > 0.3f ? (p->vx * sinf(p->face) + p->vz * cosf(p->face)) / raw_speed : 0.0f;
+        bm->back = approach(bm->back, fwd < -0.3f ? clamp01r(-fwd, 0.0f, 1.0f) : 0.0f, 8.0f, dt);
+    }
+    a.speed = bm->speed;
+    a.accel = bm->accel;
+    a.back = bm->back;
+    a.fade = 1;
+    a.w_shield = bm->w_shield;
+    a.w_jockey = bm->w_jockey;
+    /* la foulee recule quand le joueur recule */
+    float dir = 1.0f - 2.0f * bm->back;
+    run_phase[i] += dir * a.speed * dt * 6.2832f / anim_stride(a.speed);
     if (run_phase[i] > 62.832f) run_phase[i] -= 62.832f;
+    if (run_phase[i] < 0.0f) run_phase[i] += 62.832f;
     a.phase = run_phase[i];
     a.time = anim_time + i * 0.37f;
     a.kick = p->kick_anim > 0.0f ? 1.0f - p->kick_anim / 0.3f : -1.0f;
@@ -872,7 +925,7 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
     a.skill_type = p->skill_type;
     a.stumble = p->stumble_timer > 0.0f ? 1.0f - fminf(1.0f, p->stumble_timer / 0.5f) : -1.0f;
     a.jockey = p->jockey;
-    a.lean = -p->turn_rate * fminf(a.speed, 8.0f) * 0.012f;
+    a.lean = bm->lean;
     if (p->keeper_action != GK_NONE && p->action_timer > 0.0f) {
         static const float dur[4] = { 1.0f, 0.35f, 0.45f, 0.4f };
         a.keeper_action = p->keeper_action;
@@ -888,7 +941,7 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
     /* sens du plongeon dans le repere du joueur : +x local = (cos f, -sin f) en monde */
     a.dive_side = p->dive_dir * -sinf(p->face) >= 0.0f ? 1.0f : -1.0f;
     a.celebrate = -1;
-    *face = p->face;
+    *face = bm->face;
     if (m->state == STATE_GOAL && m->scorer >= 0 && p->team == m->players[m->scorer].team && p->role == ROLE_FIELD) {
         a.celebrate = i == m->scorer ? m->celebration % 3 : 3;
         a.celebrate_t = GOAL_PAUSE - m->state_timer;
@@ -2068,8 +2121,11 @@ void render_scene(const Match *m, float dt)
     uint32_t keepers[2];
     keeper_colors(m, keepers);
     next_switch = m->state == STATE_PLAYING && !m->setpiece && !cine_on ? match_switch_candidate(m) : -1;
-    for (int i = 0; i < m->num_players; i++)
+    for (int i = 0; i < m->num_players; i++) {
         frame_anim[i] = anim_from_match(m, i, dt, &frame_face[i]);
+        anim_skeleton_ex(&frame_anim[i], &motion[i].st, dt, &frame_skel[i]);
+        frame_anim[i].pre = &frame_skel[i];
+    }
     draw_cast_shadows(m, keepers);
     if (!cine_on) draw_aim_arrow(m);
     for (int i = 0; i < m->num_players; i++)

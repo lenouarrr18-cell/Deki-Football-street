@@ -256,6 +256,16 @@ int main(int argc, char **argv)
             draw_player(&a, 0.35f, k, 0, 0);
             continue;
         }
+        if (view == 4) {
+            /* allures (9.0), vues de profil : marche, footing, course, sprint ; 4 instants de la foulee */
+            static const float spd[4] = { 1.5f, 3.0f, 5.5f, 8.5f };
+            camera((V3){ 3.6f, 1.2f, 0.4f }, (V3){ 0, 0.85f, 0 });
+            ground();
+            a.speed = spd[k / 4];
+            a.phase = (float)(k % 4) * 1.5708f;
+            draw_player(&a, 0.0f, 1, 0, 0);
+            continue;
+        }
         float face = view == 1 ? 1.5708f : 0.0f;
         switch (k) {
         case 0: case 1: case 2: case 3: a.speed = 6.0f; a.phase = k * 1.5708f; break;

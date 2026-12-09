@@ -122,6 +122,33 @@ static void pose_idle(Joints *j, float t)
     j->knee[1] += 0.06f * fmaxf(0.0f, -sinf(t * 0.9f));
 }
 
+/* Marche (9.0) : appui toujours au sol, jambe presque tendue a l'attaque du talon, bras bas et relaches. */
+static void pose_walk(Joints *j, float v, float phase)
+{
+    memset(j, 0, sizeof *j);
+    float amp = clampf(0.18f + 0.09f * v, 0.18f, 0.42f);
+    for (int s = 0; s < 2; s++) {
+        float ph = phase + s * PI;
+        float sn = sinf(ph), cs = cosf(ph);
+        j->thigh[s] = amp * sn;
+        /* genou : flechi au passage de la jambe (phase de balancier), presque tendu a l'appui */
+        j->knee[s] = 0.08f + 0.75f * amp * fmaxf(0.0f, cosf(ph - 0.5f)) + 0.05f;
+        j->ankle[s] = -0.25f * amp * cs + 0.1f * fmaxf(0.0f, sn) * amp;
+        j->arm_swing[s] = -0.75f * amp * sn;
+        j->elbow[s] = 0.22f + 0.15f * amp + 0.08f * fmaxf(0.0f, -sn);
+        j->arm_abd[s] = 0.1f;
+        j->spread[s] = 0.03f;
+    }
+    j->pelvis_y = SK_PELVIS_Y - 0.02f - 0.018f * fabsf(sinf(phase));   /* le bassin passe au plus haut a l'appui */
+    j->pelvis_x = 0.018f * sinf(phase);                                 /* transfert du poids d'un pied a l'autre */
+    j->pelvis_roll = 0.04f * sinf(phase);
+    j->pelvis_yaw = 0.09f * amp * sinf(phase);
+    j->torso_twist = -0.6f * j->pelvis_yaw;
+    j->torso_roll = -0.5f * j->pelvis_roll;
+    j->torso_lean = 0.03f;
+    j->head_pitch = 0.02f;
+}
+
 static void pose_run(Joints *j, float v, float phase)
 {
     memset(j, 0, sizeof *j);
@@ -132,19 +159,23 @@ static void pose_run(Joints *j, float v, float phase)
         float sn = sinf(ph), cs = cosf(ph);
         /* foulee athletique (8.0) : le genou monte devant, le talon remonte sous la fesse au retour,
          * poussee de la pointe ; les bras pompent coudes a angle droit */
-        j->thigh[s] = amp * sn * (sn > 0.0f ? 1.0f + 0.35f * sp : 0.85f);
-        j->knee[s] = 0.15f + amp * 1.5f * fmaxf(0.0f, cs) + 0.25f * amp + 0.6f * sp * fmaxf(0.0f, cosf(ph + 0.6f));
+        j->thigh[s] = amp * sn * (sn > 0.0f ? 1.0f + 0.35f * sp : 0.85f) + 0.22f * amp * fmaxf(0.0f, -cs);
+        j->knee[s] = 0.15f + amp * 1.5f * fmaxf(0.0f, cs) + 0.25f * amp + 0.6f * sp * fmaxf(0.0f, cosf(ph + 0.6f)) +
+                     0.45f * amp * fmaxf(0.0f, -cs);   /* 9.0 : la jambe d'appui amortit (genou flechi), plus de piquet */
         j->ankle[s] = -0.2f * amp * cs - 0.18f * sp * fmaxf(0.0f, -sn);
         j->arm_swing[s] = -(0.9f + 0.35f * sp) * amp * sn;
         j->elbow[s] = 0.55f + 0.7f * amp + 0.2f * sp + 0.12f * sp * sn;
         j->arm_abd[s] = 0.12f + 0.05f * sp;
         j->spread[s] = 0.02f;
     }
-    j->pelvis_y = SK_PELVIS_Y - 0.05f * amp + (0.035f + 0.015f * sp) * amp * fabsf(cosf(phase));
+    /* bassin au plus bas a mi-appui (amorti), au plus haut pendant la phase de vol, jambes ecartees */
+    j->pelvis_y = SK_PELVIS_Y - 0.08f * amp + (0.04f + 0.02f * sp) * amp * fabsf(sinf(phase));
     j->pelvis_yaw = 0.12f * amp * sinf(phase);
     j->pelvis_roll = 0.05f * amp * sinf(phase);          /* bascule des hanches */
     j->torso_twist = -0.25f * amp * sinf(phase);
     j->torso_lean = 0.05f + 0.035f * v + 0.07f * sp;     /* buste penche au sprint */
+    j->torso_roll = -0.6f * j->pelvis_roll;              /* le buste compense la bascule du bassin */
+    j->pelvis_x = 0.012f * amp * sinf(phase);
     j->head_pitch = -0.55f * j->torso_lean;              /* regard droit devant */
 }
 
@@ -514,8 +545,9 @@ static void pose_stumble(Joints *j, float t, float time)
 }
 
 /* Jockey : accroupi, de profil, bras ecartes pour l'equilibre. */
-static void pose_jockey(Joints *j)
+static void pose_jockey(Joints *j, float v, float phase)
 {
+    float st = clampf(v / 3.0f, 0.0f, 1.0f);   /* pas chasses quand le defenseur se deplace */
     for (int s = 0; s < 2; s++) {
         j->spread[s] = 0.22f;
         j->thigh[s] = 0.45f;
@@ -529,6 +561,13 @@ static void pose_jockey(Joints *j)
     j->torso_lean = 0.35f;
     j->pelvis_yaw = 0.35f;
     j->torso_twist = -0.3f;
+    for (int s = 0; s < 2; s++) {
+        float sn = sinf(phase + s * PI);
+        j->spread[s] += 0.1f * st * sn;
+        j->knee[s] += 0.25f * st * fmaxf(0.0f, sn);
+        j->thigh[s] += 0.12f * st * fmaxf(0.0f, sn);
+    }
+    j->pelvis_y += 0.02f * st * fabsf(cosf(phase));
 }
 
 /* Variantes des gestes techniques. */
@@ -619,12 +658,95 @@ static void pose_keeper_action(Joints *j, int action, float t)
 
 /* ---------- squelette ---------- */
 
+static void anim_joints(const AnimInput *in, Joints *jo);
+static void anim_build(const Joints *jp, Skeleton *out);
+
 void anim_skeleton(const AnimInput *in, Skeleton *out)
+{
+    Joints j;
+    anim_joints(in, &j);
+    anim_build(&j, out);
+}
+
+/* signature des actions en cours : un changement declenche le melange inertiel */
+static unsigned anim_sig(const AnimInput *in)
+{
+    unsigned s = 0;
+    if (in->kick >= 0.0f) s |= 1u | ((unsigned)in->kick_type << 12);
+    if (in->tackle >= 0.0f) s |= 2u;
+    if (in->skill >= 0.0f) s |= 4u;
+    if (in->stumble >= 0.0f) s |= 8u;
+    if (in->dive >= 0.0f) s |= 16u;
+    if (in->celebrate >= 0) s |= 32u | ((unsigned)in->celebrate << 16);
+    if (in->acro >= 0.0f) s |= 64u;
+    if (in->keeper_action > 0) s |= 128u | ((unsigned)in->keeper_action << 20);
+    if (in->throwin >= 1.0f) s |= 256u;
+    if (in->holding) s |= 512u;
+    if (!in->fade && in->shielding) s |= 1024u;
+    if (!in->fade && in->jockey) s |= 2048u;
+    return s;
+}
+
+void anim_skeleton_ex(const AnimInput *in, AnimState *st, float dt, Skeleton *out)
+{
+    Joints j;
+    anim_joints(in, &j);
+    if (st) {
+        enum { N = sizeof(Joints) / sizeof(float) };
+        typedef char joints_fit[N <= ANIM_JOINT_MAX ? 1 : -1];
+        (void)sizeof(joints_fit);
+        float *pj = (float *)&j;
+        unsigned sig = anim_sig(in);
+        if (!st->init) {
+            memset(st->off, 0, sizeof st->off);
+            st->init = 1;
+        } else if (sig != st->sig) {
+            /* nouvelle action : on part de la pose affichee, l'ecart s'efface en ~0,2 s */
+            for (int i = 0; i < N; i++) st->off[i] = st->out[i] - pj[i];
+        }
+        st->sig = sig;
+        /* entree d'une frappe ou d'un plongeon : le geste doit partir vite ; sinon fondu plus doux */
+        float k = (sig & (1u | 16u | 64u)) ? 22.0f : 11.0f;
+        float decay = dt > 0.0f ? expf(-k * fminf(dt, 0.1f)) : 1.0f;
+        for (int i = 0; i < N; i++) {
+            st->off[i] *= decay;
+            if (fabsf(st->off[i]) < 1e-4f) st->off[i] = 0.0f;
+            pj[i] += st->off[i];
+            st->out[i] = pj[i];
+        }
+    }
+    anim_build(&j, out);
+}
+
+static void anim_joints(const AnimInput *in, Joints *jo)
 {
     Joints j, tmp;
     pose_idle(&j, in->time);
     float w_run = clampf(in->speed / 1.6f, 0.0f, 1.0f);
-    if (w_run > 0.0f) { pose_run(&tmp, in->speed, in->phase); blend(&j, &tmp, w_run); }
+    if (w_run > 0.0f) {
+        /* marche, puis course : la foulee change de nature entre 2 et 3,6 m/s */
+        float wr = smooth((in->speed - 2.0f) / 1.6f);
+        if (wr >= 1.0f) {
+            pose_run(&tmp, in->speed, in->phase);
+        } else {
+            pose_walk(&tmp, in->speed, in->phase);
+            if (wr > 0.0f) {
+                Joints r;
+                pose_run(&r, in->speed, in->phase);
+                blend(&tmp, &r, wr);
+            }
+        }
+        blend(&j, &tmp, w_run);
+        /* elan : le buste se penche a l'acceleration, se redresse (voire part en arriere) au freinage */
+        j.torso_lean += clampf(in->accel * 0.022f, -0.22f, 0.28f) * w_run;
+        j.head_pitch -= clampf(in->accel * 0.012f, -0.12f, 0.15f) * w_run;
+        /* course arriere : buste redresse, petits pas, bras ecartes */
+        if (in->back > 0.0f) {
+            float bk = clampf(in->back, 0.0f, 1.0f) * w_run;
+            j.torso_lean -= 0.18f * bk;
+            for (int s = 0; s < 2; s++) { j.arm_abd[s] += 0.2f * bk; j.thigh[s] *= 1.0f - 0.45f * bk; }
+        }
+    }
 
     if (in->keeper && (!in->holding || in->dive >= 0.0f)) {
         tmp = j;
@@ -632,8 +754,10 @@ void anim_skeleton(const AnimInput *in, Skeleton *out)
         blend(&j, &tmp, 1.0f - 0.5f * w_run);
     }
     if (in->holding && in->dive < 0.0f) { tmp = j; pose_holding(&tmp); j = tmp; }
-    if (in->shielding) { tmp = j; pose_shield(&tmp); blend(&j, &tmp, 0.85f); }
-    if (in->jockey) { tmp = j; pose_jockey(&tmp); blend(&j, &tmp, 0.8f); }
+    float wsh = in->fade ? in->w_shield : (in->shielding ? 1.0f : 0.0f);
+    float wjo = in->fade ? in->w_jockey : (in->jockey ? 1.0f : 0.0f);
+    if (wsh > 0.001f) { tmp = j; pose_shield(&tmp); blend(&j, &tmp, 0.85f * wsh); }
+    if (wjo > 0.001f) { tmp = j; pose_jockey(&tmp, in->speed, in->phase); blend(&j, &tmp, 0.8f * wjo); }
     /* inclinaison dans les virages, plus marquee en course */
     if (in->lean != 0.0f) {
         float l = clampf(in->lean, -0.35f, 0.35f) * w_run;
@@ -690,7 +814,12 @@ void anim_skeleton(const AnimInput *in, Skeleton *out)
         j.pelvis_y = py;
     }
     if (in->celebrate >= 0) pose_celebrate(&j, in->celebrate, in->celebrate_t);
+    *jo = j;
+}
 
+static void anim_build(const Joints *jp, Skeleton *out)
+{
+    Joints j = *jp;
     Mat4 root;
     mat_identity(&root);
     Bone thighs[2] = { B_THIGH_L, B_THIGH_R }, shins[2] = { B_SHIN_L, B_SHIN_R }, feet[2] = { B_FOOT_L, B_FOOT_R };

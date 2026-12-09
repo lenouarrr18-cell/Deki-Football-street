@@ -51,9 +51,25 @@ typedef struct {
     float throwin;      /* touche : 0 aucune, 1 ballon tenu au-dessus de la tete, 1..2 lancer */
     float acro;         /* geste acrobatique 0..1 (7.0), < 0 si aucun */
     int acro_kind;      /* 1 retourne, 2 ciseau, 3 amorti de la poitrine */
+    /* 9.0 : mouvement humain */
+    float accel;        /* acceleration vers l'avant (m/s2, lissee) : buste penche a l'elan, redresse au freinage */
+    float back;         /* 0..1 : course arriere (le joueur recule face au jeu) */
+    int fade;           /* les poids ci-dessous remplacent shielding / jockey (fondu progressif) */
+    float w_shield, w_jockey;
+    const struct Skeleton *pre;   /* squelette deja calcule pour l'image (lissage inertiel), sinon NULL */
 } AnimInput;
 
-typedef struct { Mat4 bone[B_COUNT]; } Skeleton;
+typedef struct Skeleton { Mat4 bone[B_COUNT]; } Skeleton;
+
+/* Etat persistant d'un joueur pour le mélange inertiel des poses (9.0) : a chaque changement d'action
+ * (course -> frappe, tacle -> course, chute...), l'ecart entre l'ancienne pose et la nouvelle est absorbe en
+ * douceur au lieu de sauter d'une image a l'autre, sans amortir le cycle de course lui-meme. */
+#define ANIM_JOINT_MAX 32
+typedef struct {
+    float out[ANIM_JOINT_MAX], off[ANIM_JOINT_MAX];
+    unsigned sig;
+    int init;
+} AnimState;
 
 /* Phases du plongeon du gardien (s), partagees avec le moteur du match. */
 #define DIVE_TIME 1.1f      /* duree totale : appel, envol, reception, relevement */
@@ -73,6 +89,8 @@ typedef struct { Mat4 bone[B_COUNT]; } Skeleton;
 #define SK_PELVIS_Y 0.94f
 
 void anim_skeleton(const AnimInput *in, Skeleton *out);
+/* Meme pose avec melange inertiel : st conserve l'etat d'une image a l'autre, dt en secondes. */
+void anim_skeleton_ex(const AnimInput *in, AnimState *st, float dt, Skeleton *out);
 /* Longueur d'une foulee complete (m) a une vitesse donnee : sert a avancer la phase. */
 float anim_stride(float speed);
 
