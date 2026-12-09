@@ -228,6 +228,7 @@ static void reset_positions(Match *m)
     m->last_controller = -1;
     m->protect_timer = 0.0f;
     m->give_go_from = -1;
+    m->adv_timer = 0.0f;
     m->give_go_timer = 0.0f;
     m->shot_live = 0;
     /* coup d'envoi : balle arretee au centre, le tireur doit faire une passe */
@@ -831,7 +832,50 @@ int keeper_of(const Match *m, int team)
 
 /* Faute : coup franc ou penalty ; carton selon la gravite (0 legere, 1 imprudente, 2 dangereuse).
  * Rouge = exclusion temporaire, comme au football de rue. */
-static void commit_foul_sev(Match *m, int tackler, int victim, int severity)
+/* Occasion de but manifeste (9.1) : la victime file au but avec le ballon, dans la moitie adverse,
+ * et aucun autre defenseur de champ ne couvre la trajectoire vers le but. */
+static int clear_chance(const Match *m, int tackler, int victim)
+{
+    const Player *v = &m->players[victim];
+    const Ball *b = &m->ball;
+    float s = attack_dir(m, v->team);
+    if (v->x * s < 0.0f) return 0;
+    if (b->controller != victim && dist2d(b->x, b->z, v->x, v->z) > 1.2f) return 0;
+    float gx = s * m->hl, dx = gx - v->x, dz = -v->z, dg = sqrtf(dx * dx + dz * dz) + 0.01f;
+    if (dg > fmaxf(8.0f, m->hl * 0.6f)) return 0;
+    /* il doit filer vers le but, pas jouer dos au but ou en travers */
+    if ((v->vx * dx + v->vz * dz) / dg < 2.0f) return 0;
+    for (int i = 0; i < m->num_players; i++) {
+        const Player *q = &m->players[i];
+        if (i == tackler || q->team == v->team || q->role != ROLE_FIELD || !active(q)) continue;
+        float qx = q->x - v->x, qz = q->z - v->z;
+        float t = (qx * dx + qz * dz) / (dg * dg);
+        if (t < -0.05f || t > 1.0f) continue;
+        float lat = fabsf(qx * dz - qz * dx) / dg;
+        if (lat < 2.5f) return 0;   /* un defenseur couvre encore */
+    }
+    return 1;
+}
+
+/* Avantage (9.1) : l'equipe qui a subi la faute perd le ballon dans les 3 s, ou il sort : retour a la
+ * faute (coup franc a l'endroit de la faute). Renvoie 1 si le jeu est arrete. */
+static int advantage_watch(Match *m, float dt)
+{
+    if (m->state != STATE_PLAYING || m->setpiece || m->so_live) { m->adv_timer = 0.0f; return 0; }
+    m->adv_timer -= dt;
+    if (m->shot_live) { m->adv_timer = 0.0f; return 0; }   /* l'action est allee au bout : avantage joue */
+    const Ball *b = &m->ball;
+    int lost = (b->controller >= 0 && m->players[b->controller].team != m->adv_team) ||
+               (b->held_by >= 0 && m->players[b->held_by].team != m->adv_team);
+    if (!lost) return 0;
+    m->adv_timer = 0.0f;
+    m->stop_events++;
+    highlight(m, HL_ADV_BACK, m->adv_victim);
+    start_restart(m, RESTART_FREEKICK, m->adv_team, m->adv_x, m->adv_z, m->adv_victim);
+    return 1;
+}
+
+void commit_foul_sev(Match *m, int tackler, int victim, int severity)
 {
     Player *v = &m->players[victim];
     Player *t = &m->players[tackler];
@@ -839,8 +883,14 @@ static void commit_foul_sev(Match *m, int tackler, int victim, int severity)
     stats_of(m, tackler)->fouls++;
     m->events |= EV_FOUL;
     int card = 0;   /* 1 jaune, 2 rouge */
-    if (severity >= 2) card = rnd(m) < 0.22f ? 2 : 1;
-    else if (severity == 1 && rnd(m) < 0.4f) card = 1;
+    /* bareme 9.1 : environ une faute sur six sanctionnee, comme dans un vrai match (avant : une sur deux) */
+    int dogso = severity >= 1 && clear_chance(m, tackler, victim);   /* fautes de face : le defenseur couvrait */
+    if (dogso) {
+        /* occasion de but manifeste : rouge ; dans la surface, une tentative de jouer le ballon (pas une
+         * glissade par derriere) ne vaut qu'un jaune, le penalty reparant deja l'occasion (loi 12) */
+        card = (in_penalty_zone(m, defending, v->x, v->z) && severity < 2) ? 1 : 2;
+    } else if (severity >= 2) { float r = rnd(m); card = r < 0.06f ? 2 : r < 0.75f ? 1 : 0; }
+    else if (severity == 1 && rnd(m) < (pers_of(t) == PERS_AGGRESSIVE ? 0.22f : 0.12f)) card = 1;
     int accumulated = 0;
     if (!card && stats_of(m, tackler)->fouls >= 3 && stats_of(m, tackler)->fouls % 3 == 0) { card = 1; accumulated = 1; }
     if (card == 1 && t->yellow >= 1) card = 2;
@@ -852,6 +902,7 @@ static void commit_foul_sev(Match *m, int tackler, int victim, int severity)
         m->stop_events++;
         highlight(m, card == 2 ? HL_RED : HL_YELLOW, tackler);
         if (accumulated) highlight(m, HL_FOULS, tackler);
+        if (dogso) highlight(m, HL_DOGSO, tackler);
         if (card == 1) t->yellow++;
         else {
             stats_of(m, tackler)->reds++;
@@ -875,13 +926,19 @@ static void commit_foul_sev(Match *m, int tackler, int victim, int severity)
         }
     }
     /* avantage : l'equipe qui subit la faute garde le ballon en attaque, l'arbitre laisse jouer */
-    if (!in_penalty_zone(m, defending, v->x, v->z) && severity < 2 && v->x * attack_dir(m, v->team) > 0.0f) {
+    if (!dogso && !in_penalty_zone(m, defending, v->x, v->z) && severity < 2 && v->x * attack_dir(m, v->team) > 0.0f) {
         const Ball *bb = &m->ball;
         for (int i = 0; i < m->num_players; i++) {
             const Player *q = &m->players[i];
             if (i == victim || q->team != v->team || q->role != ROLE_FIELD || !active(q) || q->stumble_timer > 0.0f) continue;
             if (dist2d(q->x, q->z, bb->x, bb->z) < 1.8f) {
                 if (!card) highlight(m, HL_ADVANTAGE, victim);
+                /* l'arbitre attend quelques secondes : si l'avantage ne profite pas, il revient a la faute */
+                m->adv_timer = 3.0f;
+                m->adv_team = v->team;
+                m->adv_victim = victim;
+                m->adv_x = clampf(v->x, -m->hl + 1.0f, m->hl - 1.0f);
+                m->adv_z = clampf(v->z, -m->hw + 0.5f, m->hw - 0.5f);
                 return;
             }
         }
@@ -3095,6 +3152,7 @@ static void match_step(Match *m, const InputState *in, const InputState *in2, fl
             }
         }
         if (m->give_go_timer > 0.0f) m->give_go_timer -= dt;
+        if (m->adv_timer > 0.0f && advantage_watch(m, dt)) return;
         update_players(m, in, in2, dt);
         if (m->state == STATE_PLAYING && !m->setpiece) update_ball(m, dt);
         so_watch(m, dt);

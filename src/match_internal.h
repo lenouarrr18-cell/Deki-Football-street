@@ -116,6 +116,8 @@ void keeper_start_dive(Match *m, int pi, float zc, float yc, float t);
 /* ---------- match_setpiece.c ---------- */
 
 void start_restart(Match *m, RestartType type, int team, float x, float z, int taker);
+/* Faute de tackler sur victim (0 legere, 1 imprudente, 2 dangereuse) : carton, avantage, coup franc ou penalty. */
+void commit_foul_sev(Match *m, int tackler, int victim, int severity);
 void restart_target(Match *m, int i, float *tx, float *tz);
 void end_restart(Match *m);
 void begin_setpiece(Match *m);

@@ -1201,6 +1201,57 @@ static void test_rules_81(void)
     printf("Regles 8.1 verifiees : changement de cote, temps additionnel (%.1f s), but sur touche, expulsion\n", added);
 }
 
+/* Arbitrage 9.1 : occasion de but manifeste, retour a la faute apres un avantage sans suite. */
+static void test_referee_91(void)
+{
+    static Match m;
+    MatchSettings s;
+    settings_default(&s);
+    s.duration_min = 3;
+    s.bounds = BOUNDS_OUTS;
+    s.fouls = 1;
+    match_init(&m, &s, NULL, NULL, 911u);
+    m.human = -1; m.setpiece = 0; m.state = STATE_PLAYING;
+    int n = m.team_size, att = 2, def = n + 2;
+    float sx = attack_dir(&m, 0);
+    for (int i = 0; i < m.num_players; i++) { m.players[i].x = -sx * (m.hl - 2.0f); m.players[i].z = (i % 2 ? 1.0f : -1.0f) * (m.hw - 0.5f); }
+    /* attaquant seul face au but, le defenseur le fauche par derriere hors de la surface */
+    Player *a = &m.players[att], *d = &m.players[def];
+    a->x = sx * (m.hl - 8.0f); a->z = 0.0f; a->vx = sx * 6.0f; a->vz = 0.0f; a->face = sx > 0 ? 1.5708f : -1.5708f;
+    d->x = a->x - sx * 0.8f; d->z = 0.0f;
+    m.ball.x = a->x + sx * 0.4f; m.ball.z = 0.0f; m.ball.controller = att;
+    int before = 0;
+    for (int i = 0; i < m.num_players; i++) before += stats_of(&m, i)->reds;
+    commit_foul_sev(&m, def, att, 1);
+    int after = 0;
+    for (int i = 0; i < m.num_players; i++) after += stats_of(&m, i)->reds;
+    CHECK(after == before + 1 && m.highlight == HL_DOGSO, "occasion de but manifeste : rouge attendu (%d)", after - before);
+
+    /* faute de face, un defenseur couvre : pas de rouge, avantage puis retour a la faute */
+    match_init(&m, &s, NULL, NULL, 912u);
+    m.human = -1; m.setpiece = 0; m.state = STATE_PLAYING;
+    for (int i = 0; i < m.num_players; i++) { m.players[i].x = -sx * (m.hl - 2.0f); m.players[i].z = (i % 2 ? 1.0f : -1.0f) * (m.hw - 0.5f); }
+    a = &m.players[att]; d = &m.players[def];
+    Player *mate = &m.players[att + 1], *cover = &m.players[def + 1];
+    a->x = sx * 2.0f; a->z = 0.0f; a->vx = a->vz = 0.0f;
+    d->x = a->x + sx * 0.6f; d->z = 0.0f;
+    cover->x = sx * 6.0f; cover->z = 0.0f;
+    mate->x = sx * 2.5f; mate->z = 1.0f;
+    m.ball.x = mate->x; m.ball.z = mate->z; m.ball.controller = att + 1; m.ball.vx = m.ball.vz = 0.0f;
+    before = 0;
+    for (int i = 0; i < m.num_players; i++) before += stats_of(&m, i)->reds;
+    commit_foul_sev(&m, def, att, 0);
+    after = 0;
+    for (int i = 0; i < m.num_players; i++) after += stats_of(&m, i)->reds;
+    CHECK(after == before && m.adv_timer > 0.0f && m.state == STATE_PLAYING, "avantage attendu (timer %.1f, etat %d)", m.adv_timer, m.state);
+    /* le defenseur qui couvre prend le ballon tout de suite */
+    m.ball.controller = def + 1; m.ball.x = cover->x; m.ball.z = cover->z;
+    match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.state == STATE_RESTART && m.restart_type == RESTART_FREEKICK && m.restart_team == 0,
+          "retour a la faute apres un avantage sans suite (etat %d, type %d)", m.state, m.restart_type);
+    printf("Arbitrage 9.1 verifie : occasion de but manifeste, retour a la faute\n");
+}
+
 int main(void)
 {
     database_generate(db);
@@ -1230,6 +1281,7 @@ int main(void)
     test_gameplay_41();
     test_fixes_8();
     test_rules_81();
+    test_referee_91();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;

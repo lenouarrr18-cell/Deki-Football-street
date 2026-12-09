@@ -276,6 +276,11 @@ typedef struct {
     int last_card_red;
     int give_go_from;       /* une-deux : passeur qui attend le retour, -1 aucun */
     float give_go_timer;
+    /* avantage en cours (9.1) : si l'equipe qui a subi la faute perd le ballon avant la fin du delai,
+     * l'arbitre revient a la faute */
+    float adv_timer;
+    int adv_team, adv_victim;
+    float adv_x, adv_z;
     int highlight;          /* HighlightId du dernier fait de jeu, pour le commentaire */
     int highlight_player;
     int post_hit;           /* le ballon vient de toucher un poteau */
@@ -304,7 +309,8 @@ typedef enum {
     HL_NONE, HL_SHOT, HL_SAVE, HL_PARRY, HL_POST, HL_OVER, HL_WIDE, HL_TACKLE, HL_INTERCEPT, HL_SKILL_STEPOVER,
     HL_SKILL_ROULETTE, HL_SKILL_KNOCK, HL_SKILL_FAKE, HL_SKILL_FLICK, HL_SKILL_NUTMEG, HL_HEADER, HL_VOLLEY,
     HL_YELLOW, HL_RED, HL_PUNCH, HL_SMOTHER, HL_CHIP, HL_GIVE_GO, HL_ADVANTAGE, HL_COUNTER,
-    HL_FOULS, HL_RUN_CALL, HL_ORIENTED, HL_OFFSIDE, HL_FAKE_SHOT, HL_BICYCLE, HL_SCISSORS, HL_COUNT
+    HL_FOULS, HL_RUN_CALL, HL_ORIENTED, HL_OFFSIDE, HL_FAKE_SHOT, HL_BICYCLE, HL_SCISSORS,
+    HL_ADV_BACK, HL_DOGSO, HL_COUNT
 } HighlightId;
 
 void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, unsigned int seed);

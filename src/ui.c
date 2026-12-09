@@ -327,6 +327,8 @@ static void comment_update(const Match *m, float dt)
         [HL_GIVE_GO] = "Une-deux pour %s", [HL_RUN_CALL] = "Appel en profondeur de %s",
         [HL_ORIENTED] = "Contrôle orienté de %s", [HL_OFFSIDE] = "Hors-jeu de %s", [HL_FAKE_SHOT] = "Feinte de frappe de %s",
         [HL_BICYCLE] = "Retourné acrobatique de %s !", [HL_SCISSORS] = "Ciseau de %s !", [HL_ADVANTAGE] = "Avantage ! %s peut continuer",
+        [HL_ADV_BACK] = "L'avantage n'a rien donné : l'arbitre revient à la faute sur %s",
+        [HL_DOGSO] = "Occasion de but manifeste annulée par %s !",
         [HL_COUNTER] = "Contre-attaque menée par %s !", [HL_FOULS] = "Jaune pour %s : trop de fautes",
     };
     const char *f = fmt[m->highlight];
