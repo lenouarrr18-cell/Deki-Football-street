@@ -551,6 +551,79 @@ void career_forfeit(void)
 
 int career_in_drill(void) { return drill_active; }
 
+/* ---------- mi-temps (10.0) ---------- */
+static int ht_cursor, ht_done;
+
+int career_ht_mode(void)
+{
+    if (match_ctx != CTX_CAREER || drill_active || game.human < 0) return 0;
+    return cplayer_mode() ? 2 : 1;
+}
+
+void career_ht_reset(void) { ht_cursor = 0; ht_done = 0; }
+
+static int ht_team(void) { return game.human >= 0 ? game.players[game.human].team : 0; }
+
+int career_ht_update(const InputState *in)
+{
+    int mode = career_ht_mode();
+    if (mode == 0 || ht_done) return 1;
+    if (mode == 2) {
+        if (in->confirm || in->back) { sfx(SFX_MENU_OK); ht_done = 1; return 1; }
+        return 0;
+    }
+    if (in->up) { ht_cursor = (ht_cursor + HT_TALK_COUNT - 1) % HT_TALK_COUNT; sfx(SFX_MENU_MOVE); }
+    if (in->down) { ht_cursor = (ht_cursor + 1) % HT_TALK_COUNT; sfx(SFX_MENU_MOVE); }
+    if (in->back) { ht_done = 1; return 1; }   /* pas de causerie */
+    if (!in->confirm) return 0;
+    sfx(SFX_MENU_OK);
+    int t = ht_team();
+    const char *re = NULL;
+    int e = career_halftime_effect(&career, game.score[t] - game.score[1 - t], ht_cursor, &re);
+    static const int attrs[6] = { ATTR_PASS, ATTR_CONTROL, ATTR_SHOT, ATTR_ACCURACY, ATTR_DEFENSE, ATTR_TECHNIQUE };
+    for (int i = 0; i < game.num_players; i++) {
+        Player *p = &game.players[i];
+        if (p->team != t) continue;
+        for (int a = 0; a < 6; a++)
+            p->data.attr[attrs[a]] = (uint8_t)clampi(p->data.attr[attrs[a]] + 2 * e, 1, 99);
+    }
+    ctoast("%s", re ? re : "");
+    ht_done = 1;
+    return 1;
+}
+
+void career_ht_draw(int x, int y, int w, int h)
+{
+    int mode = career_ht_mode();
+    if (mode == 0) return;
+    ui_grad(x, y, w, h, RGBA(6, 10, 28, 225), RGBA(2, 4, 12, 235));
+    render_rect(x, y, w, 2, ACCENT);
+    if (mode == 2) {
+        int s = game.human;
+        const Player *p = &game.players[s];
+        float r = match_rating(&game, p->team, p->squad_index);
+        char buf[48];
+        render_text(x + 8, y + 8, 1, ACCENT, "Vestiaire");
+        snprintf(buf, sizeof buf, "Votre note : %.1f", r);
+        render_text(x + 8, y + 24, 1, WHITE, buf);
+        const char *line = career_halftime_coach(r, 1);
+        /* deux lignes : le guillemet ouvre la seconde */
+        const char *q = strchr(line, ':');
+        if (q && q[1]) {
+            render_text(x + 8, y + 42, 1, GREY, "Le coach :");
+            render_text(x + 8, y + 56, 1, WHITE, q + 2);
+        } else render_text(x + 8, y + 42, 1, WHITE, line);
+        return;
+    }
+    render_text(x + 8, y + 6, 1, ACCENT, "Causerie de mi-temps");
+    for (int i = 0; i < HT_TALK_COUNT; i++) {
+        int yy = y + 22 + i * 14;
+        if (i == ht_cursor) draw_select(x + 4, yy - 3, w - 8, 13);
+        render_text(x + 10, yy, 1, i == ht_cursor ? ACCENT : GREY, ht_talk_names[i]);
+    }
+    render_text(x + 8, y + h - 14, 1, DIM, ht_talk_desc[ht_cursor]);
+}
+
 void career_tactics_changed(int mentality, int style)
 {
     if (cplayer_mode() || drill_active) return;

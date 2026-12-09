@@ -108,6 +108,11 @@ void career_after_result(void);
 int career_is_player_mode(void);
 /* Match de carriere joue : atelier d'entrainement (pas de note ni de tactique) */
 int career_in_drill(void);
+/* Mi-temps d'un match de carriere (10.0) : 0 rien, 1 causerie (manager), 2 mot du coach (joueur). */
+int career_ht_mode(void);
+void career_ht_reset(void);
+int career_ht_update(const InputState *in);   /* 1 : termine, la seconde periode peut reprendre */
+void career_ht_draw(int x, int y, int w, int h);
 /* Carriere equipe : mentalite / style du club applique en match (pause > Tactique). */
 void career_tactics_changed(int mentality, int style);
 

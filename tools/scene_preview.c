@@ -187,10 +187,18 @@ static void tv_scenes(void)
     /* mi-temps */
     game.time_left = game.settings.duration_min * 30.0f + 0.2f;
     game.score[0] = 1;
+    match_ctx = CTX_CAREER;     /* 10.0 : causerie de mi-temps du mode carriere */
     for (int k = 0; k < 600 && !tv_active(); k++) step(&in);
     for (int k = 0; k < 150; k++) step(&in);
     snap("tv_mitemps");
+    in.down = 1; step(&in); in.down = 0; step(&in);
+    in.down = 1; step(&in); in.down = 0;
+    for (int k = 0; k < 10; k++) step(&in);
+    snap("tv_mitemps_causerie");
     in.confirm = 1; step(&in);
+    in.confirm = 0;
+    for (int k = 0; k < 5; k++) step(&in);
+    match_ctx = CTX_EXHIBITION;
     /* fin du match */
     game.time_left = 0.3f;
     for (int k = 0; k < 900 && !tv_active(); k++) step(&in);

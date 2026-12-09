@@ -486,6 +486,14 @@ static void test_press(const ClubData *db)
     f.comp = COMP_INTL;
     CHECK(!career_press_begin(&c, &r, &f, "X", &pc), "presse : pas de conference en selection");
     printf("Conference de presse : %s\n", out);
+    /* causerie de mi-temps (10.0) : secouer quand on est mene, calmer quand on mene d'un but */
+    const char *re = NULL;
+    for (int k = 0; k < SQUAD_SIZE; k++) c.pc[c.club][k].morale = 60;
+    career_set_talk(&c, &f, TALK_NONE);
+    CHECK(career_halftime_effect(&c, -1, 1, &re) == 2 && re && re[0], "mi-temps : se reveiller quand on est mene");
+    CHECK(career_halftime_effect(&c, 1, 2, &re) == 2, "mi-temps : rester concentre a 1-0");
+    CHECK(career_halftime_effect(&c, 2, 1, &re) < 0, "mi-temps : secouer une equipe qui mene");
+    CHECK(career_halftime_coach(8.0f, 1) != career_halftime_coach(4.0f, 1), "mi-temps : mot du coach selon la note");
 }
 
 int main(void)

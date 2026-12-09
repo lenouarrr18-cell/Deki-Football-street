@@ -220,6 +220,7 @@ void tv_halftime_check(const Match *m)
         half_done = 1;
         freeze_copy(m);
         begin(TV_HALF);
+        career_ht_reset();
         synth_play(SFX_WHISTLE_END, 0.8f, 0.0f);
     }
     prev_time = m->time_left;
@@ -278,6 +279,11 @@ int tv_update(const InputState *in, float dt)
         synth_set_crowd(0.35f + 0.25f * smooth((seq_t - T_FLY) / 2.0f));
     }
     float len = seq == TV_INTRO ? T_INTRO : seq == TV_HALF ? T_HALF : T_FULL;
+    if (seq == TV_HALF && career_ht_mode()) {
+        /* carriere : la seconde periode attend la causerie (ou le mot du coach) */
+        if (seq_t > 0.4f && career_ht_update(in)) { finish(); return 1; }
+        return 1;
+    }
     if (in->confirm || in->back || seq_t >= len) {
         if (in->confirm || in->back) sfx(SFX_MENU_OK);
         if (seq == TV_INTRO) synth_play(SFX_WHISTLE, 1.0f, 0.0f);
@@ -435,10 +441,13 @@ void tv_draw(float dt)
             if (s0[0]) render_text(48, y + 4, 1, GREY, s0);
             if (s1[0]) render_text(SCR_WIDTH - 48 - render_text_width(s1, 1), y + 4, 1, GREY, s1);
         }
-        int bx = SCR_WIDTH / 2 - 120;
-        ui_grad(bx - 10, 150, 260, 96, RGBA(6, 10, 28, (int)(215 * k)), RGBA(2, 4, 12, (int)(230 * k)));
-        stat_bars(&game, bx, 156, 240, smooth(seq_t * 1.2f - 0.2f));
-        snprintf(buf, sizeof buf, "X : %s", seq == TV_HALF ? "reprendre" : "continuer");
+        int ht = seq == TV_HALF && career_ht_mode();
+        int bx = ht ? SCR_WIDTH - 236 : SCR_WIDTH / 2 - 120, bw = ht ? 220 : 240;
+        ui_grad(bx - 10, 150, bw + 20, 96, RGBA(6, 10, 28, (int)(215 * k)), RGBA(2, 4, 12, (int)(230 * k)));
+        stat_bars(&game, bx, 156, bw, smooth(seq_t * 1.2f - 0.2f));
+        if (ht) career_ht_draw(16, 150, 210, 96);
+        snprintf(buf, sizeof buf, "%s", !ht ? (seq == TV_HALF ? "X : reprendre" : "X : continuer")
+                 : career_ht_mode() == 1 ? "Haut/Bas : causerie   X : valider   Rond : sans causerie" : "X : reprendre");
         render_text(10, SCR_HEIGHT - 13, 1, GREY, buf);
     }
 }

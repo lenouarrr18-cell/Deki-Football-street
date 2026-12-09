@@ -409,6 +409,16 @@ typedef struct {
     char note[96];              /* promesse jugee, ou vide */
     const char *answers[PRESS_TONES];
 } PressConf;
+/* ---------- causerie de mi-temps (career_manager.c, 10.0) ---------- */
+#define HT_TALK_COUNT 4
+extern const char *const ht_talk_names[HT_TALK_COUNT];
+extern const char *const ht_talk_desc[HT_TALK_COUNT];
+/* Effet (-1..+2 points, multiplie par 2 sur les attributs de la seconde periode) selon l'ecart au score
+ * (diff = buts pour - buts contre), le moral du groupe et la causerie d'avant-match ; reaction du groupe. */
+int career_halftime_effect(const Career *c, int diff, int talk, const char **reaction);
+/* Carriere joueur : mot du coach a la mi-temps selon la note en direct de l'avatar. */
+const char *career_halftime_coach(float rating, int played);
+
 int career_press_begin(Career *c, const MatchReport *r, const Fixture *f, const char *opp_name, PressConf *pc);
 void career_press_answer(Career *c, const PressConf *pc, int tone, char *out, int n);
 

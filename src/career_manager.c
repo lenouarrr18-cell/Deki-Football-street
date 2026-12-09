@@ -762,3 +762,52 @@ void career_press_answer(Career *c, const PressConf *pc, int tone, char *out, in
     }
     career_message(c, MSG_PRESS, "%s en conférence de presse : « %s »", who, pt->a[tone]);
 }
+
+/* ---------- causerie de mi-temps (10.0) ---------- */
+
+const char *const ht_talk_names[HT_TALK_COUNT] = { "Continuez comme ça", "Réveillez-vous !", "Restez concentrés", "Lâchez-vous" };
+const char *const ht_talk_desc[HT_TALK_COUNT] = {
+    "Encourager : quand tout va bien.",
+    "Secouer : pour réagir quand on est mené.",
+    "Calmer : protéger un avantage.",
+    "Libérer : prendre des risques pour marquer.",
+};
+
+int career_halftime_effect(const Career *c, int diff, int talk, const char **reaction)
+{
+    static const short table[3][HT_TALK_COUNT] = {
+        /*            continuez reveillez concentres lachez */
+        /* mene  */ {    -1,       2,        0,        1 },
+        /* egal  */ {     0,       1,        0,        1 },
+        /* devant*/ {     1,      -1,        2,        0 },
+    };
+    static const char *const re_good[3] = { "Piqués au vif, les joueurs repartent le couteau entre les dents.",
+                                            "Le message passe : l'équipe veut faire la différence.",
+                                            "Concentrés, les joueurs savent ce qu'ils ont à faire." };
+    static const char *const re_bad = "Le discours tombe à plat, le vestiaire ne comprend pas.";
+    static const char *const re_neutral = "Les joueurs écoutent sans broncher.";
+    if (talk < 0 || talk >= HT_TALK_COUNT) talk = 0;
+    int row = diff < 0 ? 0 : diff == 0 ? 1 : 2;
+    int e = table[row][talk];
+    if (diff <= -3 && talk == 1) e = 1;          /* trop d'ecart : le sursaut est plus limite */
+    if (diff == 1 && talk == 2) e = 2;
+    if (diff >= 3 && talk == 2) e = 1;           /* match plie : peu d'enjeu */
+    if (c && c->mode == CAREER_TEAM) {
+        int mor = squad_morale_avg(c);
+        if (talk == 1 && mor < 35 && e > 0) e--;   /* groupe fragile : secouer le braque */
+        if (talk == 0 && mor > 75 && e < 2) e++;   /* groupe en confiance : l'encouragement porte */
+        /* meme registre qu'a l'avant-match : le message s'use */
+        if (talk == 1 && career_talk(c) == TALK_FIRE && e > 0) e--;
+    }
+    if (reaction) *reaction = e >= 1 ? re_good[row] : e < 0 ? re_bad : re_neutral;
+    return e;
+}
+
+const char *career_halftime_coach(float rating, int played)
+{
+    if (!played) return "Le coach : « Échauffe-toi, tu vas peut-être entrer. »";
+    if (rating >= 7.5f) return "Le coach : « Tu es notre meilleur joueur, continue ! »";
+    if (rating >= 6.5f) return "Le coach : « Bonne première période, ose davantage. »";
+    if (rating >= 5.5f) return "Le coach : « Il faut te montrer plus, demande le ballon. »";
+    return "Le coach : « Tu passes à côté. Simplifie ton jeu ou je te sors. »";
+}
