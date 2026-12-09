@@ -43,6 +43,53 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   plan large, gros plan), X passe ; désactivable dans les Options. À la reprise, un bandeau rappelle
   la minute, le buteur et son total (doublé, coup du chapeau).
 
+## Ce qui change en 9.1 (arbitrage, regard, conférence de presse)
+
+Détails et captures : [`version-9.1.md`](version-9.1.md).
+
+- **Arbitrage** : moins de cartons ; rouge pour une occasion de but manifeste annulée (jaune dans la
+  surface sur une tentative de jouer le ballon) ; retour à la faute si l'avantage ne donne rien.
+- **Regard** : les joueurs suivent le ballon des yeux ; le porteur lève la tête pour voir le jeu ; le
+  receveur d'une passe ouvre les bras et fléchit les appuis.
+- **Conférence de presse** après chaque match de club (les deux carrières) : Haut/Bas choisit le ton
+  (Humble, Ambitieux, Exigeant), X répond, Rond : pas de commentaire. Les effets s'affichent
+  (moral, président, supporters ; ou coach, popularité, moral). Un même discours répété s'use ; une
+  promesse de victoire faite après un nul est jugée au match suivant.
+
+## Ce qui change en 9.0 (jouer comme des humains)
+
+Détails et captures : [`version-9.0.md`](version-9.0.md).
+
+- **Règles** : changement de côté à la mi-temps, temps additionnel, expulsion définitive avec les
+  sorties, but direct sur touche refusé.
+- **Passes et contrôles selon les joueurs** : un bon passeur est précis et dose bien (selon le terrain
+  et la météo), un bon contrôleur amortit les ballons rapides ; sous pression, les joueurs faibles
+  ratent plus. Passes à mi-hauteur amorties de la poitrine ou de la tête.
+- **Mouvements fluides** : les gestes s'enchaînent sans à-coups, marche et course distinctes, foulée
+  naturelle, course à reculons, pas chassés en défense.
+- **Carrière équipe** : à l'avant-match, **Causerie** (Gauche/Droite : Confiance, Exigence, Sans
+  pression, Galvaniser ; l'adjoint réagit) et **Rapport d'observation** de l'adversaire (forme,
+  joueur clé, points forts et faibles, conseil tactique). Les styles de jeu se contrent (pressing,
+  possession, contre, direct, bloc bas). Un titulaire laissé sur le banc trois semaines demande son
+  transfert et refuse de prolonger ; le faire jouer le calme. Humeur visible dans l'effectif.
+- **Carrière joueur** : nouvel écran **Ambitions et coach** dans le tableau de bord. Choisissez une
+  ambition de saison avant la 3e semaine (titulaire, buteur, régularité, trophée, sélection, Ballon
+  d'Or) : récompense ou déception en fin de saison. Au **bureau du coach**, demandez du temps de jeu,
+  une augmentation ou un transfert (une demande toutes les 3 semaines). Classement du **Ballon d'Or
+  africain** en cours de saison et remise en fin de saison.
+
+## Ce qui change en 8.0 (l'étape ultra supérieure)
+
+Détails et captures : [`version-8.0.md`](version-8.0.md).
+
+- **Jeu en une touche** : quand un coéquipier vous passe le ballon (passe, centre, corner, touche),
+  appuyez avant qu'il arrive : Carré reprise directe, X remise, Rond lob. Stick au neutre, le receveur
+  vient tout seul au ballon.
+- **Gardien dirigeable** (sauf carrière joueur) : quand il capte le ballon ou sur un six mètres, vous
+  le contrôlez : X lancer ou passe, Rond passe longue, Carré dégagement ; relance automatique après 6 s.
+- Mi-temps avec engagement au centre, placement réaliste sur corner et touche, joueurs 3D plus variés
+  (16 coiffures), menus animés, Options en liste défilante.
+
 ## Ce qui change en 7.0 (l'étape supérieure)
 
 Détails et captures : [`version-7.0.md`](version-7.0.md).

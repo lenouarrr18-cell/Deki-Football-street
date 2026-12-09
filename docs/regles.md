@@ -44,17 +44,35 @@ Le cahier des charges laissait le choix ouvert (§17) ; les deux sont proposées
 
 ## Fautes (option « Fautes », activée par défaut)
 
-- Un tacle **raté** peut être une faute : 80 % de risque s'il est fait par derrière, 35 % sinon.
+- Un tacle **raté** peut être une faute : 65 % de risque s'il est fait par derrière, 30 % pour une
+  glissade de face, 10 % pour un tacle debout de face. Une glissade par derrière peut être sifflée
+  même si elle touche le ballon.
 - La réussite d'un tacle dépend de la Défense du tacleur contre l'Équilibre du porteur ;
   un porteur qui **protège** son ballon (R sans direction) est plus dur à déposséder.
 - Faute hors de la surface : **coup franc** à l'endroit de la faute pour l'équipe victime.
 - Faute dans la surface de but : **penalty** (7 m avec gardien, 5 m au petit poteau), tiré par le
   meilleur tireur de l'équipe ; les autres joueurs se placent derrière le point.
+- **Cartons** (9.1) : environ une faute sur cinq. Glissade par derrière : souvent un jaune (rarement
+  un rouge) ; tacle imprudent : parfois un jaune (plus souvent pour un joueur agressif) ; troisième,
+  sixième… faute d'un joueur : jaune ; deux jaunes : rouge.
+- **Occasion de but manifeste** (9.1) : attaquant qui file seul au but avec le ballon, fauché par
+  derrière sans autre défenseur pour couvrir : rouge. Dans la surface, si le défenseur tentait de
+  jouer le ballon (pas une glissade par derrière) : penalty et jaune seulement.
+- **Avantage** : si l'équipe victime garde le ballon en attaque, l'arbitre laisse jouer. Si elle le
+  perd dans les 3 s sans avoir tiré, il revient à la faute (9.1).
+- **Rouge** : avec les sorties (format officiel), expulsion définitive, le joueur n'est pas remplacé ;
+  avec les murets, exclusion temporaire comme au football de rue.
+- **Passe en retrait** au pied vers son gardien : il ne la prend pas à la main.
 
 ## Score, temps, fin de match
 
 - Durée réglable (2, 3, 5 ou 8 minutes en exhibition ; même durée en carrière).
 - Après un but : célébration (2,8 s), puis engagement par l'équipe qui a encaissé.
+- **Mi-temps** à la moitié du temps : les équipes **changent de côté**, engagement pour l'autre équipe.
+- **Temps additionnel** à la fin de chaque période selon les arrêts de jeu (buts, cartons, fautes,
+  changements), annoncé par le quatrième arbitre.
+- Un but marqué **directement sur une touche** est refusé (six mètres, ou corner s'il entre dans son
+  propre but). Pas de hors-jeu sur corner, touche ou six mètres.
 - **Élimination directe** (coupes de la carrière) : en cas d'égalité, prolongation d'une minute
   avec **but en or**, puis **tirs au but** (5 tirs chacun puis mort subite) si l'égalité persiste.
 
