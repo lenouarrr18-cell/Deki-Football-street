@@ -618,3 +618,147 @@ void career_player_season(Career *c)
         }
     }
 }
+
+/* ---------- conference de presse d'apres-match (9.1) ---------- */
+
+const char *const press_tone_names[PRESS_TONES] = { "Humble", "Ambitieux", "Exigeant" };
+
+enum { PT_BIGWIN, PT_WIN, PT_DRAW, PT_LOSS, PT_HEAVY, PT_DERBY_WIN, PT_DERBY_LOSS,
+       PT_HAT, PT_SCORED, PT_GOOD, PT_BAD, PT_BENCHED, PT_TEAM, PT_COUNT };
+
+typedef struct {
+    const char *q;                      /* %s : adversaire, ou score */
+    const char *a[PRESS_TONES];
+    short fx[PRESS_TONES][3];           /* manager : moral, president, supporters ; joueur : coach, popularite, moral */
+} PressTopic;
+
+static const PressTopic press_topics[PT_COUNT] = {
+    [PT_BIGWIN] = { "Large victoire %s : êtes-vous la meilleure équipe du pays ?",
+        { "Tout le mérite revient aux joueurs.", "Oui, et ce n'est qu'un début.", "Il reste beaucoup à corriger." },
+        { { 4, 0, 1 }, { 2, 1, 4 }, { -1, 2, 0 } } },
+    [PT_WIN] = { "Victoire contre %s. Quel est le secret ?",
+        { "Le travail collectif, rien d'autre.", "Notre plan de jeu a fait la différence.", "On peut faire bien mieux." },
+        { { 3, 0, 1 }, { 1, 1, 2 }, { -1, 2, 0 } } },
+    [PT_DRAW] = { "Nul contre %s : deux points perdus ?",
+        { "Un point mérité, on respecte l'adversaire.", "On gagnera le prochain, c'est promis.", "Inacceptable, les joueurs le savent." },
+        { { 2, -1, -1 }, { 1, 0, 2 }, { -3, 2, 0 } } },
+    [PT_LOSS] = { "Défaite contre %s. Votre poste est-il menacé ?",
+        { "J'assume, c'est ma responsabilité.", "Un accident, on va rebondir.", "Certains joueurs ne sont pas au niveau." },
+        { { 3, 0, 1 }, { 1, -1, 2 }, { -5, 1, -1 } } },
+    [PT_HEAVY] = { "Lourde défaite %s : que s'est-il passé ?",
+        { "Je m'excuse auprès des supporters.", "Ce match ne veut rien dire.", "Il y aura des changements." },
+        { { 2, -1, 1 }, { 0, -3, -1 }, { -6, 2, 1 } } },
+    [PT_DERBY_WIN] = { "Le derby contre %s est pour vous ! Un mot pour les supporters ?",
+        { "Cette victoire est pour eux.", "La ville nous appartient.", "Un derby ne fait pas une saison." },
+        { { 2, 0, 5 }, { 3, 0, 6 }, { 0, 2, 1 } } },
+    [PT_DERBY_LOSS] = { "Derby perdu contre %s : les supporters sont furieux.",
+        { "Je comprends leur colère.", "On prendra notre revanche.", "Les joueurs ont trahi le maillot." },
+        { { 1, 0, 2 }, { 1, -1, 3 }, { -6, 1, 1 } } },
+    [PT_HAT] = { "Triplé contre %s ! Vous rêvez du Ballon d'Or ?",
+        { "Je remercie mes coéquipiers.", "Oui, je le veux.", "Ce n'est pas encore assez." },
+        { { 2, 3, 2 }, { 0, 6, 3 }, { 3, 2, 1 } } },
+    [PT_SCORED] = { "Votre but contre %s a pesé lourd. Vos impressions ?",
+        { "Le plus important, c'est l'équipe.", "Donnez-moi le ballon, je marque.", "J'aurais dû en mettre un deuxième." },
+        { { 2, 2, 1 }, { -1, 4, 2 }, { 2, 1, 0 } } },
+    [PT_GOOD] = { "Grosse prestation contre %s. Vous méritez d'être titulaire ?",
+        { "C'est au coach de décider.", "Je suis le meilleur à mon poste.", "Je dois le confirmer chaque semaine." },
+        { { 3, 1, 1 }, { -2, 4, 2 }, { 2, 1, 0 } } },
+    [PT_BAD] = { "Match difficile pour vous contre %s. Que s'est-il passé ?",
+        { "J'assume, je vais travailler.", "Un jour sans, ça arrive.", "Le système de jeu ne m'aide pas." },
+        { { 3, 0, 0 }, { 0, -1, 1 }, { -5, 2, -1 } } },
+    [PT_BENCHED] = { "Vous n'avez pas joué contre %s. Êtes-vous frustré ?",
+        { "Je respecte les choix du coach.", "Je mérite de jouer, je vais le prouver.", "Si ça continue, je partirai." },
+        { { 3, 0, -1 }, { 1, 2, 1 }, { -6, 3, -2 } } },
+    [PT_TEAM] = { "Match contre %s : votre analyse ?",
+        { "On avance ensemble.", "Nous visons le titre.", "Il faut plus d'exigence." },
+        { { 2, 1, 1 }, { 0, 3, 1 }, { 1, 0, 0 } } },
+};
+
+/* ext.pad[0] : dernier ton + 1 (bits 0-1), repetitions (bits 2-4) ; ext.pad[1] : promesse de victoire en cours */
+static int press_repeat(const Career *c, int tone)
+{
+    int last = (c->ext.pad[0] & 3) - 1;
+    return last == tone ? (c->ext.pad[0] >> 2) & 7 : 0;
+}
+
+int career_press_begin(Career *c, const MatchReport *r, const Fixture *f, const char *opp_name, PressConf *pc)
+{
+    memset(pc, 0, sizeof *pc);
+    if (!c || !r || !f || f->comp == COMP_INTL) return 0;
+    const char *opp = opp_name ? opp_name : "l'adversaire";
+    char score[24];
+    snprintf(score, sizeof score, "(%d-%d)", r->gf, r->ga);
+    int diff = r->gf - r->ga;
+    int t;
+    if (c->mode == CAREER_PLAYER) {
+        int s = c->avatar % SQUAD_SIZE;
+        if (!r->played[s]) t = PT_BENCHED;
+        else if (r->goals[s] >= 3) t = PT_HAT;
+        else if (r->goals[s] >= 1) t = PT_SCORED;
+        else if (r->rating[s] >= 7.5f) t = PT_GOOD;
+        else if (r->rating[s] < 5.5f) t = PT_BAD;
+        else t = PT_TEAM;
+    } else {
+        if (f->derby && r->winner == 0) t = PT_DERBY_WIN;
+        else if (f->derby && r->winner == 1) t = PT_DERBY_LOSS;
+        else if (r->winner == 0) t = diff >= 3 ? PT_BIGWIN : PT_WIN;
+        else if (r->winner == 1) t = diff <= -3 ? PT_HEAVY : PT_LOSS;
+        else t = PT_DRAW;
+    }
+    pc->topic = t;
+    const PressTopic *pt = &press_topics[t];
+    snprintf(pc->question, sizeof pc->question, pt->q, (t == PT_BIGWIN || t == PT_HEAVY) ? score : opp);
+    for (int k = 0; k < PRESS_TONES; k++) pc->answers[k] = pt->a[k];
+    /* promesse de victoire faite apres le dernier nul */
+    if (c->mode == CAREER_TEAM && c->ext.pad[1]) {
+        c->ext.pad[1] = 0;
+        if (r->winner == 0) {
+            c->fans = (uint8_t)c_clamp(c->fans + 3, 0, 100);
+            snprintf(pc->note, sizeof pc->note, "Promesse tenue : les supporters apprécient (+3).");
+        } else {
+            c->fans = (uint8_t)c_clamp(c->fans - 3, 0, 100);
+            c->president = (uint8_t)c_clamp(c->president - 3, 0, 100);
+            snprintf(pc->note, sizeof pc->note, "Promesse non tenue : on vous la rappelle (-3).");
+        }
+    }
+    return 1;
+}
+
+void career_press_answer(Career *c, const PressConf *pc, int tone, char *out, int n)
+{
+    if (!c || !pc || tone < 0 || tone >= PRESS_TONES || pc->topic < 0 || pc->topic >= PT_COUNT) {
+        if (out && n > 0) out[0] = 0;
+        return;
+    }
+    const PressTopic *pt = &press_topics[pc->topic];
+    int rep = press_repeat(c, tone);
+    int fx[3];
+    for (int k = 0; k < 3; k++) {
+        fx[k] = pt->fx[tone][k];
+        /* discours repete : les effets positifs s'usent (moitie a la 3e fois, plus rien ensuite) */
+        if (fx[k] > 0 && rep >= 2) fx[k] = rep >= 3 ? 0 : fx[k] / 2;
+    }
+    int cnt = rep + 1 > 7 ? 7 : rep + 1;
+    c->ext.pad[0] = (uint8_t)((tone + 1) | (cnt << 2));
+    const char *who;
+    if (c->mode == CAREER_PLAYER) {
+        PlayerCareer *me = &c->pc[c->club][c->avatar % SQUAD_SIZE];
+        c->coach = (uint8_t)c_clamp(c->coach + fx[0], 0, 100);
+        c->popularity = (uint8_t)c_clamp(c->popularity + fx[1], 0, 100);
+        me->morale = (uint8_t)c_clamp(me->morale + fx[2] * 2, 0, 100);
+        if (pc->topic == PT_BENCHED && tone == 2) c->ext.transfer_wish = 1;
+        snprintf(out, (size_t)n, "Coach %+d, popularité %+d, moral %+d%s", fx[0], fx[1], fx[2] * 2,
+                 rep >= 2 ? " (discours répétitif)" : "");
+        who = "Vous";
+    } else {
+        for (int k = 0; k < SQUAD_SIZE; k++)
+            c->pc[c->club][k].morale = (uint8_t)c_clamp(c->pc[c->club][k].morale + fx[0], 0, 100);
+        c->president = (uint8_t)c_clamp(c->president + fx[1], 0, 100);
+        c->fans = (uint8_t)c_clamp(c->fans + fx[2], 0, 100);
+        if (pc->topic == PT_DRAW && tone == 1) c->ext.pad[1] = 1;
+        snprintf(out, (size_t)n, "Moral %+d, président %+d, supporters %+d%s", fx[0], fx[1], fx[2],
+                 rep >= 2 ? " (discours répétitif)" : "");
+        who = "L'entraîneur";
+    }
+    career_message(c, MSG_PRESS, "%s en conférence de presse : « %s »", who, pt->a[tone]);
+}

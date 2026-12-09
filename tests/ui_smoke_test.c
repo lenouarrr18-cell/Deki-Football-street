@@ -128,7 +128,8 @@ static void play_out(void)
 static void to_hub(void)
 {
     for (int i = 0; i < 20 && screen != SCREEN_CAREER_HUB; i++) {
-        if (screen == SCREEN_CAREER_EVENT || screen == SCREEN_CAREER_POSTMATCH || screen == SCREEN_RESULT) press(K_X);
+        if (screen == SCREEN_CAREER_EVENT || screen == SCREEN_CAREER_POSTMATCH || screen == SCREEN_CAREER_PRESS ||
+            screen == SCREEN_RESULT) press(K_X);
         else if (screen == SCREEN_MATCH) { press(K_START); cursor = 0; press(K_UP); press(K_X); }
         else press(K_O);
     }

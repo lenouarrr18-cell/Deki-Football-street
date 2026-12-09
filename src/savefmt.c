@@ -352,6 +352,8 @@ int career_deserialize(Career *c, const unsigned char *buf, int len)
     } else return 0;
     if (c->ext.ambition >= AMB_COUNT) c->ext.ambition = AMB_NONE;
     if (c->ext.request_cd > 9) c->ext.request_cd = 0;
+    if ((c->ext.pad[0] & 3) > PRESS_TONES) c->ext.pad[0] = 0;   /* conference de presse (9.1) */
+    c->ext.pad[1] = c->ext.pad[1] ? 1 : 0;
     /* garde-fous : une valeur incoherente ne doit jamais faire planter le jeu */
     if (c->mode > CAREER_PLAYER || c->phase > PHASE_RETIRED || c->club >= WORLD_CLUBS) return 0;
     if (c->week > SEASON_WEEKS || c->avatar >= SQUAD_SIZE || c->captain >= SQUAD_SIZE) return 0;

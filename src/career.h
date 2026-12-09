@@ -396,4 +396,20 @@ int career_bdo_rank(const Career *c, int *leader_code, int *total);
 void career_player_week(Career *c, const MatchReport *r);
 void career_player_season(Career *c);
 
+/* ---------- conference de presse d'apres-match (career_manager.c, 9.1) ---------- */
+/* Trois tons : 0 humble (collectif), 1 ambitieux (confiant), 2 exigeant (critique). Effets en mode
+ * manager sur le moral du groupe, la confiance du president et les supporters ; en carriere joueur sur la
+ * confiance de l'entraineur, la popularite et le moral. Repeter le meme ton use son effet ; une promesse de
+ * victoire (apres un nul) est jugee au match suivant. */
+#define PRESS_TONES 3
+extern const char *const press_tone_names[PRESS_TONES];
+typedef struct {
+    int topic;
+    char question[96];
+    char note[96];              /* promesse jugee, ou vide */
+    const char *answers[PRESS_TONES];
+} PressConf;
+int career_press_begin(Career *c, const MatchReport *r, const Fixture *f, const char *opp_name, PressConf *pc);
+void career_press_answer(Career *c, const PressConf *pc, int tone, char *out, int n);
+
 #endif

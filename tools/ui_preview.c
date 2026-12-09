@@ -361,6 +361,12 @@ static void career_captures(const char *dir, InputState *in)
     cursor = 3; in->confirm = 1; step(in);
     career.event_id = 0;
     shot(dir, "carriere_apres_match", in, 5);
+    in->confirm = 1; step(in);
+    cursor = 1;
+    shot(dir, "carriere_conference_presse", in, 40);
+    in->confirm = 1; step(in);
+    shot(dir, "carriere_conference_reponse", in, 3);
+    in->confirm = 1; step(in);
     static const struct { Screen s; const char *name; } screens[] = {
         { SCREEN_CAREER_TABLE, "carriere_classement" }, { SCREEN_CAREER_SQUAD, "carriere_effectif" },
         { SCREEN_CAREER_TACTICS, "carriere_tactique" }, { SCREEN_CAREER_OFFERS, "carriere_offres" },

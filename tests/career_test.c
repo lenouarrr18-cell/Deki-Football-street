@@ -447,6 +447,47 @@ static void test_player_depth(const ClubData *db)
            c.ext.bdo_rank, tot, pts0, c.attr_points, pop0, c.popularity);
 }
 
+/* conference de presse (9.1) */
+static void test_press(const ClubData *db)
+{
+    career_new_team(&c, &db[3], 1, 9191u);
+    Fixture f;
+    CHECK(career_next_fixture(&c, &f), "presse : pas de match");
+    f.derby = 0;
+    MatchReport r;
+    memset(&r, 0, sizeof r);
+    r.gf = 0; r.ga = 1; r.winner = 1; r.motm = -1;
+    PressConf pc;
+    CHECK(career_press_begin(&c, &r, &f, "Adversaire FC", &pc) && pc.answers[2] && strstr(pc.question, "Adversaire FC"),
+          "presse : question apres une defaite");
+    int mor0 = c.pc[c.club][0].morale, pres0 = c.president;
+    char out[96];
+    career_press_answer(&c, &pc, 2, out, sizeof out);
+    CHECK(c.pc[c.club][0].morale < mor0 && c.president > pres0 && out[0], "presse : ton exigeant (moral %d -> %d)",
+          mor0, c.pc[c.club][0].morale);
+    /* repetition : le meme ton finit par ne plus rien rapporter */
+    int fans_gain[4];
+    for (int k = 0; k < 4; k++) {
+        int f0 = c.fans;
+        career_press_begin(&c, &r, &f, "Adversaire FC", &pc);
+        career_press_answer(&c, &pc, 1, out, sizeof out);
+        fans_gain[k] = c.fans - f0;
+    }
+    CHECK(fans_gain[0] > 0 && fans_gain[3] == 0, "presse : discours repete (%d puis %d)", fans_gain[0], fans_gain[3]);
+    /* promesse apres un nul, non tenue au match suivant */
+    r.gf = r.ga = 1; r.winner = -1;
+    career_press_begin(&c, &r, &f, "Adversaire FC", &pc);
+    career_press_answer(&c, &pc, 1, out, sizeof out);
+    r.gf = 0; r.ga = 2; r.winner = 1;
+    int p1 = c.president;
+    career_press_begin(&c, &r, &f, "Adversaire FC", &pc);
+    CHECK(pc.note[0] && c.president < p1, "presse : promesse non tenue");
+    /* pas de conference de presse en selection nationale */
+    f.comp = COMP_INTL;
+    CHECK(!career_press_begin(&c, &r, &f, "X", &pc), "presse : pas de conference en selection");
+    printf("Conference de presse : %s\n", out);
+}
+
 int main(void)
 {
     static ClubData db[DB_CLUBS];
@@ -459,6 +500,7 @@ int main(void)
     test_player_career(db);
     test_legacy(db);
     test_manager(db);
+    test_press(db);
     test_player_depth(db);
     test_balance(db);
     if (failures) { printf("%d echec(s)\n", failures); return 1; }

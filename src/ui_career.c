@@ -1021,12 +1021,66 @@ static void draw_prematch(void)
 
 /* ---------- apres-match ---------- */
 
+/* conference de presse d'apres-match (9.1) */
+static PressConf press;
+static int press_done;
+static char press_out[96];
+
 static void update_postmatch(const InputState *in)
 {
     if (in->confirm || in->back || in->start) {
         sfx(SFX_MENU_OK);
-        go(SCREEN_CAREER_HUB);
         cursor = 0;
+        press_done = 0;
+        press_out[0] = 0;
+        if (career_press_begin(&career, &last_rep, &last_fix, last_opp_name, &press)) go(SCREEN_CAREER_PRESS);
+        else go(SCREEN_CAREER_HUB);
+    }
+}
+
+static void update_press(const InputState *in)
+{
+    if (press_done) {
+        if (in->confirm || in->back || in->start) { sfx(SFX_MENU_OK); csave(); go(SCREEN_CAREER_HUB); cursor = 0; }
+        return;
+    }
+    if (in->back) { sfx(SFX_MENU_MOVE); go(SCREEN_CAREER_HUB); cursor = 0; return; }   /* pas de commentaire */
+    cursor = clampi(cursor, 0, PRESS_TONES - 1);
+    menu_move(in, PRESS_TONES);
+    if (in->confirm) {
+        sfx(SFX_MENU_OK);
+        career_press_answer(&career, &press, cursor, press_out, sizeof press_out);
+        press_done = 1;
+    }
+}
+
+static void draw_press(void)
+{
+    static const char *const tone_hint[PRESS_TONES] = {
+        "collectif : rassure le groupe", "confiant : plaît au public, engage", "critique : secoue, divise" };
+    draw_window(16, 10, 448, 248, "Conférence de presse");
+    /* micros et journaliste */
+    for (int k = 0; k < 5; k++) {
+        int x = 196 + k * 18;
+        render_rect(x, 40, 3, 16, RGBA(40, 40, 46, 255));
+        render_rect(x - 3, 34, 9, 8, k % 2 ? ACCENT : RGBA(200, 60, 50, 255));
+    }
+    render_text(36, 64, 1, GREY, career.mode == CAREER_PLAYER ? "Un journaliste vous interpelle en zone mixte :" : "Un journaliste lève la main :");
+    render_text(36, 80, 1, WHITE, press.question);
+    if (press.note[0]) render_text(36, 96, 1, ACCENT, press.note);
+    for (int i = 0; i < PRESS_TONES; i++) {
+        int y = 118 + i * 30;
+        int sel = i == cursor;
+        if (sel) draw_select(30, y - 4, 420, 26);
+        render_text(40, y, 1, sel ? ACCENT : GREY, press_tone_names[i]);
+        render_text(140, y, 1, (press_done && !sel) ? DIM : WHITE, press.answers[i] ? press.answers[i] : "");
+        render_text(140, y + 11, 1, DIM, tone_hint[i]);
+    }
+    if (press_done) {
+        render_text_centered(214, 1, WHITE, press_out);
+        draw_help("X : continuer");
+    } else {
+        draw_help("Haut/Bas : ton   X : répondre   Rond : pas de commentaire");
     }
 }
 
@@ -1528,6 +1582,7 @@ void career_update(const InputState *in, float dt)
     case SCREEN_CAREER_HUB:        update_hub(in); break;
     case SCREEN_CAREER_PREMATCH:   update_prematch(in); break;
     case SCREEN_CAREER_POSTMATCH:  update_postmatch(in); break;
+    case SCREEN_CAREER_PRESS:      update_press(in); break;
     case SCREEN_CAREER_TABLE:      update_table(in); break;
     case SCREEN_CAREER_SQUAD:      squad_update(in); break;
     case SCREEN_CAREER_TACTICS:    tactics_update(in); break;
@@ -1559,6 +1614,7 @@ void career_draw(float dt)
     case SCREEN_CAREER_HUB:        draw_hub(); break;
     case SCREEN_CAREER_PREMATCH:   draw_prematch(); break;
     case SCREEN_CAREER_POSTMATCH:  draw_postmatch(); break;
+    case SCREEN_CAREER_PRESS:      draw_press(); break;
     case SCREEN_CAREER_TABLE:      draw_table(); break;
     case SCREEN_CAREER_SQUAD:      squad_draw(); break;
     case SCREEN_CAREER_TACTICS:    tactics_draw(); break;
