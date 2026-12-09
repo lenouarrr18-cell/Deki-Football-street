@@ -274,3 +274,15 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 | 9.18 | Carrière manager, après un match | conférence de presse : question liée au résultat, trois tons, effets affichés |
 | 9.19 | Après un nul, ton Ambitieux, puis perdre le match suivant | « Promesse non tenue » au début de la conférence suivante |
 | 9.20 | Carrière joueur, rester sur le banc puis répondre Exigeant | confiance du coach en baisse, envie de départ |
+
+### Version 10.0
+
+| # | Test | Attendu |
+|---|---|---|
+| 10.1 | Garder le ballon et regarder ses coéquipiers | ils s'écartent des défenseurs et se placent là où une passe est possible |
+| 10.2 | Carrière équipe : mener 1-0 à la mi-temps, choisir « Restez concentrés » | réaction positive du vestiaire |
+| 10.3 | Mener à la mi-temps, choisir « Réveillez-vous ! » | « Le discours tombe à plat » |
+| 10.4 | Mi-temps, Rond | reprise sans causerie |
+| 10.5 | Carrière joueur, mi-temps | mot du coach selon votre note |
+| 10.6 | Mi-temps puis fin de match | courbe des temps forts (première période, puis tout le match), buts marqués |
+| 10.7 | Résultat, Carré (détail) | précision des passes jamais au-dessus de 100 %, courbe des temps forts |

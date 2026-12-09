@@ -43,6 +43,18 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   plan large, gros plan), X passe ; désactivable dans les Options. À la reprise, un bandeau rappelle
   la minute, le buteur et son total (doublé, coup du chapeau).
 
+## Ce qui change en 10.0 (l'IA qui se démarque, la mi-temps qui compte)
+
+Détails et captures : [`version-10.0.md`](version-10.0.md).
+
+- **Démarquage** : les coéquipiers du porteur cherchent l'espace libre et une ligne de passe ouverte.
+- **Causerie de mi-temps** (carrière équipe, présentation télé activée) : Haut/Bas choisit
+  (Continuez comme ça, Réveillez-vous !, Restez concentrés, Lâchez-vous), X valide, Rond : sans
+  causerie. L'effet dépend du score et du moral, il joue sur la seconde période.
+- **Mot du coach** à la mi-temps en carrière joueur, selon votre note.
+- **Temps forts** : courbe de domination du match à la mi-temps, en fin de match et dans le détail
+  du résultat (Carré).
+
 ## Ce qui change en 9.1 (arbitrage, regard, conférence de presse)
 
 Détails et captures : [`version-9.1.md`](version-9.1.md).

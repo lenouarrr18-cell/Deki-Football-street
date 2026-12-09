@@ -84,6 +84,7 @@
 | 80 | 9.0 | Trop de cartons (une faute sur trois), rouges au hasard | barème de cartons trop sévère | barème revu, rouge réservé aux occasions de but manifestes et aux fautes graves | corrigé (9.1, `gameplay-stats.sh`) |
 | 81 | 9.0 | Avantage définitif même si l'équipe perdait le ballon aussitôt | aucune attente de l'arbitre | retour à la faute dans les 3 s | corrigé (9.1, `sim_test`) |
 | 82 | 9.1 (dév.) | Aperçu des animations : joueurs en léger déséquilibre | état de chute à 0 au lieu de -1 dans l'outil | initialisé à « aucun » | corrigé (vu sur l'aperçu `preview` vue 5) |
+| 83 | 9.1 | Précision des passes supérieure à 100 % dans le détail du résultat | passe aérienne amortie comptée deux fois ; remises de la tête et relances longues non comptées comme tentées | comptage corrigé | corrigé (10.0, `test_stats_consistency`, vu sur les captures) |
 
 Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) [`refonte-5.0.md`](refonte-5.0.md) (5.0) [`competitif-6.0.md`](competitif-6.0.md) (6.0), [`version-7.0.md`](version-7.0.md) (7.0) et [`version-8.0.md`](version-8.0.md) (8.0).
 
