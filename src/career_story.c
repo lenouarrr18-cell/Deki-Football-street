@@ -234,7 +234,7 @@ void career_event_choose(Career *c, int choice)
     int slot = c->event_arg % SQUAD_SIZE;
     switch (e) {
     case EV_UNHAPPY:
-        if (choice == 0) { adj(&c->pc[c->club][slot].morale, 25); adj(&c->cohesion, -2); }
+        if (choice == 0) { adj(&c->pc[c->club][slot].morale, 25); adj(&c->cohesion, -2); career_promise_time(c, slot); }
         else if (choice == 1) {
             int code = c->club * SQUAD_SIZE + slot;
             for (int t = 0; t < 20 && c->offer_count < MAX_OFFERS; t++) {
@@ -378,6 +378,7 @@ SquadStatus career_status_of(int coach)
 void career_story_week(Career *c, const MatchReport *r, const Fixture *f)
 {
     int result = r->winner == 0 ? 0 : r->winner < 0 ? 1 : 2;
+    career_manager_week(c, r, f);
     int opp_ov = career_club_overall(c, f->opp), my_ov = career_club_overall(c, c->club);
     if (c->mode == CAREER_TEAM) {
         int exp_win = my_ov >= opp_ov + 3, exp_loss = opp_ov >= my_ov + 3;

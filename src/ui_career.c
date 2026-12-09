@@ -810,10 +810,40 @@ static void draw_hub(void)
 
 /* ---------- avant-match ---------- */
 
+/* avant-match du manager (9.0) : causerie et rapport d'observation */
+static int pm_report = 0;
+enum { PM_TALK, PM_REPORT, PM_PLAY, PM_SIM, PM_BACK, PM_COUNT };
+
+static int manager_prematch(const Fixture *f) { return !cplayer_mode() && f->comp != COMP_INTL; }
+
 static void update_prematch(const InputState *in)
 {
     Fixture f;
     if (!career_next_fixture(&career, &f)) { go(SCREEN_CAREER_HUB); return; }
+    if (manager_prematch(&f)) {
+        if (pm_report) {
+            if (in->confirm || in->back) { pm_report = 0; sfx(SFX_MENU_MOVE); }
+            return;
+        }
+        menu_move(in, PM_COUNT);
+        if (in->back) { go(SCREEN_CAREER_HUB); cursor = 0; return; }
+        if (cursor == PM_TALK && (in->left || in->right)) {
+            int t = career_talk(&career) + (in->right ? 1 : -1);
+            career_set_talk(&career, &f, (t + TALK_COUNT) % TALK_COUNT);
+            sfx(SFX_MENU_MOVE);
+            return;
+        }
+        if (!in->confirm) return;
+        sfx(SFX_MENU_OK);
+        switch (cursor) {
+        case PM_TALK: career_set_talk(&career, &f, (career_talk(&career) + 1) % TALK_COUNT); break;
+        case PM_REPORT: pm_report = 1; break;
+        case PM_PLAY: launch_match(); break;
+        case PM_SIM: simulate_week(); break;
+        default: go(SCREEN_CAREER_HUB); cursor = 0; break;
+        }
+        return;
+    }
     int can_play = !(cplayer_mode() && f.avatar_out);
     int n = can_play ? 3 : 2;
     menu_move(in, n);
@@ -841,6 +871,86 @@ static void draw_side(const ClubData *c, int x, int pos, uint16_t form5, int ov)
         render_text(x + 76 - w / 2, 130, 1, GREY, buf);
     }
     if (form5) draw_form5(x + 46, 144, form5);
+}
+
+static void draw_scout_report(const Fixture *f)
+{
+    static const char *const lines3[3] = { "l'attaque", "le milieu", "la défense" };
+    static const char *const pos_names[POS_COUNT] = { "gardien", "défenseur", "milieu", "attaquant" };
+    char buf[112];
+    ScoutReport r;
+    career_scout_report(&career, f, &r);
+    render_rect(0, 0, SCR_WIDTH, SCR_HEIGHT, RGBA(4, 8, 18, 230));
+    draw_window(24, 18, 432, 236, "Rapport d'observation");
+    const ClubData *op = &career.clubs[f->opp];
+    draw_club_badge(op, 52, 52, 28);
+    render_text(84, 42, 1, WHITE, op->name);
+    snprintf(buf, sizeof buf, "Note %d contre %d pour vous", r.opp_ov, r.my_ov);
+    render_text(84, 56, 1, r.opp_ov > r.my_ov ? BAD : r.opp_ov < r.my_ov ? GOOD : GREY, buf);
+    int y = 82;
+    if (r.form_n) snprintf(buf, sizeof buf, "Forme : %d points sur les %d derniers matchs", r.form_pts, r.form_n);
+    else snprintf(buf, sizeof buf, "Forme : pas encore de match cette saison");
+    render_text(40, y, 1, GREY, buf); y += 15;
+    snprintf(buf, sizeof buf, "Style : %s", style_names[r.opp_style]);
+    render_text(40, y, 1, GREY, buf); y += 15;
+    if (r.key_name[0]) {
+        snprintf(buf, sizeof buf, "Joueur clé : %s (%s, %d)", r.key_name, pos_names[r.key_pos % POS_COUNT], r.key_ov);
+        render_text(40, y, 1, ACCENT, buf); y += 15;
+    }
+    snprintf(buf, sizeof buf, "Point fort : %s   Point faible : %s", lines3[r.strength], lines3[r.weakness]);
+    render_text(40, y, 1, GREY, buf); y += 15;
+    if (r.opp_missing) {
+        snprintf(buf, sizeof buf, "%d joueur%s absent%s chez eux", r.opp_missing, r.opp_missing > 1 ? "s" : "",
+                 r.opp_missing > 1 ? "s" : "");
+        render_text(40, y, 1, GOOD, buf); y += 15;
+    }
+    y += 6;
+    render_rect(40, y, 400, 1, ui_alpha(WHITE, 60));
+    y += 8;
+    snprintf(buf, sizeof buf, "Lecture tactique : %s contre %s", style_names[r.my_style], style_names[r.opp_style]);
+    render_text(40, y, 1, r.matchup > 0 ? GOOD : r.matchup < 0 ? BAD : WHITE, buf); y += 15;
+    render_text(40, y, 1, WHITE, r.advice); y += 15;
+    if (r.matchup <= 0 && r.counter != STYLE_BALANCED) {
+        snprintf(buf, sizeof buf, "Le style %s contre le leur (réglable dans Tactique).", style_names[r.counter]);
+        render_text(40, y, 1, DIM, buf);
+    }
+    draw_help("X / Rond : fermer");
+}
+
+static void draw_manager_prematch(const Fixture *f)
+{
+    char buf[96];
+    snprintf(buf, sizeof buf, "%s, %s, %s", formation_names[career.formation], mentality_names[career.mentality],
+             style_names[uclub()->style]);
+    int out = 0;
+    for (int k = 0; k < SQUAD_SIZE; k++) out += !career_slot_available(&career, k);
+    if (out) {
+        size_t l = strlen(buf);
+        snprintf(buf + l, sizeof buf - l, "  -  %d absent%s", out, out > 1 ? "s" : "");
+    }
+    if (cursor == PM_TALK && career_talk(&career)) render_text_centered(158, 1, DIM, talk_desc[career_talk(&career)]);
+    else render_text_centered(158, 1, out ? BAD : GREY, buf);
+    /* causerie : effet annonce par l'adjoint, d'apres son experience du groupe */
+    int talk = career_talk(&career);
+    const char *re;
+    int e = career_talk_effect(&career, &re);
+    static const char *items[PM_COUNT];
+    static char talk_item[48];
+    snprintf(talk_item, sizeof talk_item, cursor == PM_TALK ? "Causerie : < %s >" : "Causerie : %s", talk_names[talk]);
+    items[PM_TALK] = talk_item;
+    items[PM_REPORT] = "Rapport d'observation";
+    items[PM_PLAY] = "Jouer le match";
+    items[PM_SIM] = "Simuler";
+    items[PM_BACK] = "Retour";
+    draw_menu_list(items, PM_COUNT, 176, 220, 14);
+    if (talk) {
+        snprintf(buf, sizeof buf, "Adjoint : %s", re);
+        render_text_centered(176 + PM_COUNT * 14 + 2, 1, e > 0 ? GOOD : e < 0 ? BAD : DIM, buf);
+    } else if (cursor == PM_TALK) {
+        render_text_centered(176 + PM_COUNT * 14 + 2, 1, DIM, "Gauche/Droite : choisir le discours d'avant-match");
+    }
+    if (pm_report) draw_scout_report(f);
+    else draw_help("X : valider   G/D : causerie   Rond : retour");
 }
 
 static void draw_prematch(void)
@@ -885,6 +995,9 @@ static void draw_prematch(void)
                 y += 12;
             }
         }
+    } else if (manager_prematch(&f)) {
+        draw_manager_prematch(&f);
+        return;
     } else {
         int out = 0;
         for (int k = 0; k < SQUAD_SIZE; k++) out += !career_slot_available(&career, k);

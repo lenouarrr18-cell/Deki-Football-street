@@ -578,8 +578,10 @@ void career_match_club(const Career *c, int world, ClubData *out, uint8_t map[SQ
         uint8_t tm = map[k]; map[k] = map[best]; map[best] = tm;
         uint8_t ta = avail[k]; avail[k] = avail[best]; avail[best] = ta;
     }
+    /* causerie d'avant-match du manager (9.0) : meme effet sur tout le groupe */
+    int talk = world == c->club && c->mode == CAREER_TEAM ? career_talk_effect(c, NULL) : 0;
     for (int k = 0; k < SQUAD_SIZE; k++) {
-        int d = attr_delta(c, world, &c->pc[world][map[k]]);
+        int d = attr_delta(c, world, &c->pc[world][map[k]]) + talk;
         for (int a = 0; a < ATTR_COUNT; a++) out->squad[k].attr[a] = (uint8_t)c_clamp(out->squad[k].attr[a] + d, 10, 99);
     }
 }
@@ -628,6 +630,8 @@ void career_simulate(uint32_t *seed, const ClubData *a, const ClubData *b, int *
 {
     float oa = (float)club_overall(a) * 1.03f, ob = (float)club_overall(b);
     float ra = oa / (ob > 1.0f ? ob : 1.0f);
+    /* lecture tactique (9.0) : un style qui contre celui de l'adversaire pese dans les matchs simules */
+    ra *= 1.0f + 0.05f * (float)career_style_matchup(a->style % STYLE_COUNT, b->style % STYLE_COUNT);
     *ga = poisson(seed, 1.7f * ra * ra);
     *gb = poisson(seed, 1.7f / (ra * ra));
 }
@@ -799,6 +803,8 @@ void career_simulate_match(Career *c, MatchReport *r, SimEvent *ev, int *nev)
     float oa = (float)club_overall(&me) * (f.home ? 1.03f : 1.0f), ob = (float)club_overall(&opp);
     oa *= 1.0f - 0.03f * (float)(c->difficulty - 1);
     float ra = oa / (ob > 1.0f ? ob : 1.0f);
+    /* lecture tactique (9.0) : un style qui contre celui de l'adversaire pese dans les matchs simules */
+    ra *= 1.0f + 0.05f * (float)career_style_matchup(me.style % STYLE_COUNT, opp.style % STYLE_COUNT);
     int gf = poisson(&c->seed, 1.7f * ra * ra), ga = poisson(&c->seed, 1.7f / (ra * ra));
     if (f.comp == COMP_INTL) {
         /* statistiques de la selection : uniquement l'avatar compte */
@@ -870,6 +876,7 @@ static void weekly_training(Career *c)
     };
     static const float imul[3] = { 0.7f, 1.0f, 1.45f };
     if (c->mode != CAREER_TEAM) return;
+    int grew[SQUAD_SIZE + RESERVE_SIZE] = { 0 }, grew_attr[SQUAD_SIZE + RESERVE_SIZE] = { 0 };
     for (int slot = 0; slot < SQUAD_SIZE + RESERVE_SIZE; slot++) {
         int code = career_squad_code(c, slot);
         PlayerData *p = career_player(c, code);
@@ -882,7 +889,7 @@ static void weekly_training(Career *c)
             if (pc->focus > 0 && pc->focus <= ATTR_COUNT) a = pc->focus - 1;
             else if (c->training == TRAIN_BALANCED) a = c_irand(&c->seed, 0, ATTR_COUNT - 1);
             else a = groups[c->training % TRAIN_COUNT][c_irand(&c->seed, 0, 3)];
-            if (p->attr[a] < 99) p->attr[a]++;
+            if (p->attr[a] < 99) { p->attr[a]++; grew[slot] = 1; grew_attr[slot] = a; }
         }
         if (c->intensity == 2 && slot < SQUAD_SIZE && c_frand(&c->seed) < 0.012f && pc->injury == 0) {
             pc->injury = 1;
@@ -890,6 +897,7 @@ static void weekly_training(Career *c)
         }
         if (c->intensity == 0) pc->fitness = (uint8_t)c_clamp(pc->fitness + 4, 0, 100);
     }
+    career_staff_report(c, grew, grew_attr);
 }
 
 /* Semaines de coupe sans le club du joueur (elimine) : simulees directement. */

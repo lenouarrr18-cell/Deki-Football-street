@@ -348,8 +348,17 @@ static void career_captures(const char *dir, InputState *in)
     go(SCREEN_CAREER_HUB); cursor = 0;
     shot(dir, "carriere_hub", in, 5);
     in->confirm = 1; step(in);
+    {
+        Fixture fx;
+        career_next_fixture(&career, &fx);
+        career_set_talk(&career, &fx, TALK_FIRE);
+    }
+    cursor = 0;
     shot(dir, "carriere_avant_match", in, 5);
     cursor = 1; in->confirm = 1; step(in);
+    shot(dir, "carriere_rapport_adverse", in, 3);
+    in->confirm = 1; step(in);
+    cursor = 3; in->confirm = 1; step(in);
     career.event_id = 0;
     shot(dir, "carriere_apres_match", in, 5);
     static const struct { Screen s; const char *name; } screens[] = {

@@ -17,7 +17,7 @@ add_executable(${PROJECT_NAME}
     src/savefmt.c
     src/save.c
     src/data.c
-    src/career.c src/career_market.c src/career_story.c
+    src/career.c src/career_market.c src/career_story.c src/career_manager.c
     src/anim.c
     src/mesh.c
     src/lang_fr.c

@@ -264,6 +264,7 @@ int career_extend_contract(Career *c, int slot)
     int cost = career_extension_cost(c, slot);
     if (c->money < cost) return 0;
     if (pc->morale < 25) return -1;   /* refuse : moral trop bas */
+    if (slot < SQUAD_SIZE && career_transfer_requested(c, slot)) return -1;   /* veut partir (9.0) */
     c->money -= cost;
     c->ledger_out[2] += cost;
     pc->contract = 3;

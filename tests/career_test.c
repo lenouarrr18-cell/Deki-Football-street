@@ -343,6 +343,80 @@ static void test_legacy(const ClubData *db)
     CHECK(strcmp(c.clubs[c.club].squad[c.avatar].name, db[2].squad[4].name) == 0, "avatar repris");
 }
 
+/* 9.0 : carriere manager approfondie */
+static void test_manager(const ClubData *db)
+{
+    career_new_team(&c, &db[2], 1, 4242u);
+    Fixture f;
+    CHECK(career_next_fixture(&c, &f), "manager : pas de match");
+    /* causerie : effet borne, applique aux attributs du match, remis a zero apres la semaine */
+    ClubData base, boosted;
+    uint8_t map[SQUAD_SIZE], av[SQUAD_SIZE];
+    career_match_club(&c, c.club, &base, map, av);
+    int best_e = -9, best_t = 0;
+    for (int t = 1; t < TALK_COUNT; t++) {
+        career_set_talk(&c, &f, t);
+        const char *re = NULL;
+        int e = career_talk_effect(&c, &re);
+        CHECK(e >= -1 && e <= 2 && re && re[0], "causerie %d : effet %d", t, e);
+        if (e > best_e) { best_e = e; best_t = t; }
+    }
+    career_set_talk(&c, &f, best_t);
+    career_match_club(&c, c.club, &boosted, map, av);
+    CHECK(boosted.squad[0].attr[ATTR_PASS] == base.squad[0].attr[ATTR_PASS] + best_e ||
+          base.squad[0].attr[ATTR_PASS] + best_e > 99, "causerie : effet non applique (%d -> %d, %+d)",
+          base.squad[0].attr[ATTR_PASS], boosted.squad[0].attr[ATTR_PASS], best_e);
+    /* lecture tactique : relation antisymetrique, chaque style a un point fort et un point faible */
+    for (int a = 0; a < STYLE_COUNT; a++) {
+        int w = 0, l = 0;
+        for (int b = 0; b < STYLE_COUNT; b++) {
+            CHECK(career_style_matchup(a, b) == -career_style_matchup(b, a), "styles %d/%d", a, b);
+            w += career_style_matchup(a, b) > 0; l += career_style_matchup(a, b) < 0;
+        }
+        if (a != STYLE_BALANCED) CHECK(w > 0 && l > 0, "style %d sans force ou faiblesse", a);
+        int ctr = career_counter_style(a);
+        if (a != STYLE_BALANCED) CHECK(career_style_matchup(ctr, a) > 0, "contre du style %d", a);
+    }
+    ScoutReport sr;
+    career_scout_report(&c, &f, &sr);
+    CHECK(sr.valid && sr.key_name[0] && sr.advice[0], "rapport d'observation incomplet");
+    /* vestiaire : le meilleur joueur laisse sur le banc trois semaines demande son transfert */
+    int star = 0, sv = -1;
+    for (int k = 0; k < SQUAD_SIZE; k++) {
+        int ov = player_overall(&c.clubs[c.club].squad[k]);
+        if (ov > sv) { sv = ov; star = k; }
+    }
+    int requested = 0;
+    for (int w = 0; w < 4 && c.phase == PHASE_SEASON; w++) {
+        MatchReport r; SimEvent ev[SIM_EVENTS]; int nev; WeekSummary ws;
+        c.pc[c.club][star].injury = 0; c.pc[c.club][star].suspension = 0;
+        career_simulate_match(&c, &r, ev, &nev);
+        for (int k = 0; k < SQUAD_SIZE; k++) r.played[k] = k != star && k < 6;
+        career_play_week(&c, &r, &ws);
+        c.event_id = 0;
+        if (career_transfer_requested(&c, star)) requested = 1;
+    }
+    CHECK(requested, "vestiaire : pas de demande de transfert (frustration %d)", c.pc[c.club][star].pad[0]);
+    CHECK(career_player_mood(&c, star) == 3, "humeur du joueur mecontent");
+    c.pc[c.club][star].contract = 0;
+    c.money = 1000000;
+    CHECK(career_extend_contract(&c, star) <= 0, "un joueur qui veut partir ne prolonge pas");
+    int cleared = 0;
+    for (int w = 0; w < 6 && c.phase == PHASE_SEASON; w++) {
+        MatchReport r; SimEvent ev[SIM_EVENTS]; int nev; WeekSummary ws;
+        c.pc[c.club][star].injury = 0; c.pc[c.club][star].suspension = 0;
+        career_simulate_match(&c, &r, ev, &nev);
+        r.played[star] = 1;
+        c.pc[c.club][star].morale = 70;
+        career_play_week(&c, &r, &ws);
+        c.event_id = 0;
+        if (!career_transfer_requested(&c, star)) { cleared = 1; break; }
+    }
+    CHECK(cleared, "vestiaire : le joueur qui rejoue doit retirer sa demande");
+    printf("Manager 9.0 : causerie (%s %+d), lecture tactique, rapport (%s), vestiaire verifies\n",
+           talk_names[best_t], best_e, sr.key_name);
+}
+
 int main(void)
 {
     static ClubData db[DB_CLUBS];
@@ -354,6 +428,7 @@ int main(void)
     test_events(db);
     test_player_career(db);
     test_legacy(db);
+    test_manager(db);
     test_balance(db);
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");

@@ -340,4 +340,33 @@ void career_player_objectives(Career *c);
 /* Recompenses de la division du joueur en fin de saison : codes joueurs (-1 si aucun). */
 void career_awards(const Career *c, int division, int *best, int *scorer, int *young);
 
+/* ---------- carriere manager approfondie (career_manager.c, 9.0) ---------- */
+typedef enum { TALK_NONE, TALK_CALM, TALK_DEMAND, TALK_NOPRESSURE, TALK_FIRE, TALK_COUNT } TeamTalk;
+extern const char *const talk_names[TALK_COUNT];
+extern const char *const talk_desc[TALK_COUNT];
+extern const char *const mood_names[4];
+/* Causerie d'avant-match : son effet (-1..+2 points sur les attributs du match) depend du contexte (favori,
+ * outsider, derby, moral, serie) et s'use si on la repete. */
+void career_set_talk(Career *c, const Fixture *f, int talk);
+int career_talk(const Career *c);
+int career_talk_effect(const Career *c, const char **reaction);
+/* Lecture tactique : +1 si le style a contre le style b, -1 s'il est contre. */
+int career_style_matchup(int a, int b);
+int career_counter_style(int theirs);
+typedef struct {
+    int valid, my_ov, opp_ov, my_style, opp_style, matchup, counter;
+    int form_pts, form_n, opp_missing;
+    char key_name[NAME_LEN];
+    int key_ov, key_pos;
+    int strength, weakness;            /* 0 attaque, 1 milieu, 2 defense */
+    char advice[96];
+} ScoutReport;
+void career_scout_report(const Career *c, const Fixture *f, ScoutReport *r);
+/* Vestiaire : humeur 0 epanoui .. 3 veut partir ; demande de transfert ; promesse de temps de jeu. */
+int career_player_mood(const Career *c, int slot);
+int career_transfer_requested(const Career *c, int slot);
+void career_promise_time(Career *c, int slot);
+void career_staff_report(Career *c, const int grew[SQUAD_SIZE + RESERVE_SIZE], const int grew_attr[SQUAD_SIZE + RESERVE_SIZE]);
+void career_manager_week(Career *c, const MatchReport *r, const Fixture *f);
+
 #endif

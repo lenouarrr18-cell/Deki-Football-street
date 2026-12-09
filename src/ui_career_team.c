@@ -87,7 +87,7 @@ void squad_update(const InputState *in)
         confirm_slot = -1;
         int r = career_extend_contract(&career, cursor);
         if (r > 0) { ctoast("%s prolonge de 3 ans", p->name); csave(); }
-        else if (r < 0) toast("Le joueur refuse : moral trop bas");
+        else if (r < 0) toast(career_transfer_requested(&career, cursor) ? "Le joueur refuse : il veut partir" : "Le joueur refuse : moral trop bas");
         else toast("Budget insuffisant");
     }
     if (in->start && cursor >= SQUAD_SIZE && p->name[0]) {
@@ -119,6 +119,14 @@ void squad_draw(void)
             render_text(250, 198, 1, GREY, buf);
             snprintf(buf, sizeof buf, "< Entraînement perso : %s >", pc->focus ? attr_names[(pc->focus - 1) % ATTR_COUNT] : "aucun");
             render_text(250, 211, 1, pc->focus ? GOOD : DIM, buf);
+            if (cursor < SQUAD_SIZE) {
+                /* vestiaire (9.0) : humeur liee au temps de jeu */
+                static const unsigned int mood_col[4] = { GOOD, GREY, ACCENT, BAD };
+                int md = career_player_mood(&career, cursor);
+                snprintf(buf, sizeof buf, "Humeur : %s%s", mood_names[md],
+                         career_transfer_requested(&career, cursor) ? " (transfert demandé)" : "");
+                render_text(250, 224, 1, mood_col[md], buf);
+            }
         }
     }
     if (cplayer_mode()) draw_help("Haut/Bas : joueur   Rond : retour");
