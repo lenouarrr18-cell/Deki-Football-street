@@ -1103,6 +1103,9 @@ static void test_fixes_8(void)
         int gk = keeper_of(&m, 0);
         Player *k = &m.players[gk];
         float s0 = attack_dir(&m, 0);
+        /* les autres joueurs loin de la scene (solo_setup les place pres de ce but) */
+        for (int i = 0; i < m.num_players; i++)
+            if (i != gk && m.players[i].role != ROLE_GOALKEEPER) { m.players[i].x = s0 * 6.0f; m.players[i].home_x = m.players[i].x; }
         m.ball.x = k->x + s0 * 4.0f; m.ball.z = k->z; m.ball.y = BALL_RADIUS;
         m.ball.vx = -s0 * 5.0f; m.ball.vz = 0.0f; m.ball.vy = 0.0f;
         m.ball.controller = -1; m.ball.last_team = 0; m.ball.last_was_pass = 1; m.ball.last_kicker = m.human;

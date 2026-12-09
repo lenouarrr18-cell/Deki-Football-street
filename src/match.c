@@ -394,14 +394,41 @@ static int offside_position(const Match *m, int r, float passer_x)
     return qx > second + 0.3f;
 }
 
+static float pressure_on(Match *m, int pi);
+
+/* frottement du ballon au sol (taux de decroissance de sa vitesse, par seconde) selon la surface et la meteo */
+static const float surf_friction[SURFACE_COUNT] = { 1.4f, 1.9f, 1.2f, 1.4f };
+static float fric_mod(const Match *m)
+{
+    float k = m->settings.weather == WEATHER_RAIN ? 0.7f : m->settings.weather == WEATHER_DUST ? 1.15f : 1.0f;
+    if (m->settings.modifiers & MOD_CRAZY_BALL) k *= 0.8f;
+    return k;
+}
+static float ground_friction(const Match *m)
+{
+    int surf = m->settings.surface < SURFACE_COUNT ? m->settings.surface : 0;
+    return surf_friction[surf] * fric_mod(m);
+}
+
 void pass_to_point(Match *m, int pi, int receiver, float tx, float tz, float loft)
 {
     Player *p = &m->players[pi];
     float d = dist2d(p->x, p->z, tx, tz);
     float dx = tx - p->x, dz = tz - p->z;
-    rotate(&dx, &dz, (rnd(m) * 2.0f - 1.0f) * 0.15f * (1.0f - A(p, ATTR_PASS)) * ((p->traits & TRAIT_VISION) ? 0.7f : 1.0f));
-    float power = clampf(d * 1.3f + 4.0f, 7.0f, 17.0f);
+    /* precision selon la qualite (9.0) : un bon passeur met le ballon dans la course et a la bonne vitesse ;
+     * un joueur moyen, surtout presse et sur une longue passe, se trompe de direction et de dosage.
+     * L'ecart suit une loi en cloche (somme de deux tirages) : la plupart des passes sont proches du geste voulu. */
+    float q = A(p, ATTR_PASS);
+    float miss = 1.0f - q;
+    float pr = pressure_on(m, pi);
+    float sigma = (0.01f + 0.45f * miss * miss + 0.05f * miss) * (1.0f + 0.9f * pr) * (0.8f + 0.012f * fminf(d, 30.0f)) *
+                  ((p->traits & TRAIT_VISION) ? 0.7f : 1.0f);
+    rotate(&dx, &dz, (rnd(m) + rnd(m) - 1.0f) * 1.6f * sigma);
+    /* dosage : vitesse au depart = vitesse d'arrivee voulue + perte par frottement sur la distance */
+    float arrive = 5.5f + 2.5f * q;
+    float power = clampf(arrive + ground_friction(m) * d + 0.3f, 6.0f, 22.0f);
     if (loft > 2.0f) power = clampf(d * 0.95f + 3.0f, 6.0f, 15.0f);
+    power *= 1.0f + (rnd(m) + rnd(m) - 1.0f) * (0.04f + 0.3f * miss) * (1.0f + 0.6f * pr);
     /* pas de hors-jeu sur corner, touche ni six metres (8.0) */
     int no_offside = m->setpiece && pi == m->restart_taker &&
                      (m->restart_type == RESTART_CORNER || m->restart_type == RESTART_THROWIN ||
@@ -528,11 +555,20 @@ static float pass_rate_factor(const Match *m, const Player *p)
 /* Ligne de passe vers (tx, tz) : penalite pour chaque adversaire capable de couper le ballon avant
  * qu'il arrive (sa distance a la trajectoire comparee au temps de vol du ballon), et pour le marquage
  * serre du receveur. 0 = ligne libre, environ -6 par adversaire dans la ligne. */
+/* Temps de vol d'une passe au sol de longueur d (dosage moyen de pass_to_point) : v(t) = v0 e^(-r t). */
+static float pass_flight_time(const Match *m, float d)
+{
+    float r = ground_friction(m), va = 6.8f;
+    float v0 = clampf(va + r * d + 0.3f, 6.0f, 22.0f);
+    float x = 1.0f - r * d / v0;
+    return x > 0.05f ? -logf(x) / r : 3.0f;
+}
+
 static float pass_lane(Match *m, int pi, float tx, float tz)
 {
     Player *p = &m->players[pi];
     float dx = tx - p->x, dz = tz - p->z, d = sqrtf(dx * dx + dz * dz) + 0.01f;
-    float v = 0.85f * clampf(d * 1.3f + 4.0f, 7.0f, 17.0f);    /* vitesse moyenne du ballon (pass_to_point) */
+    float v = d / fmaxf(0.1f, pass_flight_time(m, d));    /* vitesse moyenne du ballon (pass_to_point) */
     float pen = 0.0f;
     for (int j = 0; j < m->num_players; j++) {
         Player *o = &m->players[j];
@@ -555,7 +591,7 @@ static void pass_lead(const Match *m, int pi, int r, float *tx, float *tz)
 {
     const Player *p = &m->players[pi], *q = &m->players[r];
     float d = dist2d(p->x, p->z, q->x, q->z);
-    float t = clampf(d / (0.85f * clampf(d * 1.3f + 4.0f, 7.0f, 17.0f)), 0.2f, 0.9f);
+    float t = clampf(pass_flight_time(m, d), 0.2f, 1.4f);
     *tx = clampf(q->x + q->vx * t, -m->hl + 0.8f, m->hl - 0.8f);
     *tz = clampf(q->z + q->vz * t, -m->hw + 0.8f, m->hw - 0.8f);
 }
@@ -590,7 +626,11 @@ int choose_receiver(Match *m, int pi, float dirx, float dirz, int use_cone)
             if (i == m->give_go_from && m->give_go_timer > 0.0f) score += 6.0f;
         }
         /* adversaires dans la ligne de passe ou au marquage du receveur (point vise : course anticipee) */
-        score += pass_lane(m, pi, q->x + q->vx * 0.4f, q->z + q->vz * 0.4f) * (use_cone ? 0.5f : 1.0f);
+        /* l'IA lit le jeu selon la qualite de passe du porteur (9.0) : un bon passeur evite les lignes coupees et
+         * les passes longues risquees ; un joueur moyen tente plus souvent la passe impossible */
+        float read = use_cone ? 0.5f : 0.7f + 0.8f * A(p, ATTR_PASS) + ((p->traits & TRAIT_VISION) ? 0.2f : 0.0f);
+        if (!use_cone) score -= d * 0.25f * (1.0f - A(p, ATTR_PASS));
+        score += pass_lane(m, pi, q->x + q->vx * 0.4f, q->z + q->vz * 0.4f) * read;
         if (score > best_score) { best_score = score; best = i; }
     }
     last_receiver_score = best_score;
@@ -1084,7 +1124,7 @@ static void receiver_meet(const Match *m, int pi, float sp, float *tx, float *tz
     *tx = b->target_x; *tz = b->target_z;
     for (int k = 1; k < 16; k++) {
         float t = 0.1f * (float)k;
-        fr *= 1.0f - 1.4f * 0.1f;   /* frottement moyen du ballon au sol */
+        fr *= 1.0f - ground_friction(m) * 0.1f;   /* frottement du ballon au sol */
         float px = b->x + b->vx * t * (1.0f + fr) * 0.5f, pz = b->z + b->vz * t * (1.0f + fr) * 0.5f;
         if (fabsf(px) > m->hl || fabsf(pz) > m->hw) break;
         if (dist2d(p->x, p->z, px, pz) < sp * t + 0.4f) { *tx = px; *tz = pz; break; }
@@ -1527,16 +1567,15 @@ static int goal_frame_collision(Match *m)
 
 static void update_ball(Match *m, float dt)
 {
-    static const float friction[SURFACE_COUNT] = { 1.4f, 1.9f, 1.2f, 1.4f };
     static const float restitution[SURFACE_COUNT] = { 0.55f, 0.35f, 0.45f, 0.5f };
     Ball *b = &m->ball;
     float hl = m->hl, hw = m->hw;
     int surf = m->settings.surface < SURFACE_COUNT ? m->settings.surface : 0;
     /* meteo et ballon fou : sol glissant sous la pluie (le ballon file, rebondit moins), poussiere qui freine */
-    float fric_k = m->settings.weather == WEATHER_RAIN ? 0.7f : m->settings.weather == WEATHER_DUST ? 1.15f : 1.0f;
+    float fric_k = fric_mod(m);
     float rest_k = m->settings.weather == WEATHER_RAIN ? 0.75f : 1.0f;
     float grav_k = 1.0f;
-    if (m->settings.modifiers & MOD_CRAZY_BALL) { rest_k *= 1.45f; grav_k = 0.75f; fric_k *= 0.8f; }
+    if (m->settings.modifiers & MOD_CRAZY_BALL) { rest_k *= 1.45f; grav_k = 0.75f; }
 
     if (b->receiver_timer > 0.0f) b->receiver_timer -= dt;
     if (b->held_by >= 0) {
@@ -1575,7 +1614,7 @@ static void update_ball(Match *m, float dt)
             }
         } else { b->vy = 0.0f; on_ground = 1; }
     }
-    float k = on_ground ? (1.0f - friction[surf] * fric_k * dt) : (1.0f - 0.1f * dt);
+    float k = on_ground ? (1.0f - surf_friction[surf] * fric_k * dt) : (1.0f - 0.1f * dt);
     b->vx *= k;
     b->vz *= k;
     if (!on_ground) {
@@ -1722,8 +1761,26 @@ static void aerial_duel(Match *m)
             }
         }
     }
-    if (b->y <= 1.35f && spd < 13.0f + 5.0f * A(p, ATTR_CONTROL)) {
+    /* receveur d'une passe aerienne de son equipe, sans adversaire au contact : amorti de la poitrine ou de
+     * la tete selon sa technique (9.0 ; avant, au-dessus de 1,35 m il remettait de la tete ou degageait au
+     * hasard, et la passe etait perdue) */
+    int cushion = 0;
+    if (b->last_was_pass && b->last_team == p->team && b->y <= 2.0f) {
+        float od = 9.0f;
+        for (int j = 0; j < m->num_players; j++) {
+            const Player *o = &m->players[j];
+            if (o->team != p->team && active(o)) od = fminf(od, dist2d(o->x, o->z, p->x, p->z));
+        }
+        float qc = A(p, ATTR_CONTROL);
+        float ok = 0.45f + 0.5f * qc - (b->y > 1.35f ? 0.15f : 0.0f) - (od < 1.5f ? 0.3f * (1.5f - od) / 1.5f : 0.0f) -
+                   0.02f * fmaxf(0.0f, spd - 9.0f);
+        cushion = b->y > 1.35f && rnd(m) < ok;
+        if (!cushion && b->y <= 1.35f) cushion = spd < 13.0f + 5.0f * qc;
+    }
+    if (cushion || (b->y <= 1.35f && spd < 13.0f + 5.0f * A(p, ATTR_CONTROL))) {
         /* amorti de la poitrine : le ballon retombe au pied */
+        if (b->last_was_pass && b->last_team == p->team && b->last_kicker >= 0 && b->last_kicker != best)
+            stats_of(m, b->last_kicker)->passes_ok++;   /* passe aerienne amortie : reussie */
         p->acro_kind = 3;
         p->acro_timer = CHEST_ANIM;
         b->vx = p->vx * 0.8f + sinf(p->face) * 1.0f;
@@ -1759,7 +1816,8 @@ static void aerial_duel(Match *m)
         m->events |= EV_CHANCE;
     } else {
         int r = choose_receiver(m, best, s, 0.0f, 0);
-        if (r >= 0 && rnd(m) < 0.5f) {
+        int own_pass = b->last_was_pass && b->last_team == p->team;
+        if (r >= 0 && (own_pass || rnd(m) < 0.5f)) {
             Player *q = &m->players[r];
             kick(m, best, q->x - p->x, q->z - p->z, fminf(11.0f, 4.0f + dist2d(q->x, q->z, p->x, p->z) * 0.7f), 3.0f);
             b->last_was_pass = 1;
@@ -1936,14 +1994,16 @@ static void resolve_control(Match *m)
          * cote du passeur captait le ballon des la premiere image) */
         {
             float bvx = b->vx, bvz = b->vz, bs = bvx * bvx + bvz * bvz;
-            if (i != m->last_controller && bs > 36.0f && d > 0.25f && ((p->x - b->x) * bvx + (p->z - b->z) * bvz) < -0.15f * sqrtf(bs) * d)
+            if (i != m->last_controller && i != b->receiver && bs > 36.0f && d > 0.25f && ((p->x - b->x) * bvx + (p->z - b->z) * bvz) < -0.15f * sqrtf(bs) * d)
                 continue;
         }
         /* interception : sur une passe adverse, un defenseur attentif allonge la jambe ; un seul essai par
          * defenseur et par passe (avant : un tirage a chaque image, soit 60 essais par seconde) */
         if (b->last_was_pass && b->last_team != p->team && b->y < 0.6f && !(b->inter_mask & (1u << i))) {
             float ir = radius * (1.25f + 0.45f * A(p, ATTR_DEFENSE)) * (p->jockey ? 1.15f : 1.0f);
-            if (d < ir && d >= radius) {
+            /* aussi a portee directe (9.0) : un defenseur colle sur la ligne ne capte plus d'office une passe
+             * appuyee ; il la coupe ou la manque sur un seul essai, puis la recupere si elle meurt dans ses pieds */
+            if (d < ir) {
                 if (interceptor < 0 || d < dist2d(m->players[interceptor].x, m->players[interceptor].z, b->x, b->z))
                     interceptor = i;
                 continue;
@@ -1962,9 +2022,13 @@ static void resolve_control(Match *m)
         float lat = fabsf((p->x - b->x) * b->vz - (p->z - b->z) * b->vx) / vl;
         float ir = CONTROL_RADIUS * (0.85f + 0.3f * A(p, ATTR_CONTROL)) * (1.25f + 0.45f * A(p, ATTR_DEFENSE));
         float closeness = clampf(1.15f - lat / (ir + 0.01f), 0.25f, 1.0f);
-        float chance = (0.35f + 0.45f * A(p, ATTR_DEFENSE)) * skill(m, p->team) * closeness;
+        /* passe precise et appuyee d'un bon passeur : plus dure a couper */
+        float qp = b->last_kicker >= 0 ? A(&m->players[b->last_kicker], ATTR_PASS) : 0.5f;
+        float chance = (0.35f + 0.45f * A(p, ATTR_DEFENSE)) * skill(m, p->team) * closeness *
+                       (1.6f - 1.1f * qp) * clampf(1.25f - 0.025f * spd, 0.6f, 1.1f);
         if (rnd(m) < chance) {
             stats_of(m, interceptor)->interceptions++;
+            m->q_inter[1 - p->team]++;
             highlight(m, HL_INTERCEPT, interceptor);
             if (rnd(m) < clean) {
                 b->controller = interceptor;
@@ -2057,16 +2121,27 @@ static void resolve_control(Match *m)
         float spd = sqrtf(b->vx * b->vx + b->vz * b->vz);
         Player *c = &m->players[b->controller];
         float limit = 11.0f + 6.0f * A(c, ATTR_CONTROL);
+        int pk = b->last_kicker, pwas = b->last_was_pass && b->last_team == c->team;
         if (b->controller != m->last_controller && (try_volley(m, b->controller) || try_first_time(m, b->controller))) {
+            /* passe jouee en une touche par le coequipier : elle est reussie (9.0 ; avant, non comptee) */
+            if (pwas && pk >= 0 && pk != b->controller) stats_of(m, pk)->passes_ok++;
             b->controller = -1;
         } else if (spd > limit && b->last_team != c->team) {
+            m->q_deflect[c->team]++;
             deflect_ball(m, b->controller);
             b->controller = -1;
-        } else if (spd > limit + 4.0f && b->controller != m->last_controller) {
-            /* passe trop appuyee : premiere touche longue */
-            deflect_ball(m, b->controller);
-            b->vx *= 0.7f; b->vz *= 0.7f;
-            b->controller = -1;
+        } else if (b->controller != m->last_controller && b->last_team == c->team && b->last_kicker != b->controller) {
+            /* qualite de la premiere touche (9.0) : un ballon rapide, un receveur presse ou un sol mouille font
+             * rater le controle d'un joueur moyen ; un bon technicien amortit presque tout */
+            float qc = A(c, ATTR_CONTROL);
+            float bad = (spd - (3.5f + 15.0f * qc)) * 0.06f + pressure_on(m, b->controller) * 0.25f * (1.0f - qc) +
+                        (m->settings.weather == WEATHER_RAIN ? 0.04f : 0.0f) - ((c->traits & TRAIT_DRIBBLER) ? 0.03f : 0.0f);
+            if (rnd(m) < clampf(bad, 0.0f, 0.7f)) {
+                m->q_heavy[c->team]++;
+                deflect_ball(m, b->controller);
+                b->vx *= 0.7f; b->vz *= 0.7f;
+                b->controller = -1;
+            }
         }
     }
     if (b->controller >= 0 && b->controller != m->last_controller && b->controller == m->offside_player &&
