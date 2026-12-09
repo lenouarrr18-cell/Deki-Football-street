@@ -260,3 +260,17 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 | 9.9 | Bureau du coach : trois demandes | réponses, délai de 3 semaines |
 | 9.10 | Finir une saison | bilan de l'ambition, Ballon d'Or |
 | 9.11 | Charger une sauvegarde de carrière 8.0 | chargée sans perte |
+
+### Version 9.1
+
+| # | Test | Attendu |
+|---|---|---|
+| 9.12 | Jouer plusieurs matchs avec fautes | cartons nettement moins fréquents qu'en 9.0 |
+| 9.13 | Faucher par derrière un attaquant seul face au but | carton rouge, « Occasion de but manifeste annulée » au commentaire |
+| 9.14 | Même faute dans la surface, tacle debout | penalty et carton jaune seulement |
+| 9.15 | Avantage accordé, puis perdre le ballon tout de suite | l'arbitre revient à la faute |
+| 9.16 | Regarder les joueurs sans ballon | la tête suit le ballon ; le porteur lève la tête par moments |
+| 9.17 | Passe vers un coéquipier, regarder le receveur | bras écartés, appuis fléchis avant le contrôle |
+| 9.18 | Carrière manager, après un match | conférence de presse : question liée au résultat, trois tons, effets affichés |
+| 9.19 | Après un nul, ton Ambitieux, puis perdre le match suivant | « Promesse non tenue » au début de la conférence suivante |
+| 9.20 | Carrière joueur, rester sur le banc puis répondre Exigeant | confiance du coach en baisse, envie de départ |

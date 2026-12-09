@@ -1123,7 +1123,7 @@ static void draw_modes_menu(float dt)
 {
     char buf[64];
     draw_backdrop(dt);
-    draw_screen_title("MODES DE JEU", "Nouveautés 9.0");
+    draw_screen_title("MODES DE JEU", "Nouveautés 9.1");
     draw_panel(12, 44, 200, 196);
     for (int i = 0; i < MODE_COUNT; i++) {
         int y = 52 + i * 17;

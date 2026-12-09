@@ -81,6 +81,9 @@
 | 77 | 9.0 (dév.) | Annonce du temps additionnel tronquée | message trop long pour le tampon | message raccourci | corrigé (compilation stricte) |
 | 78 | 9.0 (dév.) | Lecture de mémoire hors portée au refus d'une prolongation | bandeau pointant vers un texte sur la pile | texte copié | corrigé (ASan) |
 | 79 | 9.0 (dév.) | Rapport adverse transparent sur l'avant-match | fenêtre sans fond opaque | fond opaque | corrigé (vu sur les captures) |
+| 80 | 9.0 | Trop de cartons (une faute sur trois), rouges au hasard | barème de cartons trop sévère | barème revu, rouge réservé aux occasions de but manifestes et aux fautes graves | corrigé (9.1, `gameplay-stats.sh`) |
+| 81 | 9.0 | Avantage définitif même si l'équipe perdait le ballon aussitôt | aucune attente de l'arbitre | retour à la faute dans les 3 s | corrigé (9.1, `sim_test`) |
+| 82 | 9.1 (dév.) | Aperçu des animations : joueurs en léger déséquilibre | état de chute à 0 au lieu de -1 dans l'outil | initialisé à « aucun » | corrigé (vu sur l'aperçu `preview` vue 5) |
 
 Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) [`refonte-5.0.md`](refonte-5.0.md) (5.0) [`competitif-6.0.md`](competitif-6.0.md) (6.0), [`version-7.0.md`](version-7.0.md) (7.0) et [`version-8.0.md`](version-8.0.md) (8.0).
 
