@@ -49,6 +49,7 @@ void training_update(const InputState *in);  void training_draw(void);
 void progress_update(const InputState *in);  void progress_draw(void);
 void shop_update(const InputState *in);      void shop_draw(void);
 void drills_update(const InputState *in);    void drills_draw(void);
+void ambition_update(const InputState *in);  void ambition_draw(void);   /* 9.0 */
 /* Atelier joue : lance le petit match ; drill_finished() est appele a la fin. */
 void drill_start(int drill);
 extern int drill_active;

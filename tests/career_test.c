@@ -417,6 +417,36 @@ static void test_manager(const ClubData *db)
            talk_names[best_t], best_e, sr.key_name);
 }
 
+/* 9.0 : carriere joueur approfondie */
+static void test_player_depth(const ClubData *db)
+{
+    PlayerData av;
+    memset(&av, 0, sizeof av);
+    snprintf(av.name, NAME_LEN, "Test");
+    av.number = 9; av.position = POS_ATT; av.age = 18;
+    for (int a = 0; a < ATTR_COUNT; a++) av.attr[a] = 58;
+    career_new_player(&c, &av, 1, 99u);
+    (void)db;
+    CHECK(career_ambition_open(&c), "ambition : doit etre ouverte en debut de saison");
+    CHECK(career_ambition_target(&c, AMB_GOALS) >= 5, "ambition buteur : objectif %d", career_ambition_target(&c, AMB_GOALS));
+    CHECK(career_set_ambition(&c, AMB_GOALS) == 1, "ambition non enregistree");
+    CHECK(!career_ambition_open(&c) && career_set_ambition(&c, AMB_RATING) == 0, "ambition modifiable deux fois");
+    char out[96];
+    int r1 = career_request(&c, 0, out, sizeof out);
+    CHECK(r1 >= 0 && out[0], "demande au coach sans reponse");
+    CHECK(career_request(&c, 1, out, sizeof out) == -1, "delai entre deux demandes non respecte");
+    int pts0 = c.attr_points, pop0 = c.popularity;
+    play_season(0, 8.4f);
+    CHECK(c.ext.amb_result == 1 || c.ext.amb_result == 2, "ambition non evaluee en fin de saison");
+    CHECK(c.ext.bdo_rank > 0 && c.ext.bdo_best > 0, "Ballon d'Or : pas de classement (%d)", c.ext.bdo_rank);
+    int lead, tot;
+    career_bdo_rank(&c, &lead, &tot);
+    CHECK(lead >= 0 && tot >= 20, "Ballon d'Or : %d joueurs classes", tot);
+    printf("Joueur 9.0 : ambition %s (%s, %d buts), Ballon d'Or %de sur %d, points %d -> %d, popularite %d -> %d\n",
+           ambition_names[AMB_GOALS], c.ext.amb_result == 1 ? "reussie" : "manquee", c.history[c.history_count - 1].goals,
+           c.ext.bdo_rank, tot, pts0, c.attr_points, pop0, c.popularity);
+}
+
 int main(void)
 {
     static ClubData db[DB_CLUBS];
@@ -429,6 +459,7 @@ int main(void)
     test_player_career(db);
     test_legacy(db);
     test_manager(db);
+    test_player_depth(db);
     test_balance(db);
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");

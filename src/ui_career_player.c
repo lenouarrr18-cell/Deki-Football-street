@@ -71,6 +71,112 @@ void progress_draw(void)
     draw_help("X : améliorer / acheter   Rond : retour");
 }
 
+/* ---------- ambitions et coach (9.0) ---------- */
+
+static int amb_list(int out[AMB_COUNT])
+{
+    int n = 0;
+    if (!career_ambition_open(&career)) return 0;
+    for (int a = 1; a < AMB_COUNT; a++) if (career_ambition_allowed(&career, a)) out[n++] = a;
+    return n;
+}
+
+void ambition_update(const InputState *in)
+{
+    int list[AMB_COUNT], na = amb_list(list);
+    menu_move(in, na + REQUEST_COUNT);
+    if (in->back) { back_to_hub(); return; }
+    if (!in->confirm) return;
+    if (cursor < na) {
+        if (career_set_ambition(&career, list[cursor])) {
+            ctoast("Ambition : %s", ambition_names[list[cursor]]);
+            sfx(SFX_MENU_OK);
+            cursor = 0;
+            csave();
+        }
+        return;
+    }
+    char out[96];
+    int r = career_request(&career, cursor - na, out, sizeof out);
+    sfx(r > 0 ? SFX_MENU_OK : SFX_MENU_MOVE);
+    ctoast("%s", out);
+    if (r >= 0) csave();
+}
+
+void ambition_draw(void)
+{
+    char buf[112];
+    int list[AMB_COUNT], na = amb_list(list);
+    draw_panel(8, 8, 464, 252);
+    render_text(20, 14, 2, ACCENT, "Ambitions et coach");
+    int y = 40;
+    if (na) {
+        render_text(20, y, 1, WHITE, "Choisissez l'ambition de la saison (avant la 3e semaine) :");
+        y += 16;
+        for (int i = 0; i < na; i++) {
+            int sel = i == cursor;
+            if (sel) draw_select(16, y - 3, 448, 13);
+            render_text(24, y, 1, sel ? ACCENT : WHITE, ambition_names[list[i]]);
+            career_ambition_text(&career, list[i], buf, sizeof buf);
+            render_text(170, y, 1, sel ? WHITE : DIM, buf);
+            y += 13;
+        }
+    } else {
+        int a = career.ext.ambition;
+        render_text(20, y, 1, DIM, "Ambition de la saison");
+        y += 14;
+        if (a) {
+            static const char *const res[3] = { "en cours", "accomplie !", "manquée" };
+            static const unsigned int rescol[3] = { ACCENT, GOOD, BAD };
+            int rr = career.ext.amb_result % 3;
+            snprintf(buf, sizeof buf, "%s (%s)", ambition_names[a], res[rr]);
+            render_text(24, y, 1, rescol[rr], buf);
+            y += 13;
+            career_ambition_text(&career, a, buf, sizeof buf);
+            render_text(24, y, 1, GREY, buf);
+        } else {
+            render_text(24, y, 1, GREY, "Aucune cette saison : elles se choisissent en début de saison.");
+        }
+        y += 18;
+    }
+    y += 6;
+    render_text(20, y, 1, DIM, career.ext.request_cd ? "Bureau du coach (fermé quelques semaines)" : "Bureau du coach");
+    y += 14;
+    for (int i = 0; i < REQUEST_COUNT; i++) {
+        int row = na + i, sel = row == cursor;
+        if (sel) draw_select(16, y - 3, 220, 13);
+        render_text(24, y, 1, career.ext.request_cd ? DIM : sel ? ACCENT : WHITE, request_names[i]);
+        y += 13;
+    }
+    /* relations et Ballon d'Or (colonne de droite) */
+    int x = 250, ry = y - REQUEST_COUNT * 13 - 14;
+    render_text(x, ry, 1, DIM, "Confiance du coach");
+    draw_bar(x + 120, ry + 1, 90, 7, career.coach / 100.0f, career.coach >= 60 ? GOOD : career.coach >= 35 ? ACCENT : BAD);
+    render_text(x, ry + 13, 1, DIM, "Popularité");
+    draw_bar(x + 120, ry + 14, 90, 7, career.popularity / 100.0f, ACCENT);
+    const PlayerCareer *pc = &career.pc[career.club][career.avatar];
+    render_text(x, ry + 26, 1, DIM, "Moral");
+    draw_bar(x + 120, ry + 27, 90, 7, pc->morale / 100.0f, pc->morale >= 60 ? GOOD : pc->morale >= 35 ? ACCENT : BAD);
+    int lead, tot, rank = career_bdo_rank(&career, &lead, &tot);
+    int by = y + 12;
+    render_rect(20, by - 6, 440, 1, ui_alpha(WHITE, 50));
+    render_text(20, by, 1, ACCENT, "Ballon d'Or africain");
+    if (rank) snprintf(buf, sizeof buf, "Classement provisoire : %de sur %d joueurs", rank, tot);
+    else snprintf(buf, sizeof buf, "Pas encore classé (3 matchs minimum)");
+    render_text(20, by + 14, 1, rank && rank <= 10 ? GOOD : WHITE, buf);
+    if (lead >= 0) {
+        const PlayerData *lp = career_player_c(&career, lead);
+        snprintf(buf, sizeof buf, "En tête : %s (%s)", lp->name, career.clubs[lead / SQUAD_SIZE].name);
+        render_text(20, by + 27, 1, GREY, buf);
+    }
+    snprintf(buf, sizeof buf, "Meilleur classement : %s   Ballons d'Or : %d",
+             career.ext.bdo_best ? "" : "aucun", career.ext.bdo_wins);
+    if (career.ext.bdo_best) snprintf(buf, sizeof buf, "Meilleur classement : %de   Ballons d'Or : %d", career.ext.bdo_best,
+                                      career.ext.bdo_wins);
+    render_text(20, by + 40, 1, DIM, buf);
+    draw_help("X : choisir / demander   Rond : retour");
+}
+
 /* ---------- boutique ---------- */
 
 void shop_update(const InputState *in)

@@ -379,6 +379,7 @@ void career_story_week(Career *c, const MatchReport *r, const Fixture *f)
 {
     int result = r->winner == 0 ? 0 : r->winner < 0 ? 1 : 2;
     career_manager_week(c, r, f);
+    career_player_week(c, r);
     int opp_ov = career_club_overall(c, f->opp), my_ov = career_club_overall(c, c->club);
     if (c->mode == CAREER_TEAM) {
         int exp_win = my_ov >= opp_ov + 3, exp_loss = opp_ov >= my_ov + 3;

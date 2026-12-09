@@ -403,6 +403,15 @@ static void career_captures(const char *dir, InputState *in)
     shot(dir, "carriere_joueur_avant_match", in, 3);
     go(SCREEN_CAREER_PROGRESS); cursor = 0;
     shot(dir, "carriere_joueur_progression", in, 3);
+    go(SCREEN_CAREER_AMBITION); cursor = 0;
+    shot(dir, "carriere_joueur_ambitions", in, 12);
+    {
+        int wk = career.week;
+        career.week = 0;
+        cursor = 1;
+        shot(dir, "carriere_joueur_ambitions_choix", in, 12);
+        career.week = (uint8_t)wk;
+    }
     go(SCREEN_CAREER_TRAINING); cursor = 0;
     shot(dir, "carriere_joueur_ateliers", in, 3);
     go(SCREEN_CAREER_SHOP); cursor = 0;

@@ -19,7 +19,7 @@
 #include <stdint.h>
 #include "data.h"
 
-#define CAREER_VERSION 2
+#define CAREER_VERSION 3          /* 3 : bloc ext (9.0), les sauvegardes 2 sont converties */
 #define WORLD_CLUBS DB_CLUBS        /* 40 */
 #define DIV_CLUBS 8
 #define DIVISIONS TIER_COUNT        /* 5 */
@@ -117,6 +117,13 @@ typedef struct {
     uint8_t opp, comp, gf, ga, pens, home, pad[2];   /* pens : 0, 1 gagnes, 2 perdus */
 } MatchRecord;
 
+/* 9.0 : carriere joueur approfondie (ajoute en fin de structure, sauvegarde version 3). */
+typedef struct {
+    uint8_t ambition, amb_target, amb_result, request_cd;   /* amb_result : 0 en cours, 1 reussie, 2 manquee */
+    uint8_t bdo_rank, bdo_best, bdo_wins, transfer_wish;    /* classement du Ballon d'Or africain (0 = aucun) */
+    uint8_t requests, pad[3];
+} CareerExt;                /* 12 octets */
+
 typedef struct {
     /* --- etat general --- */
     uint8_t mode, difficulty, phase, week;
@@ -169,6 +176,7 @@ typedef struct {
     Message inbox[INBOX_SIZE];
     SeasonRecord history[HISTORY_MAX];
     MatchRecord results[SEASON_WEEKS];
+    CareerExt ext;                                  /* 9.0 */
 } Career;
 
 /* Prochain match du club du joueur. */
@@ -368,5 +376,24 @@ int career_transfer_requested(const Career *c, int slot);
 void career_promise_time(Career *c, int slot);
 void career_staff_report(Career *c, const int grew[SQUAD_SIZE + RESERVE_SIZE], const int grew_attr[SQUAD_SIZE + RESERVE_SIZE]);
 void career_manager_week(Career *c, const MatchReport *r, const Fixture *f);
+
+/* ---------- carriere joueur approfondie (career_manager.c, 9.0) ---------- */
+typedef enum { AMB_NONE, AMB_STARTER, AMB_GOALS, AMB_RATING, AMB_TROPHY, AMB_NATIONAL, AMB_BDO, AMB_COUNT } Ambition;
+extern const char *const ambition_names[AMB_COUNT];
+/* Ambition de la saison : a choisir avant la 3e semaine ; recompense ou deception en fin de saison. */
+int career_ambition_open(const Career *c);
+int career_ambition_allowed(const Career *c, int amb);
+int career_set_ambition(Career *c, int amb);
+int career_ambition_target(const Career *c, int amb);
+const char *career_ambition_text(const Career *c, int amb, char *buf, int n);   /* objectif et progression */
+/* Demandes au coach : 0 plus de temps de jeu, 1 augmentation, 2 transfert. Renvoie 1 accepte, 0 refuse,
+ * -1 trop tot (une demande toutes les 3 semaines). Le texte de la reponse est ecrit dans out. */
+#define REQUEST_COUNT 3
+extern const char *const request_names[REQUEST_COUNT];
+int career_request(Career *c, int kind, char *out, int n);
+/* Ballon d'Or africain : rang de l'avatar parmi tous les joueurs du monde (1 = premier), meneur (code). */
+int career_bdo_rank(const Career *c, int *leader_code, int *total);
+void career_player_week(Career *c, const MatchReport *r);
+void career_player_season(Career *c);
 
 #endif

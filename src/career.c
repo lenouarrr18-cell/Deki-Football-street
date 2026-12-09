@@ -4,11 +4,13 @@
  */
 #include <math.h>
 #include <string.h>
+#include <stddef.h>
 #include <stdio.h>
 #include "career_internal.h"
 
 /* Taille fixe : toute modification de la structure doit changer CAREER_VERSION (et ce controle). */
-typedef char check_career_size[(sizeof(Career) == 23256) ? 1 : -1];
+typedef char check_career_size[(sizeof(Career) == 23268) ? 1 : -1];
+typedef char check_career_v2[(offsetof(Career, ext) == 23256) ? 1 : -1];   /* taille de la version 2 */
 typedef char check_career_fits[(sizeof(Career) < 0xFFFF) ? 1 : -1];
 typedef char check_pc_size[(sizeof(PlayerCareer) == 20 && sizeof(ClubState) == 20) ? 1 : -1];
 
@@ -1109,6 +1111,7 @@ static void season_end(Career *c, WeekSummary *ws)
     if (c->mode == CAREER_PLAYER) {
         c_national_selection(c);
         h->intl = c->national ? 1 : 0;
+        career_player_season(c);
         c_player_offers(c);
         if (c->national) { c->phase = PHASE_INTL; c->intl_round = 0; c->intl_alive = 1; }
     } else if (c->president < 15) {
@@ -1208,6 +1211,7 @@ static void season_start(Career *c)
         s->cup_alive = 0;
     }
     c_season_reset_stats(c);
+    c->ext.ambition = AMB_NONE; c->ext.amb_result = 0; c->ext.transfer_wish = 0; c->ext.request_cd = 0;
     int t[DIV_CLUBS];
     c_div_clubs(c, c_user_division(c), t);
     for (int i = DIV_CLUBS - 1; i > 0; i--) { int j = c_irand(&c->seed, 0, i); int x = t[i]; t[i] = t[j]; t[j] = x; }

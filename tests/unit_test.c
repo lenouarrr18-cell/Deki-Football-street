@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
 #include "../src/savefmt.h"
 #include "../src/synth.h"
 
@@ -169,6 +170,17 @@ static void test_career_save(void)
     bad.cs[3].division = 4;    /* une division a 9 clubs */
     n = career_serialize(&bad, buf, sizeof buf);
     CHECK(career_deserialize(&d, buf, n) == 0, "carriere incoherente acceptee");
+    /* carriere de la version 2 (8.x, sans bloc ext) : relue telle quelle, bloc ext a zero (9.0) */
+    {
+        static unsigned char v2[CAREER_MAX_BYTES];
+        static Career src;
+        src = c;
+        src.ext.ambition = 3; src.ext.bdo_best = 7;
+        int vn = blob_pack(v2, sizeof v2, 2, &src, (int)offsetof(Career, ext));
+        CHECK(career_deserialize(&d, v2, vn) == 1, "carriere v2 refusee");
+        CHECK(memcmp(&d, &c, offsetof(Career, ext)) == 0, "carriere v2 mal relue");
+        CHECK(d.ext.ambition == 0 && d.ext.bdo_best == 0, "bloc ext non remis a zero");
+    }
     /* carriere de l'ancienne version (v1) : convertie a la lecture */
     {
         static unsigned char old[SAVE_HEADER_BYTES + 2984];

@@ -526,7 +526,7 @@ int main(void)
     presses(K_DOWN, 6); press(K_X);               /* valider */
     CHECK(screen == SCREEN_CAREER_HUB, "hub carriere joueur (%d)", screen);
     visit_hub();
-    cursor = 5; press(K_X);                       /* entrainement : atelier joue */
+    cursor = 6; press(K_X);                       /* entrainement : atelier joue (apres Ambitions) */
     CHECK(screen == SCREEN_CAREER_TRAINING, "ateliers");
     press(K_X);
     CHECK(screen == SCREEN_MATCH && career_in_drill(), "atelier lance");

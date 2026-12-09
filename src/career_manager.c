@@ -362,3 +362,259 @@ void career_manager_week(Career *c, const MatchReport *r, const Fixture *f)
     talk_after_match(c, r);
     dressing_room_week(c, r);
 }
+
+/* ======================================================================================================
+ * Carriere joueur approfondie (9.0) : ambition de saison, demandes au coach, Ballon d'Or africain.
+ * ====================================================================================================== */
+
+const char *const ambition_names[AMB_COUNT] = {
+    "Aucune", "Titulaire indiscutable", "Buteur", "Régularité", "Soulever un trophée", "Porter le maillot national",
+    "Top 10 du Ballon d'Or",
+};
+const char *const request_names[REQUEST_COUNT] = { "Plus de temps de jeu", "Une augmentation", "Un transfert" };
+
+static const PlayerData *avatar_c(const Career *c) { return &c->clubs[c->club].squad[c->avatar]; }
+static const PlayerCareer *avatar_pc(const Career *c) { return &c->pc[c->club][c->avatar]; }
+
+int career_ambition_open(const Career *c)
+{
+    return c->mode == CAREER_PLAYER && c->phase == PHASE_SEASON && c->week <= 2 && c->ext.ambition == AMB_NONE;
+}
+
+int career_ambition_allowed(const Career *c, int amb)
+{
+    if (amb <= AMB_NONE || amb >= AMB_COUNT) return 0;
+    if (amb == AMB_GOALS && avatar_c(c)->position == POS_GK) return 0;   /* un gardien vise la regularite */
+    return 1;
+}
+
+int career_ambition_target(const Career *c, int amb)
+{
+    int d = c_user_division(c);
+    switch (amb) {
+    case AMB_GOALS: {
+        int pos = avatar_c(c)->position;
+        return pos == POS_ATT ? 5 + d / 2 : pos == POS_MID ? 3 + d / 3 : 2;
+    }
+    case AMB_RATING: return 70;              /* moyenne de 7,0 */
+    case AMB_STARTER: return 70;             /* 70 % des matchs joues, statut de titulaire */
+    case AMB_BDO: return 10;
+    default: return 1;
+    }
+}
+
+int career_set_ambition(Career *c, int amb)
+{
+    if (!career_ambition_open(c) || !career_ambition_allowed(c, amb)) return 0;
+    c->ext.ambition = (uint8_t)amb;
+    c->ext.amb_target = (uint8_t)career_ambition_target(c, amb);
+    c->ext.amb_result = 0;
+    career_message(c, MSG_INFO, "Ambition de la saison : %s. Le vestiaire vous attend au tournant.", ambition_names[amb]);
+    return 1;
+}
+
+static int season_played_pct(const Career *c)
+{
+    int club_matches = c->result_count > 0 ? c->result_count : 1;
+    return c_clamp(100 * avatar_pc(c)->s_matches / club_matches, 0, 100);
+}
+
+const char *career_ambition_text(const Career *c, int amb, char *buf, int n)
+{
+    const PlayerCareer *pc = avatar_pc(c);
+    int t = c->ext.ambition == amb ? c->ext.amb_target : career_ambition_target(c, amb);
+    float avg = career_avg_rating(pc);
+    int rank = 0;
+    switch (amb) {
+    case AMB_STARTER:
+        snprintf(buf, (size_t)n, "%d %% des matchs, statut titulaire (%d %%, %s)", t, season_played_pct(c),
+                 status_names[c->status % STATUS_COUNT]);
+        break;
+    case AMB_GOALS: snprintf(buf, (size_t)n, "Marquer %d buts en championnat et coupe (%d)", t, pc->s_goals); break;
+    case AMB_RATING: snprintf(buf, (size_t)n, "Moyenne de 7,0 sur la saison (%.1f)", avg); break;
+    case AMB_TROPHY: snprintf(buf, (size_t)n, "Gagner le championnat ou la coupe"); break;
+    case AMB_NATIONAL: snprintf(buf, (size_t)n, "Être appelé en sélection en fin de saison"); break;
+    case AMB_BDO:
+        rank = career_bdo_rank(c, NULL, NULL);
+        if (rank) snprintf(buf, (size_t)n, "Finir dans les 10 premiers du Ballon d'Or (%de)", rank);
+        else snprintf(buf, (size_t)n, "Finir dans les 10 premiers du Ballon d'Or (non classé)");
+        break;
+    default: snprintf(buf, (size_t)n, "Aucune ambition choisie"); break;
+    }
+    return buf;
+}
+
+/* ---------- Ballon d'Or africain ---------- */
+
+static int bdo_score(const Career *c, int world, int slot)
+{
+    const PlayerCareer *pc = &c->pc[world][slot];
+    if (pc->s_matches < 3) return -1;
+    int avg10 = pc->s_rating / pc->s_matches;                 /* note moyenne en dixiemes */
+    int div = c->cs[world].division;
+    int s = avg10 * 4 + pc->s_goals * 9 + pc->s_assists * 6 + pc->s_motm * 10 + div * 40 + pc->s_matches * 2;
+    if (career_league_position(c, world) == 1) s += 25;
+    return s;
+}
+
+int career_bdo_rank(const Career *c, int *leader_code, int *total)
+{
+    int me = bdo_score(c, c->club, c->avatar), rank = 1, best = -1, bc = -1, n = 0;
+    for (int w = 0; w < WORLD_CLUBS; w++)
+        for (int k = 0; k < SQUAD_SIZE; k++) {
+            int s = bdo_score(c, w, k);
+            if (s < 0) continue;
+            n++;
+            if (s > best) { best = s; bc = w * SQUAD_SIZE + k; }
+            if (!(w == c->club && k == c->avatar) && s > me) rank++;
+        }
+    if (leader_code) *leader_code = bc;
+    if (total) *total = n;
+    return c->mode == CAREER_PLAYER && me >= 0 ? rank : 0;
+}
+
+/* ---------- demandes au coach ---------- */
+
+int career_request(Career *c, int kind, char *out, int n)
+{
+    if (c->mode != CAREER_PLAYER || c->phase != PHASE_SEASON || kind < 0 || kind >= REQUEST_COUNT) {
+        snprintf(out, (size_t)n, "Pas de rendez-vous possible maintenant.");
+        return -1;
+    }
+    if (c->ext.request_cd) {
+        snprintf(out, (size_t)n, "Le coach vous a déjà reçu : revenez dans %d semaine%s.", c->ext.request_cd,
+                 c->ext.request_cd > 1 ? "s" : "");
+        return -1;
+    }
+    c->ext.request_cd = 3;
+    c->ext.requests++;
+    const PlayerData *av = avatar_c(c);
+    PlayerCareer *pc = &c->pc[c->club][c->avatar];
+    float avg = career_avg_rating(pc);
+    int ok = 0;
+    switch (kind) {
+    case 0: {
+        /* le coach ecoute un joueur qui brille quand il joue ; il n'aime pas qu'on reclame sans resultat */
+        float chance = 0.25f + 0.006f * (float)c->coach + (avg >= 7.0f ? 0.25f : avg >= 6.5f ? 0.1f : -0.15f);
+        if (c->status >= STATUS_KEY) chance = 0.0f;
+        ok = c_frand(&c->seed) < chance;
+        if (c->status >= STATUS_KEY) snprintf(out, (size_t)n, "« Tu joues déjà tout, concentre-toi sur le terrain. »");
+        else if (ok) {
+            c->coach = (uint8_t)c_clamp(c->coach + 10, 0, 100);
+            c->status = (uint8_t)career_status_of(c->coach);
+            snprintf(out, (size_t)n, "« D'accord, tu auras ta chance. À toi de la saisir. »");
+        } else {
+            c->coach = (uint8_t)c_clamp(c->coach - 6, 0, 100);
+            c->status = (uint8_t)career_status_of(c->coach);
+            snprintf(out, (size_t)n, "« Montre-moi d'abord à l'entraînement. » Le coach est agacé.");
+        }
+        break;
+    }
+    case 1: {
+        int deserved = c->popularity >= 45 && c->coach >= 60 && avg >= 6.6f;
+        ok = deserved && c_frand(&c->seed) < 0.75f;
+        if (ok) {
+            int32_t raise = c->wage / 5 + 10;
+            c->wage += raise;
+            pc->wage = (uint16_t)c_clamp((int)c->wage, 0, 65535);
+            pc->morale = (uint8_t)c_clamp(pc->morale + 8, 0, 100);
+            snprintf(out, (size_t)n, "Le président accepte : +%ld F par semaine !", (long)raise);
+        } else {
+            c->coach = (uint8_t)c_clamp(c->coach - 3, 0, 100);
+            pc->morale = (uint8_t)c_clamp(pc->morale - 5, 0, 100);
+            snprintf(out, (size_t)n, deserved ? "Le président refuse : les caisses sont vides."
+                                              : "Refus : il faudra d'abord briller davantage.");
+        }
+        break;
+    }
+    case 2: {
+        c->coach = (uint8_t)c_clamp(c->coach - 8, 0, 100);
+        c->status = (uint8_t)career_status_of(c->coach);
+        c->ext.transfer_wish = 1;
+        if (career_window_open(c)) {
+            c_player_offers(c);
+            int t = 0;
+            for (int i = 0; i < c->offer_count; i++) t += c->offers[i].kind == OFFER_TRANSFER;
+            ok = t > 0;
+            snprintf(out, (size_t)n, ok ? "Votre agent a reçu %d offre%s : voyez la rubrique Offres."
+                                        : "Aucun club ne s'est manifesté pour l'instant.", t, t > 1 ? "s" : "");
+        } else {
+            snprintf(out, (size_t)n, "Le club écoutera les offres au prochain mercato. Le coach fait la tête.");
+        }
+        break;
+    }
+    }
+    (void)av;
+    career_message(c, MSG_AGENT, "Demande au coach (%s) : %s", request_names[kind], out);
+    return ok;
+}
+
+/* ---------- semaine et saison ---------- */
+
+void career_player_week(Career *c, const MatchReport *r)
+{
+    (void)r;
+    if (c->mode != CAREER_PLAYER) return;
+    if (c->ext.request_cd) c->ext.request_cd--;
+    /* le classement du Ballon d'Or se commente a mi-saison */
+    if (c->week == SEASON_WEEKS / 2) {
+        int lead, tot, rank = career_bdo_rank(c, &lead, &tot);
+        if (rank && rank <= 10)
+            career_message(c, MSG_PRESS, "Ballon d'Or africain : vous êtes %de à mi-saison. Le continent vous regarde.", rank);
+        else if (lead >= 0)
+            career_message(c, MSG_PRESS, "Ballon d'Or africain : %s mène la course à mi-saison.", career_player_c(c, lead)->name);
+    }
+}
+
+static int ambition_met(const Career *c)
+{
+    const PlayerCareer *pc = avatar_pc(c);
+    const SeasonRecord *h = c->history_count ? &c->history[c->history_count - 1] : NULL;
+    switch (c->ext.ambition) {
+    case AMB_STARTER: return c->status >= STATUS_STARTER && season_played_pct(c) >= c->ext.amb_target;
+    case AMB_GOALS: return pc->s_goals >= c->ext.amb_target;
+    case AMB_RATING: return pc->s_matches >= 3 && pc->s_rating >= 70 * pc->s_matches;
+    case AMB_TROPHY: return h && (h->league_pos == 1 || h->cup == 3);
+    case AMB_NATIONAL: return c->national != 0;
+    case AMB_BDO: return c->ext.bdo_rank && c->ext.bdo_rank <= 10;
+    default: return 0;
+    }
+}
+
+void career_player_season(Career *c)
+{
+    if (c->mode != CAREER_PLAYER) return;
+    int lead, tot;
+    int rank = career_bdo_rank(c, &lead, &tot);
+    c->ext.bdo_rank = (uint8_t)c_clamp(rank, 0, 255);
+    if (rank && (c->ext.bdo_best == 0 || rank < c->ext.bdo_best)) c->ext.bdo_best = (uint8_t)rank;
+    if (rank == 1) {
+        c->ext.bdo_wins++;
+        c->awards++;
+        c->popularity = (uint8_t)c_clamp(c->popularity + 15, 0, 100);
+        c->attr_points = (uint16_t)(c->attr_points + 4);
+        career_message(c, MSG_AWARD, "BALLON D'OR AFRICAIN ! Vous êtes sacré meilleur joueur du continent !");
+    } else if (rank) {
+        career_message(c, MSG_AWARD, "Ballon d'Or africain : vous terminez %de. Lauréat : %s.", rank,
+                       lead >= 0 ? career_player_c(c, lead)->name : "?");
+    } else if (lead >= 0) {
+        career_message(c, MSG_AWARD, "Ballon d'Or africain : %s est sacré.", career_player_c(c, lead)->name);
+    }
+    if (c->ext.ambition != AMB_NONE && c->ext.amb_result == 0) {
+        int met = ambition_met(c);
+        c->ext.amb_result = met ? 1 : 2;
+        PlayerCareer *pc = &c->pc[c->club][c->avatar];
+        if (met) {
+            c->attr_points = (uint16_t)(c->attr_points + 3);
+            c->xp = (uint16_t)(c->xp + 50);
+            c->popularity = (uint8_t)c_clamp(c->popularity + 8, 0, 100);
+            c->coach = (uint8_t)c_clamp(c->coach + 5, 0, 100);
+            pc->morale = (uint8_t)c_clamp(pc->morale + 15, 0, 100);
+            career_message(c, MSG_AWARD, "Ambition accomplie : %s ! +3 points d'attribut.", ambition_names[c->ext.ambition]);
+        } else {
+            c->popularity = (uint8_t)c_clamp(c->popularity - 4, 0, 100);
+            pc->morale = (uint8_t)c_clamp(pc->morale - 10, 0, 100);
+            career_message(c, MSG_INFO, "Ambition manquée : %s. Il faudra rebondir.", ambition_names[c->ext.ambition]);
+        }
+    }
+}

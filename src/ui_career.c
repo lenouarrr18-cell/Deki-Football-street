@@ -562,7 +562,7 @@ void career_tactics_changed(int mentality, int style)
 
 typedef enum {
     H_NEXT, H_SEASON_END, H_INBOX, H_TABLE, H_SQUAD, H_TACTICS, H_MARKET, H_OFFERS, H_CLUB, H_SCOUT, H_TRAINING,
-    H_PROGRESS, H_SHOP, H_HISTORY, H_RETIRE, H_QUIT, H_COUNT
+    H_PROGRESS, H_AMBITION, H_SHOP, H_HISTORY, H_RETIRE, H_QUIT, H_COUNT
 } HubItem;
 static HubItem hub_items[H_COUNT];
 static int hub_count;
@@ -588,6 +588,7 @@ static void build_hub(void)
             hub_items[hub_count++] = H_TRAINING;
         } else {
             hub_items[hub_count++] = H_PROGRESS;
+            hub_items[hub_count++] = H_AMBITION;
             hub_items[hub_count++] = H_TRAINING;
             hub_items[hub_count++] = H_SHOP;
             hub_items[hub_count++] = H_OFFERS;
@@ -626,6 +627,7 @@ static const char *hub_label(HubItem h)
     case H_PROGRESS:
         if (career.attr_points) { snprintf(buf[k], sizeof buf[k], "%s (%d pts)", TR(S_PROGRESSION), career.attr_points); return buf[k]; }
         return TR(S_PROGRESSION);
+    case H_AMBITION:   return career_ambition_open(&career) ? "Ambitions et coach (!)" : "Ambitions et coach";
     case H_SHOP:       return "Boutique";
     case H_HISTORY:    return "Palmarès";
     case H_RETIRE:     return "Prendre sa retraite";
@@ -679,6 +681,7 @@ static void hub_select(HubItem h)
     case H_TRAINING:   go(SCREEN_CAREER_TRAINING); cursor = 0; sub_cursor = -1; break;
     case H_PROGRESS:   go(SCREEN_CAREER_PROGRESS); cursor = 0; break;
     case H_SHOP:       go(SCREEN_CAREER_SHOP); cursor = 0; break;
+    case H_AMBITION:   go(SCREEN_CAREER_AMBITION); cursor = 0; break;
     case H_HISTORY:    go(SCREEN_CAREER_HISTORY); history_tab = 0; list_scroll = 0; break;
     case H_RETIRE:
         if (!retire_confirm) { retire_confirm = 1; toast("X encore : vous raccrochez les crampons"); break; }
@@ -1540,6 +1543,7 @@ void career_update(const InputState *in, float dt)
     case SCREEN_CAREER_SEASON_END: update_season_end(in); break;
     case SCREEN_CAREER_HISTORY:    update_history(in); break;
     case SCREEN_CAREER_TROPHY:     tv_trophy_update(in, dt); break;
+    case SCREEN_CAREER_AMBITION:   ambition_update(in); break;
     case SCREEN_CAREER_LEGEND:     update_legend(in); break;
     default: break;
     }
@@ -1569,6 +1573,7 @@ void career_draw(float dt)
     case SCREEN_CAREER_EVENT:      draw_event(); break;
     case SCREEN_CAREER_SEASON_END: draw_season_end(); break;
     case SCREEN_CAREER_HISTORY:    draw_history(); break;
+    case SCREEN_CAREER_AMBITION:   ambition_draw(); break;
     case SCREEN_CAREER_LEGEND:     draw_legend(); break;
     default: break;
     }
