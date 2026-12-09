@@ -3,7 +3,7 @@
  * Rasteriseur logiciel minimal : z-buffer, eclairage diffus, meme squelette et memes maillages
  * que le jeu. Produit une planche d'images PPM.
  * Compilation : cc -O2 -Isrc tools/preview.c src/anim.c src/mesh.c src/kit.c src/font.c src/font_data.c -lm -o build-tests/preview
- * Usage : build-tests/preview sortie.ppm [vue]   (vue 0 = trois-quarts, 1 = camera du jeu)
+ * Usage : build-tests/preview sortie.ppm [vue]   (vue 0 = trois-quarts, 1 = camera du jeu, 2 plongeon, 3 coiffures, 4 allures, 5 regard)
  */
 #include <math.h>
 #include <stdio.h>
@@ -210,7 +210,7 @@ static AnimInput base(void)
 {
     AnimInput a;
     memset(&a, 0, sizeof a);
-    a.kick = a.tackle = a.skill = a.dive = a.acro = -1.0f;
+    a.kick = a.tackle = a.skill = a.dive = a.acro = a.stumble = -1.0f;
     a.celebrate = -1;
     a.time = 1.0f;
     return a;
@@ -264,6 +264,19 @@ int main(int argc, char **argv)
             a.speed = spd[k / 4];
             a.phase = (float)(k % 4) * 1.5708f;
             draw_player(&a, 0.0f, 1, 0, 0);
+            continue;
+        }
+        if (view == 5) {
+            /* regard et reception (9.1) : tete qui suit le ballon de la droite vers la gauche du joueur
+             * (2 premieres lignes, ballon au sol puis en l'air), puis montee de la posture de reception */
+            camera((V3){ 0.0f, 1.6f, 3.4f }, (V3){ 0, 0.95f, 0 });
+            ground();
+            a.speed = 0.0f;
+            a.look_w = 1.0f;
+            if (k < 8) { a.look_yaw = -1.6f + (float)(k % 8) * (3.2f / 7.0f); a.look_pitch = k < 4 || k >= 8 ? 0.4f : -0.3f; }
+            else if (k < 12) { a.look_yaw = 0.0f; a.look_pitch = 0.3f; a.receive = (float)(k - 8) / 3.0f; }
+            else { a.speed = 5.0f; a.phase = (float)(k - 12) * 1.5708f; a.look_yaw = 1.2f; a.look_pitch = 0.1f; }
+            draw_player(&a, 0.0f, 2, 0, 0);
             continue;
         }
         float face = view == 1 ? 1.5708f : 0.0f;

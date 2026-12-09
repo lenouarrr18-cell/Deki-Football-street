@@ -82,7 +82,7 @@ static void joint(Mat4 *o, const Mat4 *parent, float x, float y, float z, float 
 /* index 0 = cote gauche (+x), 1 = cote droit (-x) */
 typedef struct {
     float pelvis_x, pelvis_y, pelvis_pitch, pelvis_roll, pelvis_yaw;
-    float torso_lean, torso_twist, torso_roll, head_pitch;
+    float torso_lean, torso_twist, torso_roll, head_pitch, head_yaw;
     float arm_swing[2], arm_abd[2], elbow[2];
     float thigh[2], spread[2], knee[2], ankle[2];
 } Joints;
@@ -814,6 +814,29 @@ static void anim_joints(const AnimInput *in, Joints *jo)
         j.pelvis_y = py;
     }
     if (in->celebrate >= 0) pose_celebrate(&j, in->celebrate, in->celebrate_t);
+    /* 9.1 : posture de reception, puis regard. Les gestes (frappe, tacle, plongeon, chute, celebration)
+     * imposent leur propre regard : le suivi du ballon s'efface pendant ces actions. */
+    float busy = (in->kick >= 0.0f || in->tackle >= 0.0f || in->dive >= 0.0f || in->stumble >= 0.0f ||
+                  in->celebrate >= 0 || in->acro >= 0.0f || in->throwin >= 1.0f || in->keeper_action > 0) ? 1.0f : 0.0f;
+    if (in->receive > 0.0f && busy == 0.0f) {
+        float r = clampf(in->receive, 0.0f, 1.0f);
+        for (int s = 0; s < 2; s++) {
+            j.arm_abd[s] += 0.22f * r;     /* bras ecartes pour l'equilibre */
+            j.elbow[s] += 0.15f * r;
+            j.knee[s] += 0.12f * r;        /* appuis flechis, pret a amortir */
+        }
+        j.pelvis_y -= 0.025f * r;
+        j.torso_lean += 0.06f * r;
+    }
+    if (in->look_w > 0.0f && busy == 0.0f) {
+        float w = clampf(in->look_w, 0.0f, 1.0f);
+        float yaw = clampf(in->look_yaw, -1.9f, 1.9f) * w;
+        /* le cou tourne jusqu'a ~65 degres, le buste prend le reste (jusqu'a ~45 degres) */
+        float neck = clampf(yaw * 0.7f, -1.15f, 1.15f);
+        j.head_yaw += neck;
+        j.torso_twist += clampf(yaw - neck, -0.8f, 0.8f) * 0.8f;
+        j.head_pitch += clampf(in->look_pitch, -0.45f, 0.55f) * w;
+    }
     *jo = j;
 }
 
@@ -827,7 +850,7 @@ static void anim_build(const Joints *jp, Skeleton *out)
 
     joint(&out->bone[B_PELVIS], &root, j.pelvis_x, j.pelvis_y, 0.0f, j.pelvis_yaw, j.pelvis_pitch, j.pelvis_roll);
     joint(&out->bone[B_TORSO], &out->bone[B_PELVIS], 0.0f, 0.06f, 0.0f, j.torso_twist, j.torso_lean, j.torso_roll);
-    joint(&out->bone[B_HEAD], &out->bone[B_TORSO], 0.0f, SK_TORSO, 0.0f, 0.0f, j.head_pitch, 0.0f);
+    joint(&out->bone[B_HEAD], &out->bone[B_TORSO], 0.0f, SK_TORSO, 0.0f, j.head_yaw, j.head_pitch, 0.0f);
     for (int s = 0; s < 2; s++) {
         float sx = s == 0 ? 1.0f : -1.0f;
         /* bras : abduction autour de l'axe avant (z), balancement autour de x */

@@ -56,6 +56,11 @@ typedef struct {
     float back;         /* 0..1 : course arriere (le joueur recule face au jeu) */
     int fade;           /* les poids ci-dessous remplacent shielding / jockey (fondu progressif) */
     float w_shield, w_jockey;
+    /* 9.1 : regard et reception */
+    float look_yaw, look_pitch;   /* direction du ballon dans le repere du joueur (rad) : yaw + vers sa gauche,
+                                   * pitch + vers le bas ; la tete suit, le buste accompagne un peu */
+    float look_w;       /* 0..1 : poids du regard (0 = tete dans l'axe) */
+    float receive;      /* 0..1 : ballon qui arrive vers le joueur (bras ecartes, appuis flechis) */
     const struct Skeleton *pre;   /* squelette deja calcule pour l'image (lissage inertiel), sinon NULL */
 } AnimInput;
 

@@ -658,6 +658,7 @@ static float run_phase[MAX_PLAYERS];
  * melange inertiel des poses (anim_skeleton_ex). */
 typedef struct {
     float speed, accel, face, lean, back, w_shield, w_jockey;
+    float look_yaw, look_pitch, receive;   /* 9.1 : regard lisse, reception */
     int init;
     AnimState st;
 } BodyMotion;
@@ -940,6 +941,37 @@ static AnimInput anim_from_match(const Match *m, int i, float dt, float *face)
     a.dive_height = p->dive_height;
     /* sens du plongeon dans le repere du joueur : +x local = (cos f, -sin f) en monde */
     a.dive_side = p->dive_dir * -sinf(p->face) >= 0.0f ? 1.0f : -1.0f;
+    /* 9.1 : la tete suit le ballon (le porteur leve la tete par moments pour voir le jeu), et le receveur
+     * d'une passe se prepare a la recevoir */
+    {
+        const Ball *b = &m->ball;
+        float f = bm->face, dx = b->x - p->x, dz = b->z - p->z;
+        float lx = dx * cosf(f) - dz * sinf(f), lz = dx * sinf(f) + dz * cosf(f);
+        float hd = sqrtf(dx * dx + dz * dz);
+        float ty = atan2f(lx, lz), tp = atan2f(1.6f - b->y, hd + 0.3f);
+        if (b->controller == i) {
+            /* conduite : coups d'oeil au ballon, puis tete relevee */
+            float scan = 0.5f + 0.5f * sinf(anim_time * 1.7f + (float)i);
+            tp *= 0.35f + 0.5f * scan;
+            ty *= 0.3f;
+        }
+        if (!bm->init || dt > 0.25f) { bm->look_yaw = ty; bm->look_pitch = tp; bm->receive = 0.0f; }
+        else if (dt > 0.0f) {
+            bm->look_yaw = wrap_pi(bm->look_yaw + wrap_pi(ty - bm->look_yaw) * (1.0f - expf(-9.0f * dt)));
+            bm->look_pitch = approach(bm->look_pitch, tp, 9.0f, dt);
+            float rv = 0.0f;
+            if (b->receiver == i && b->controller < 0 && b->held_by < 0) {
+                float bs = sqrtf(b->vx * b->vx + b->vz * b->vz);
+                float ta = bs > 0.5f ? hd / bs : 9.0f;
+                rv = clamp01r(1.0f - (ta - 0.15f) / 0.8f, 0.0f, 1.0f);
+            }
+            bm->receive = approach(bm->receive, rv, 10.0f, dt);
+        }
+        a.look_yaw = bm->look_yaw;
+        a.look_pitch = bm->look_pitch;
+        a.look_w = (m->state == STATE_PLAYING || m->state == STATE_RESTART || m->state == STATE_GOAL) ? 1.0f : 0.6f;
+        a.receive = bm->receive;
+    }
     a.celebrate = -1;
     *face = bm->face;
     if (m->state == STATE_GOAL && m->scorer >= 0 && p->team == m->players[m->scorer].team && p->role == ROLE_FIELD) {
