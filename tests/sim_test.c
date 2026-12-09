@@ -1252,6 +1252,34 @@ static void test_referee_91(void)
     printf("Arbitrage 9.1 verifie : occasion de but manifeste, retour a la faute\n");
 }
 
+/* Coherence des statistiques (10.0) : jamais plus de passes reussies que tentees, ni de tirs cadres que de tirs. */
+static void test_stats_consistency(void)
+{
+    static Match m;
+    int bad = 0, checked = 0;
+    for (int g = 0; g < 18; g++) {
+        MatchSettings s;
+        settings_default(&s);
+        s.team_size = 2 + g % 5;
+        s.goal_type = g % 2 ? GOAL_SMALL : GOAL_HANDBALL;
+        s.duration_min = 2;
+        match_init(&m, &s, NULL, NULL, 1000u + (unsigned)g);
+        m.human = -1;
+        for (int f = 0; f < 60 * 60 * 4 && m.state != STATE_ENDED; f++) match_update(&m, NULL, 1.0f / 60.0f);
+        for (int t = 0; t < 2; t++)
+            for (int k = 0; k < SQUAD_SIZE; k++) {
+                const PlayerStats *st = &m.teams[t].stats[k];
+                checked++;
+                if (st->passes_ok > st->passes || st->shots_on > st->shots) {
+                    if (!bad) printf("  passes %d/%d tirs %d/%d\n", st->passes_ok, st->passes, st->shots_on, st->shots);
+                    bad++;
+                }
+            }
+    }
+    CHECK(bad == 0, "statistiques incoherentes pour %d joueurs sur %d", bad, checked);
+    printf("Statistiques coherentes : %d fiches verifiees\n", checked);
+}
+
 int main(void)
 {
     database_generate(db);
@@ -1282,6 +1310,7 @@ int main(void)
     test_fixes_8();
     test_rules_81();
     test_referee_91();
+    test_stats_consistency();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;

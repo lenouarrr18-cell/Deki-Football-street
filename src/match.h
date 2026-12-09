@@ -253,6 +253,10 @@ typedef struct {
     int throw_live, throw_taker;   /* touche en l'air sans autre contact (but direct interdit) */
     int stop_events;
     int q_inter[2], q_heavy[2], q_deflect[2];  /* mesures : passes interceptees, controles rates (par equipe du passeur) */        /* arrets de jeu de la periode (buts, cartons, fautes, changements) */
+    /* temps forts (10.0) : pression de chaque equipe par tranche du temps reglementaire (possession dans le
+     * camp adverse, tirs) ; la prolongation s'ajoute a la derniere tranche */
+#define MOM_BINS 24
+    float momentum[2][MOM_BINS];
     int goal_count;         /* buts du match dans l'ordre (7.0, ecran d'apres-match) */
     struct { uint8_t team; int8_t squad; uint8_t golden; uint8_t pad; uint16_t sec; } goal_log[MATCH_GOAL_LOG];
 

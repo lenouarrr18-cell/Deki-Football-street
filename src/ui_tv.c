@@ -441,6 +441,11 @@ void tv_draw(float dt)
             if (s0[0]) render_text(48, y + 4, 1, GREY, s0);
             if (s1[0]) render_text(SCR_WIDTH - 48 - render_text_width(s1, 1), y + 4, 1, GREY, s1);
         }
+        /* temps forts (10.0) : premiere periode a la mi-temps, tout le match a la fin */
+        {
+            int mw = 300, mx = (SCR_WIDTH - mw) / 2;
+            ui_momentum(&game, mx, 104, mw, 40, seq == TV_HALF ? 0.5f : 1.0f);
+        }
         int ht = seq == TV_HALF && career_ht_mode();
         int bx = ht ? SCR_WIDTH - 236 : SCR_WIDTH / 2 - 120, bw = ht ? 220 : 240;
         ui_grad(bx - 10, 150, bw + 20, 96, RGBA(6, 10, 28, (int)(215 * k)), RGBA(2, 4, 12, (int)(230 * k)));

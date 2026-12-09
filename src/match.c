@@ -462,6 +462,15 @@ static float pressure_on(Match *m, int pi)
 
 /* Tir vise (§6.2). aim_z : visee laterale de -1 (poteau cote -z) a +1, ou > 1.5 = visee automatique.
  * charge 0..1 : puissance (et hauteur). mode : 0 frappe normale, 1 tir place enroule, 2 pique. */
+/* tranche du temps reglementaire en cours pour les temps forts (10.0) */
+static int mom_bin(const Match *m)
+{
+    float total = (float)m->settings.duration_min * 60.0f;
+    if (m->golden_goal || total <= 0.0f) return MOM_BINS - 1;
+    int b = (int)((total - m->time_left) / total * (float)MOM_BINS);
+    return b < 0 ? 0 : b >= MOM_BINS ? MOM_BINS - 1 : b;
+}
+
 void shoot_aimed(Match *m, int pi, float aim_z, float charge, int mode)
 {
     Player *p = &m->players[pi];
@@ -531,6 +540,7 @@ void shoot_aimed(Match *m, int pi, float aim_z, float charge, int mode)
     m->shot_live = 1;
     m->shot_taker = pi;
     stats_of(m, pi)->shots++;   /* le tir cadre est compte a l'arrivee : but ou arret du gardien */
+    if (!m->so_live) m->momentum[p->team][mom_bin(m)] += 1.5f;
     m->events |= EV_CHANCE;
     highlight(m, mode == 2 ? HL_CHIP : HL_SHOT, pi);
 }
@@ -1895,7 +1905,10 @@ static void aerial_duel(Match *m)
     if (cushion || (b->y <= 1.35f && spd < 13.0f + 5.0f * A(p, ATTR_CONTROL))) {
         /* amorti de la poitrine : le ballon retombe au pied */
         if (b->last_was_pass && b->last_team == p->team && b->last_kicker >= 0 && b->last_kicker != best)
+        {
             stats_of(m, b->last_kicker)->passes_ok++;   /* passe aerienne amortie : reussie */
+            b->last_was_pass = 0;                       /* pas comptee une seconde fois au controle */
+        }
         p->acro_kind = 3;
         p->acro_timer = CHEST_ANIM;
         b->vx = p->vx * 0.8f + sinf(p->face) * 1.0f;
@@ -1937,6 +1950,7 @@ static void aerial_duel(Match *m)
             kick(m, best, q->x - p->x, q->z - p->z, fminf(11.0f, 4.0f + dist2d(q->x, q->z, p->x, p->z) * 0.7f), 3.0f);
             b->last_was_pass = 1;
             b->receiver = r;
+            stats_of(m, best)->passes++;   /* remise de la tete : une passe tentee (10.0) */
         } else {
             kick(m, best, s, (rnd(m) - 0.5f) * 1.2f, 9.0f + 3.0f * A(p, ATTR_POWER), 4.0f);
         }
@@ -2395,6 +2409,7 @@ void keeper_distribute(Match *m, int i, int hand)
     rotate(&b->vx, &b->vz, (rnd(m) - 0.5f) * 0.18f);
     if (fw >= 0 && fx > 0.0f) { b->receiver = fw; b->receiver_timer = 2.5f; b->target_x = tx; b->target_z = tz; }
     b->last_was_pass = 1;
+    stats_of(m, i)->passes++;   /* relance longue : passe tentee (10.0) */
 }
 
 /* Commandes du joueur humain (prereglage A : Carre tir/tacle, Croix passe/jockey, Rond profondeur/pressing,
@@ -3214,6 +3229,15 @@ static void match_step(Match *m, const InputState *in, const InputState *in2, fl
         update_players(m, in, in2, dt);
         if (m->state == STATE_PLAYING && !m->setpiece) update_ball(m, dt);
         so_watch(m, dt);
+        if (!m->so_live && m->state == STATE_PLAYING) {
+            /* temps forts : la possession compte peu dans son camp, beaucoup pres du but adverse */
+            int ow = m->ball.controller >= 0 ? m->players[m->ball.controller].team
+                   : m->ball.held_by >= 0 ? m->players[m->ball.held_by].team : -1;
+            if (ow >= 0) {
+                float depth = m->ball.x * attack_dir(m, ow) / (m->hl + 0.01f);
+                m->momentum[ow][mom_bin(m)] += dt * (0.25f + 1.2f * fmaxf(0.0f, depth));
+            }
+        }
         if (m->so_live) { /* tirs au but : pas de possession */ }
         else if (m->ball.controller >= 0) m->possession[m->players[m->ball.controller].team] += dt;
         else if (m->ball.held_by >= 0) m->possession[m->players[m->ball.held_by].team] += dt;

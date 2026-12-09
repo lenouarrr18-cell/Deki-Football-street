@@ -1685,6 +1685,50 @@ static const char *squad_name(int t, int k)
     return "?";
 }
 
+void ui_momentum(const Match *m, int x, int y, int w, int h, float upto)
+{
+    float v[MOM_BINS], mx = 1.0f;
+    int n = (int)(upto * (float)MOM_BINS + 0.5f);
+    if (n > MOM_BINS) n = MOM_BINS;
+    for (int i = 0; i < MOM_BINS; i++) {
+        /* lissage leger sur les tranches voisines */
+        float a = 0.0f, wsum = 0.0f;
+        for (int k = -1; k <= 1; k++) {
+            int j = i + k;
+            if (j < 0 || j >= n) continue;
+            float wk = k == 0 ? 0.5f : 0.25f;
+            a += wk * (m->momentum[0][j] - m->momentum[1][j]);
+            wsum += wk;
+        }
+        v[i] = wsum > 0.0f ? a / wsum : 0.0f;
+        if (i < n && fabsf(v[i]) > mx) mx = fabsf(v[i]);
+    }
+    int mid = y + h / 2, half = h / 2 - 2;
+    ui_grad(x, y, w, h, RGBA(4, 8, 22, 200), RGBA(2, 4, 12, 210));
+    render_rect(x, mid, w, 1, RGBA(255, 255, 255, 60));
+    render_rect(x + w / 2, y + 2, 1, h - 4, RGBA(255, 255, 255, 40));   /* mi-temps */
+    unsigned int c0 = render_rgb(m->teams[0].shirt), c1 = render_rgb(m->teams[1].shirt);
+    float bw = (float)w / (float)MOM_BINS;
+    for (int i = 0; i < n; i++) {
+        int bh = (int)(fabsf(v[i]) / mx * (float)half + 0.5f);
+        if (bh < 1) continue;
+        int bx = x + (int)((float)i * bw) + 1, bwi = (int)bw - 1 < 1 ? 1 : (int)bw - 1;
+        if (v[i] > 0.0f) render_rect(bx, mid - bh, bwi, bh, c0);
+        else render_rect(bx, mid + 1, bwi, bh, c1);
+    }
+    float total = (float)m->settings.duration_min * 60.0f;
+    for (int g = 0; g < m->goal_count; g++) {
+        float f = total > 0.0f ? (float)m->goal_log[g].sec / total : 1.0f;
+        if (f > upto + 0.01f) continue;
+        if (f > 1.0f) f = 1.0f;
+        int gx = x + (int)(f * (float)(w - 4)), t = m->goal_log[g].team;
+        int gy = t == 0 ? y + 2 : y + h - 7;
+        render_rect(gx, gy, 5, 5, WHITE);
+        render_rect(gx + 1, gy + 1, 3, 3, t == 0 ? c0 : c1);
+    }
+    render_text(x + 4, y + 2, 1, DIM, "Temps forts");
+}
+
 static void draw_result_details(void)
 {
     char buf[64];
@@ -1733,17 +1777,22 @@ static void draw_result_details(void)
     render_text(gx, 45, 1, ACCENT, "BUTS");
     render_rect(gx, 56, 146, 1, RGBA(255, 255, 255, 40));
     if (game.goal_count == 0) render_text(gx, 64, 1, DIM, "Aucun but");
-    for (int g = 0; g < game.goal_count && g < 12; g++) {
+    for (int g = 0; g < game.goal_count && g < 6; g++) {
         int ty = 64 + g * 14, t = game.goal_log[g].team, sec = game.goal_log[g].sec;
         render_rect(gx, ty, 4, 9, render_rgb(game.teams[t].shirt));
         const char *who = game.goal_log[g].squad < 0 ? "c.s.c." : squad_name(t, game.goal_log[g].squad);
         snprintf(buf, sizeof buf, "%d:%02d %.13s%s", sec / 60, sec % 60, who, game.goal_log[g].golden ? " (or)" : "");
         render_text(gx + 8, ty, 1, WHITE, buf);
     }
+    if (game.goal_count > 6) {
+        snprintf(buf, sizeof buf, "+ %d autre%s", game.goal_count - 6, game.goal_count > 7 ? "s" : "");
+        render_text(gx + 8, 64 + 6 * 14, 1, DIM, buf);
+    }
     if (game.shootout) {
         snprintf(buf, sizeof buf, "Tirs au but %d - %d", game.pens[0], game.pens[1]);
-        render_text(gx, 64 + (game.goal_count < 12 ? game.goal_count : 12) * 14 + 4, 1, ACCENT, buf);
+        render_text(gx, 64 + 7 * 14 + 2, 1, ACCENT, buf);
     }
+    ui_momentum(&game, gx, 170, 146, 70, 1.0f);
     draw_help("Carré : résumé   X : continuer");
 }
 

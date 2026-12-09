@@ -71,6 +71,9 @@ void draw_panel(int x, int y, int w, int h);
 unsigned int ui_alpha(unsigned int c, int a);
 unsigned int ui_shade(unsigned int c, int add);
 void ui_grad(int x, int y, int w, int h, unsigned int top, unsigned int bottom);
+/* Courbe des temps forts du match (10.0) : barres au-dessus pour l'equipe 0, en dessous pour l'equipe 1,
+ * buts marques ; upto = part du temps reglementaire a dessiner (0,5 a la mi-temps). */
+void ui_momentum(const Match *m, int x, int y, int w, int h, float upto);
 void ui_hgrad(int x, int y, int w, int h, unsigned int left, unsigned int right);
 void ui_slant(int x, int y, int w, int h, int skew, unsigned int top, unsigned int bottom);
 void draw_window(int x, int y, int w, int h, const char *title);
