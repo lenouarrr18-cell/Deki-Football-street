@@ -12,7 +12,7 @@
 static void setup_wall(Match *m, int team, float x, float z)
 {
     int def = 1 - team;
-    float gx = attack_dir(team) * m->hl;
+    float gx = attack_dir(m, team) * m->hl;
     float dx = gx - x, dz = -z, d = sqrtf(dx * dx + dz * dz);
     float range = (m->has_keeper ? 17.0f : 12.0f) * fmaxf(0.6f, field_scale(m));
     m->wall_n = 0;
@@ -78,12 +78,14 @@ void start_restart(Match *m, RestartType type, int team, float x, float z, int t
         else taker = nearest_of_team(m, team, x, z, 0);
         int want = -1;
         if (type == RESTART_PENALTY) want = designated_taker(m, team, 0);
-        else if (type == RESTART_FREEKICK && x * attack_dir(team) > 0.0f) want = designated_taker(m, team, 1);
+        else if (type == RESTART_FREEKICK && x * attack_dir(m, team) > 0.0f) want = designated_taker(m, team, 1);
         else if (type == RESTART_CORNER) want = designated_taker(m, team, 2);
         if (want >= 0) taker = want;
     }
     m->restart_taker = taker;
+    m->throw_live = 0;
     m->wall_n = 0;
+    if (type == RESTART_FREEKICK || type == RESTART_PENALTY) m->stop_events++;
     if (type == RESTART_FREEKICK) setup_wall(m, team, x, z);
     Ball *b = &m->ball;
     b->vx = b->vy = b->vz = 0.0f;
@@ -116,7 +118,7 @@ void restart_target(Match *m, int i, float *tx, float *tz)
     Player *p = &m->players[i];
     float bx = m->restart_x, bz = m->restart_z;
     int rt = m->restart_team;
-    float s_rt = attack_dir(rt);
+    float s_rt = attack_dir(m, rt);
     if (i == m->restart_taker) {
         /* derriere le ballon, face au but adverse (ou vers le terrain pour une touche) */
         float dx = s_rt, dz = 0.0f;
@@ -149,7 +151,7 @@ void restart_target(Match *m, int i, float *tx, float *tz)
     if (m->restart_type == RESTART_GOALKICK && p->team == rt) { buildup_target(m, i, tx, tz); return; }
     if (m->restart_type == RESTART_CORNER || m->restart_type == RESTART_THROWIN) {
         /* rang du joueur dans son equipe (hors gardien et tireur), du plus offensif au plus defensif */
-        float sp = attack_dir(p->team);
+        float sp = attack_dir(m, p->team);
         int rank = 0, n = 0;
         for (int j = 0; j < m->num_players; j++) {
             const Player *q = &m->players[j];
@@ -203,7 +205,7 @@ void restart_target(Match *m, int i, float *tx, float *tz)
         }
         return;
     }
-    float s = attack_dir(p->team);
+    float s = attack_dir(m, p->team);
     *tx = clampf(p->home_x + bx * 0.5f + (p->team == rt ? s * 2.0f : -s * 1.0f), -m->hl + 1.0f, m->hl - 1.0f);
     *tz = clampf(p->home_z + bz * 0.3f, -m->hw + 0.8f, m->hw - 0.8f);
     if (p->team != rt) {
@@ -244,7 +246,7 @@ void end_restart(Match *m)
     if (t < 0) return;
     Player *p = &m->players[t];
     p->face = atan2f(b->x - p->x, b->z - p->z);
-    if (m->restart_type == RESTART_THROWIN) p->face = atan2f(0.3f * attack_dir(p->team), -signf(b->z));
+    if (m->restart_type == RESTART_THROWIN) p->face = atan2f(0.3f * attack_dir(m, p->team), -signf(b->z));
     begin_setpiece(m);
 }
 
@@ -254,7 +256,7 @@ void end_restart(Match *m)
 /* Orientation permise au tireur : vers le terrain pour une touche ou un corner, vers le but pour un penalty. */
 static void setpiece_face_limit(const Match *m, float *face)
 {
-    float s = attack_dir(m->restart_team);
+    float s = attack_dir(m, m->restart_team);
     float ia, lim;
     switch (m->restart_type) {
     case RESTART_THROWIN:  ia = atan2f(0.0f, -signf(m->restart_z)); lim = 1.35f; break;
@@ -321,6 +323,8 @@ static void throw_release(Match *m, int i)
     b->curl = 0.0f;
     p->kick_anim = 0.0f;
     p->throw_anim = 0.4f;
+    m->throw_live = 1;     /* pas de but direct sur touche (8.1) */
+    m->throw_taker = i;
 }
 
 
@@ -332,7 +336,7 @@ static void penalty_keeper(Match *m)
     Ball *b = &m->ball;
     if (gk < 0 || !m->shot_live) return;
     Player *k = &m->players[gk];
-    float s = attack_dir(m->restart_team);
+    float s = attack_dir(m, m->restart_team);
     float to_goal = b->vx * s;
     if (to_goal < 1.0f) return;
     float t = (s * m->hl - b->x) * s / to_goal;
@@ -368,7 +372,7 @@ static void penalty_keeper(Match *m)
 static void setpiece_ai(Match *m, int i)
 {
     Player *p = &m->players[i];
-    float s = attack_dir(p->team);
+    float s = attack_dir(m, p->team);
     RestartType rt = m->restart_type;
     if (rt == RESTART_PENALTY) {
         if (m->has_keeper) ai_shoot(m, i);
@@ -505,13 +509,13 @@ void setpiece_distances(Match *m)
         int is_wall = 0;
         for (int k = 0; k < m->wall_n; k++) is_wall |= m->wall[k] == i;
         if (ko) {
-            float s = attack_dir(p->team);
+            float s = attack_dir(m, p->team);
             if (p->x * s > -0.3f) p->x = -s * 0.3f;
         }
         if ((p->team != m->restart_team || pen) && !is_wall) {
             float dx = p->x - bx, dz = p->z - bz, d = sqrtf(dx * dx + dz * dz);
             if (d < r) {
-                if (d < 0.01f) { dx = -attack_dir(m->restart_team); dz = 0.0f; d = 1.0f; }
+                if (d < 0.01f) { dx = -attack_dir(m, m->restart_team); dz = 0.0f; d = 1.0f; }
                 p->x = bx + dx / d * r;
                 p->z = bz + dz / d * r;
                 clamp_player(m, p);
@@ -542,7 +546,7 @@ static int so_taker(Match *m, int team, int n)
 static void so_next(Match *m)
 {
     int t = m->so_team;
-    float gx = attack_dir(t) * m->hl;
+    float gx = attack_dir(m, t) * m->hl;
     m->so_kicked = 0;
     m->so_timer = 0.0f;
     m->shot_live = 0;
@@ -552,7 +556,7 @@ static void so_next(Match *m)
         p->keeper_action = GK_NONE;
         p->action_timer = 0.0f;
     }
-    start_restart(m, RESTART_PENALTY, t, gx - attack_dir(t) * penalty_distance(m), 0.0f, so_taker(m, t, m->so_taken[t]));
+    start_restart(m, RESTART_PENALTY, t, gx - attack_dir(m, t) * penalty_distance(m), 0.0f, so_taker(m, t, m->so_taken[t]));
 }
 
 static void so_finish(Match *m)
@@ -591,7 +595,7 @@ void so_watch(Match *m, float dt)
     if (!m->so_live || !m->so_kicked || m->state != STATE_PLAYING) return;
     Ball *b = &m->ball;
     m->so_timer += dt;
-    float s = attack_dir(m->so_team);
+    float s = attack_dir(m, m->so_team);
     float v = sqrtf(b->vx * b->vx + b->vz * b->vz);
     if (b->held_by >= 0 || m->so_timer > 3.0f || (m->so_timer > 0.5f && (b->vx * s < 0.5f || v < 1.0f)))
         so_result(m, 0);

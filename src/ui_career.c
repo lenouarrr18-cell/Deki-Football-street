@@ -461,6 +461,8 @@ static void launch_match(void)
         game.score[0] = m_first_half[0];
         game.score[1] = m_first_half[1];
         game.time_left *= 0.5f;
+        match_begin_second_half(&game);
+        game.events &= ~(EV_HALFTIME | EV_KICKOFF);
         ctoast("Vous entrez à la mi-temps : %d - %d", game.score[0], game.score[1]);
     }
 }

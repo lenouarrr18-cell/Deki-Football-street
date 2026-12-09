@@ -28,6 +28,7 @@
 #define SLIDE_TACKLE_R   1.45f      /* portee du tacle glisse */
 #define SINBIN_RED       45.0f      /* exclusion temporaire (football de rue) */
 #define SINBIN_2YELLOW   30.0f
+#define SINBIN_FOREVER   1.0e7f     /* expulsion definitive (format officiel, avec les sorties) */
 #define SETPIECE_AUTO    10.0f      /* le joueur humain qui ne joue pas : l'IA tire a sa place */
 
 extern const InputState *cur_in;
@@ -50,7 +51,9 @@ static inline float rnd(Match *m)
 }
 
 static inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
-static inline float attack_dir(int team) { return team == 0 ? 1.0f : -1.0f; }
+/* Sens d'attaque : l'equipe 0 attaque vers +x en premiere periode ; les equipes changent de cote a la
+ * mi-temps (8.1 : regle du football). */
+static inline float attack_dir(const Match *m, int team) { return (team == 0) != (m->sides_swapped != 0) ? 1.0f : -1.0f; }
 static inline float signf(float v) { return v < 0.0f ? -1.0f : 1.0f; }
 
 static inline float dist2d(float ax, float az, float bx, float bz)

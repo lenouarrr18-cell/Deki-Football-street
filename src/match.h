@@ -181,7 +181,8 @@ enum {
     EV_CHANCE  = 1 << 15,   /* occasion : tir cadre, poteau, arret (le public reagit) */
     EV_POST    = 1 << 16,   /* poteau ou barre */
     EV_CARD    = 1 << 17,   /* carton */
-    EV_HALFTIME = 1 << 18   /* mi-temps : engagement au centre pour l'autre equipe (8.0) */
+    EV_HALFTIME = 1 << 18,  /* mi-temps : engagement au centre pour l'autre equipe (8.0) */
+    EV_ADDED   = 1 << 19    /* temps additionnel annonce (8.1) */
 };
 
 typedef struct {
@@ -244,6 +245,11 @@ typedef struct {
     int acro_goals[2];      /* buts sur retourne ou ciseau (7.0, succes) */
     int max_deficit[2];     /* plus gros retard au score de chaque equipe (7.0, remontada) */
     int second_half;        /* 1 apres la mi-temps (engagement rejoue au centre) */
+    int sides_swapped;      /* equipes passees de l'autre cote du terrain (mi-temps) */
+    float added_total, added_left;   /* temps additionnel annonce et restant (s) */
+    int added_done[2];      /* temps additionnel deja joue : premiere, seconde periode */
+    int throw_live, throw_taker;   /* touche en l'air sans autre contact (but direct interdit) */
+    int stop_events;        /* arrets de jeu de la periode (buts, cartons, fautes, changements) */
     int goal_count;         /* buts du match dans l'ordre (7.0, ecran d'apres-match) */
     struct { uint8_t team; int8_t squad; uint8_t golden; uint8_t pad; uint16_t sec; } goal_log[MATCH_GOAL_LOG];
 
@@ -302,6 +308,8 @@ typedef enum {
 
 void match_init(Match *m, const MatchSettings *s, const TeamSetup *home, const TeamSetup *away, unsigned int seed);
 void match_update(Match *m, const InputState *in, float dt);
+/* Seconde periode : changement de cote, engagement de l'autre equipe (aussi pour un match repris a la mi-temps). */
+void match_begin_second_half(Match *m);
 /* Deux joueurs humains : in commande m->human, in2 commande m->human2 (NULL = IA). */
 void match_update2(Match *m, const InputState *in, const InputState *in2, float dt);
 /* Donne un second joueur humain a l'equipe team (0 : duo avec le premier, 1 : face a face). */

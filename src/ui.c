@@ -263,6 +263,15 @@ static void comment_ambient(const Match *m)
     comment_say(generic[(ambient_i / 4) % 4]);
 }
 
+/* Temps additionnel affiche en minutes d'un match de 90 minutes (panneau du quatrieme arbitre). */
+static int added_minutes(const Match *m)
+{
+    float half = (float)m->settings.duration_min * 30.0f;
+    if (half <= 0.0f) return 1;
+    int n = (int)ceilf(m->added_total / half * 45.0f);
+    return n < 1 ? 1 : n;
+}
+
 /* Une phrase courte pour chaque fait de jeu (bandeau de commentaire). */
 static void comment_update(const Match *m, float dt)
 {
@@ -272,8 +281,14 @@ static void comment_update(const Match *m, float dt)
     if (m->shootout && !prev_shootout) comment_say("Place à la séance de tirs au but !");
     if (m->events & EV_HALFTIME) {
         char hb[64];
-        snprintf(hb, sizeof hb, "Mi-temps ! %s engage pour la reprise", team_label(m, m->kickoff_team));
+        snprintf(hb, sizeof hb, "Mi-temps ! Changement de côté, %s engage", team_label(m, m->kickoff_team));
         comment_say(hb);
+    }
+    if (m->events & EV_ADDED) {
+        static char ab[64];
+        snprintf(ab, sizeof ab, "Le quatrième arbitre annonce %d minute%s de temps additionnel", added_minutes(m),
+                 added_minutes(m) > 1 ? "s" : "");
+        comment_say(ab);
     }
     prev_golden = m->golden_goal;
     prev_shootout = m->shootout;
@@ -357,7 +372,8 @@ static void draw_cards(const Match *m)
         const Player *p = &m->players[i];
         if (p->sinbin_timer <= 0.0f) continue;
         char buf[40];
-        snprintf(buf, sizeof buf, "%s  %d  %ds", m->teams[p->team].abbr, p->data.number, (int)(p->sinbin_timer + 0.99f));
+        if (p->sinbin_timer > 1.0e6f) snprintf(buf, sizeof buf, "%s  %d  expulsé", m->teams[p->team].abbr, p->data.number);
+        else snprintf(buf, sizeof buf, "%s  %d  %ds", m->teams[p->team].abbr, p->data.number, (int)(p->sinbin_timer + 0.99f));
         int y = 30 + line * 12 + (m->golden_goal ? 12 : 0);
         ui_slant(8, y, render_text_width(buf, 1) + 22, 11, 3, RGBA(120, 16, 16, 220), RGBA(60, 6, 6, 230));
         render_rect(12, y + 2, 5, 7, RGBA(230, 40, 40, 255));
@@ -1363,6 +1379,13 @@ static void draw_scoreboard(const Match *m)
     else snprintf(buf, sizeof buf, "%d:%02d", secs / 60, secs % 60);
     render_text(x + 132 + (42 - render_text_width(buf, 1)) / 2, ty, 1, ink, buf);
     render_rect(x, y, 182, 1, RGBA(255, 255, 255, 90));
+    if (m->added_left > 0.0f && !m->shootout) {
+        /* panneau lumineux du quatrieme arbitre, puis decompte du temps additionnel */
+        int as = (int)(m->added_left + 0.999f);
+        snprintf(buf, sizeof buf, "+%d'  %d:%02d", added_minutes(m), as / 60, as % 60);
+        ui_slant(x + 112, y + h, 70, 12, 0, RGBA(20, 24, 30, 240), RGBA(6, 8, 12, 240));
+        render_text(x + 118, y + h + 2, 1, RGBA(120, 255, 120, 255), buf);
+    }
     if (m->golden_goal && !m->shootout) {
         ui_slant(x + 86, y + h, 96, 12, 0, RGBA(200, 40, 40, 235), RGBA(120, 20, 20, 235));
         render_text(x + 92, y + h + 2, 1, WHITE, TR(S_GOLDEN_GOAL));

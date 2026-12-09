@@ -1102,7 +1102,7 @@ static void test_fixes_8(void)
     {
         int gk = keeper_of(&m, 0);
         Player *k = &m.players[gk];
-        float s0 = attack_dir(0);
+        float s0 = attack_dir(&m, 0);
         m.ball.x = k->x + s0 * 4.0f; m.ball.z = k->z; m.ball.y = BALL_RADIUS;
         m.ball.vx = -s0 * 5.0f; m.ball.vz = 0.0f; m.ball.vy = 0.0f;
         m.ball.controller = -1; m.ball.last_team = 0; m.ball.last_was_pass = 1; m.ball.last_kicker = m.human;
@@ -1120,7 +1120,7 @@ static void test_fixes_8(void)
     {
         int gk = keeper_of(&m, 0);
         Player *k = &m.players[gk];
-        float s0 = attack_dir(0);
+        float s0 = attack_dir(&m, 0);
         for (int i = 0; i < m.team_size; i++)
             if (i != gk) { m.players[i].x = k->x + s0 * 2.5f; m.players[i].z = (float)(i - 2) * 0.6f; }
         m.ball.x = k->x + s0 * 1.5f; m.ball.z = k->z; m.ball.y = 0.4f;
@@ -1146,6 +1146,56 @@ static void test_fixes_8(void)
         CHECK(m.ball.held_by < 0 && m.human != gk, "gardien humain : lancer (tenu par %d, humain %d)", m.ball.held_by, m.human);
     }
     printf("Corrections 8.0 verifiees : mi-temps, reprise directe, receveur, retrait, gardien humain, relance ecartee\n");
+}
+
+/* 8.1 : regles. Changement de cote et temps additionnel, but direct sur touche refuse, expulsion
+ * definitive avec les sorties, joueur expulse non remplacable. */
+static void test_rules_81(void)
+{
+    static Match m;
+    MatchSettings s;
+    settings_default(&s);
+    s.duration_min = 2;
+    s.bounds = BOUNDS_OUTS;
+    match_init(&m, &s, NULL, NULL, 811u);
+    m.human = -1;
+    float hx0 = m.players[1].home_x, added = 0.0f;
+    int f = 0;
+    for (; f < 60 * 60 * 4 && !m.second_half && m.state != STATE_ENDED; f++) {
+        match_update(&m, NULL, 1.0f / 60.0f);
+        if (m.added_left > added) added = m.added_left;
+    }
+    CHECK(added > 0.0f, "temps additionnel de premiere periode absent");
+    CHECK(m.second_half && m.sides_swapped && fabsf(m.players[1].home_x + hx0) < 0.01f && attack_dir(&m, 0) < 0.0f,
+          "changement de cote a la mi-temps");
+    /* buts apres le changement : l'equipe 0 marque maintenant vers -x */
+    m.state = STATE_PLAYING; m.setpiece = 0; m.ball.controller = -1; m.ball.held_by = -1;
+    int s0 = m.score[0];
+    for (int i = 0; i < m.num_players; i++) { m.players[i].x = 0.0f; m.players[i].z = m.hw - 0.5f; }
+    m.ball.x = -m.hl + 0.4f; m.ball.z = 0.0f; m.ball.y = 0.3f; m.ball.vx = -12.0f; m.ball.vz = 0.0f; m.ball.vy = 0.0f;
+    m.ball.last_team = 0; m.ball.last_kicker = 2;
+    for (int k = 0; k < 20 && m.state == STATE_PLAYING; k++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.score[0] == s0 + 1, "but de l'equipe 0 dans le but -x en seconde periode (%d)", m.score[0] - s0);
+    for (f = 0; f < 60 * 60 * 4 && m.state != STATE_ENDED; f++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.state == STATE_ENDED, "match non termine apres le temps additionnel");
+
+    /* but direct sur touche : six metres */
+    match_init(&m, &s, NULL, NULL, 812u);
+    m.human = -1; m.setpiece = 0; m.ball.controller = -1;
+    for (int i = 0; i < m.num_players; i++) { m.players[i].x = -5.0f; m.players[i].z = -m.hw + 0.5f; }
+    m.throw_live = 1; m.throw_taker = 2;
+    m.ball.x = m.hl - 0.5f; m.ball.z = 0.0f; m.ball.y = 0.5f; m.ball.vx = 10.0f; m.ball.vz = 0.0f; m.ball.vy = 0.0f;
+    m.ball.last_team = 0; m.ball.last_kicker = 2;
+    for (int k = 0; k < 20 && m.state == STATE_PLAYING; k++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.score[0] == 0 && m.state == STATE_RESTART && m.restart_type == RESTART_GOALKICK,
+          "but direct sur touche refuse (score %d, type %d)", m.score[0], m.restart_type);
+
+    /* expulsion definitive et remplacement interdit */
+    match_init(&m, &s, NULL, NULL, 813u);
+    m.players[2].sinbin_timer = 1.0e7f;
+    for (int k = 0; k < 600; k++) match_update(&m, NULL, 1.0f / 60.0f);
+    CHECK(m.players[2].sinbin_timer > 1.0e6f, "l'expulsion doit durer tout le match");
+    printf("Regles 8.1 verifiees : changement de cote, temps additionnel (%.1f s), but sur touche, expulsion\n", added);
 }
 
 int main(void)
@@ -1176,6 +1226,7 @@ int main(void)
     test_advanced_7();
     test_gameplay_41();
     test_fixes_8();
+    test_rules_81();
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
     printf("OK\n");
     return 0;

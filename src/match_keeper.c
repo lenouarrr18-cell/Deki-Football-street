@@ -51,7 +51,7 @@ static void keeper_deflect(Match *m, int pi, int kind, float side)
 {
     Player *p = &m->players[pi];
     Ball *b = &m->ball;
-    float s = attack_dir(p->team);            /* sens qui eloigne du but */
+    float s = attack_dir(m, p->team);            /* sens qui eloigne du but */
     float spd = sqrtf(b->vx * b->vx + b->vz * b->vz);
     int was_shot = m->shot_live && b->last_team != p->team;
     if (was_shot && m->shot_taker >= 0) stats_of(m, m->shot_taker)->shots_on++;
@@ -132,7 +132,7 @@ void keeper_start_dive(Match *m, int pi, float zc, float yc, float t)
     float tt = fmaxf(0.12f, fminf(t, DIVE_LAND) - DIVE_PUSH * 0.5f);
     p->dive_speed = clampf(need / tt, 1.5f, 2.6f + 2.0f * A(p, ATTR_ACCEL));
     p->dive_height = clampf((yc - 0.35f) / 1.5f, 0.0f, 1.0f);
-    p->face = attack_dir(p->team) > 0.0f ? 1.5708f : -1.5708f;
+    p->face = attack_dir(m, p->team) > 0.0f ? 1.5708f : -1.5708f;
     p->vx = 0.0f;
     p->keeper_action = GK_NONE;
 }
@@ -152,7 +152,7 @@ void keeper_update(Match *m, int pi, float *tx, float *tz, float *speed)
 {
     Player *p = &m->players[pi];
     Ball *b = &m->ball;
-    float s = attack_dir(p->team);
+    float s = attack_dir(m, p->team);
     float own_goal_x = -s * m->hl;
     float bd = dist2d(b->x, b->z, own_goal_x, 0.0f);
     float k = field_scale(m);
@@ -284,7 +284,7 @@ void keeper_update(Match *m, int pi, float *tx, float *tz, float *speed)
                  * gardien la joue en une touche ; ballon libre : prise facile */
                 if (b->last_team == p->team && b->last_was_pass && b->last_kicker >= 0 && b->last_kicker != pi &&
                     b->y < 0.6f && !m->training) {
-                    p->face = atan2f(attack_dir(p->team), 0.0f);
+                    p->face = atan2f(attack_dir(m, p->team), 0.0f);
                     keeper_distribute(m, pi, 0);
                     p->kick_cooldown = 0.5f;
                     return;
@@ -323,6 +323,6 @@ void keeper_dive(Match *m, int pi, float dt)
     /* prise plus difficile en extension maximale ou sur une frappe lourde */
     float handling = keeper_handling(m, p) * (e < DIVE_LAND ? 0.8f : 0.6f);
     keeper_touch(m, pi, handling, 1.8f);
-    if (b->held_by < 0 && p->kick_cooldown > 0.0f && b->vx * attack_dir(p->team) > 0.0f)
+    if (b->held_by < 0 && p->kick_cooldown > 0.0f && b->vx * attack_dir(m, p->team) > 0.0f)
         b->vz = fabsf(b->vz) * p->dive_dir;         /* parade dans le sens du plongeon */
 }

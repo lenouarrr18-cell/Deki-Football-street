@@ -214,7 +214,9 @@ void tv_halftime_check(const Match *m)
         prev_time = m->time_left;
         return;
     }
-    if (prev_time > half && m->time_left <= half && !m->golden_goal && !m->shootout && m->state != STATE_ENDED) {
+    /* 8.1 : la sequence de mi-temps attend la fin du temps additionnel de la premiere periode */
+    (void)half;
+    if (m->second_half && !m->golden_goal && !m->shootout && m->state != STATE_ENDED) {
         half_done = 1;
         freeze_copy(m);
         begin(TV_HALF);
