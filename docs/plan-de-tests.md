@@ -244,3 +244,19 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 | 8.11 | Regarder les joueurs courir et attendre | foulée de sprint marquée, attente vivante ; tailles et carrures variées |
 | 8.12 | Options : descendre jusqu'à Retour | la liste défile, barre de défilement, aucune ligne qui se chevauche |
 | 8.13 | Naviguer dans un menu | la barre de sélection glisse d'une ligne à l'autre |
+
+### Version 9.0
+
+| # | Test | Attendu |
+|---|---|---|
+| 9.1 | Match avec deux équipes de bons joueurs, passes courtes | très peu de passes perdues, ballon qui arrive à bonne vitesse |
+| 9.2 | Même chose avec des joueurs faibles, sous pression | plus de passes imprécises et de contrôles ratés |
+| 9.3 | Passe à mi-hauteur vers un coéquipier | amorti de la poitrine ou de la tête |
+| 9.4 | Regarder un joueur passer de la marche au sprint, puis frapper | aucune pose qui saute, foulée fluide |
+| 9.5 | Défenseur face à un dribbleur | pas chassés, course à reculons |
+| 9.6 | Carrière manager, avant-match : Causerie (gauche/droite), Rapport adverse | réaction de l'adjoint, rapport lisible |
+| 9.7 | Laisser un titulaire sur le banc 3 semaines | moral en baisse, demande de transfert, offre reçue, prolongation refusée |
+| 9.8 | Carrière joueur, semaine 1 : Ambitions et coach | choix d'une ambition, objectif chiffré, jauge |
+| 9.9 | Bureau du coach : trois demandes | réponses, délai de 3 semaines |
+| 9.10 | Finir une saison | bilan de l'ambition, Ballon d'Or |
+| 9.11 | Charger une sauvegarde de carrière 8.0 | chargée sans perte |

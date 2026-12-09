@@ -76,6 +76,11 @@
 | 72 | 7.0 | Plus de buts que de tirs cadrés | but cadré seulement si le tir était encore « vivant » | tout but compte comme cadré | corrigé (8.0, `gameplay_stats`) |
 | 73 | 7.0 | Options : lignes qui se chevauchent | 20 lignes à 10 pixels pour une police de 12 | liste défilante à 15 pixels | corrigé (8.0, vu sur les captures) |
 | 74 | 8.0 (dév.) | Tresses plaquées qui couvraient les yeux | bandes centrées à hauteur des yeux | bandes relevées au-dessus des sourcils | corrigé (vu sur l'aperçu `preview` vue 3) |
+| 75 | 8.0 | Beaucoup de passes perdues, même entre bons joueurs | erreur d'angle presque uniforme, puissance fixe, interceptions répétées à chaque image | erreur selon la qualité, dosage selon le frottement, un essai d'interception par défenseur | corrigé (9.0, `pass-quality.sh`) |
+| 76 | 8.0 | Animation « robot », gestes qui sautent | poses recalculées sans mémoire | fondu inertiel, marche, foulée revue | corrigé (9.0, `anim_test`) |
+| 77 | 9.0 (dév.) | Annonce du temps additionnel tronquée | message trop long pour le tampon | message raccourci | corrigé (compilation stricte) |
+| 78 | 9.0 (dév.) | Lecture de mémoire hors portée au refus d'une prolongation | bandeau pointant vers un texte sur la pile | texte copié | corrigé (ASan) |
+| 79 | 9.0 (dév.) | Rapport adverse transparent sur l'avant-match | fenêtre sans fond opaque | fond opaque | corrigé (vu sur les captures) |
 
 Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) [`refonte-5.0.md`](refonte-5.0.md) (5.0) [`competitif-6.0.md`](competitif-6.0.md) (6.0), [`version-7.0.md`](version-7.0.md) (7.0) et [`version-8.0.md`](version-8.0.md) (8.0).
 
