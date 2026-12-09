@@ -116,6 +116,8 @@ typedef struct {
     float action_timer;     /* duree restante de keeper_action / tete */
     float run_timer;        /* une-deux ou appel : course vers l'espace */
     float run_x, run_z;
+    float sup_timer;        /* demarquage (10.0) : prochaine recherche d'espace libre */
+    float sup_x, sup_z;     /* espace libre choisi */
     float sinbin_timer;     /* exclusion temporaire (carton rouge), joueur hors du terrain */
     int yellow;             /* cartons jaunes recus */
     float throw_anim;       /* touche : temps restant du geste de lancer a deux mains (rendu) */

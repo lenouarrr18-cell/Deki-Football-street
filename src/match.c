@@ -1188,6 +1188,63 @@ static void receiver_meet(const Match *m, int pi, float sp, float *tx, float *tz
     }
 }
 
+/* Demarquage (10.0) : autour de sa position de base, le joueur sans ballon cherche un espace libre ou le
+ * porteur peut lui donner le ballon (ligne de passe ouverte, adversaires loin, sans se coller a un
+ * coequipier ni au porteur). Le choix est revu toutes les 0,3 a 0,7 s (plus souvent pour un joueur qui lit
+ * bien le jeu), avec une marge pour ne pas hesiter d'une image a l'autre. */
+static float support_score(Match *m, int pi, int carrier, float x, float z, float bx, float bz)
+{
+    const Player *p = &m->players[pi], *c = &m->players[carrier];
+    float s = attack_dir(m, p->team);
+    float open = 5.0f;
+    for (int j = 0; j < m->num_players; j++) {
+        const Player *o = &m->players[j];
+        if (!active(o) || j == pi) continue;
+        float d = dist2d(o->x, o->z, x, z);
+        if (o->team != p->team) { if (o->role == ROLE_FIELD && d < open) open = d; }
+        else if (j != carrier && d < 2.5f) open -= (2.5f - d) * 0.8f;   /* pas deux joueurs dans le meme espace */
+    }
+    float dc = dist2d(c->x, c->z, x, z);
+    float score = open * 1.5f + 0.5f * pass_lane(m, carrier, x, z);
+    if (dc < 3.0f) score -= (3.0f - dc) * 1.5f;            /* trop pres du porteur : on l'encombre */
+    if (dc > 14.0f) score -= (dc - 14.0f) * 0.5f;          /* trop loin pour une passe sure */
+    score += 0.12f * (x - c->x) * s;                        /* une option vers l'avant vaut plus */
+    score -= 0.15f * dist2d(x, z, bx, bz);                  /* garder son poste */
+    if (s * x > m->hl - 1.5f) score -= 2.0f;                /* pas sur la ligne de but */
+    return score;
+}
+
+static void support_spot(Match *m, int pi, float *tx, float *tz)
+{
+    Player *p = &m->players[pi];
+    const Ball *b = &m->ball;
+    int c = b->controller;
+    if (c < 0 || c == pi || m->players[c].team != p->team) return;
+    float bx = clampf(*tx, -m->hl + 1.5f, m->hl - 1.5f), bz = clampf(*tz, -m->hw + 1.0f, m->hw - 1.0f);
+    p->sup_timer -= m->frame_dt;
+    if (p->sup_timer <= 0.0f) {
+        float q = 0.5f * (A(p, ATTR_PASS) + A(p, ATTR_TECHNIQUE));
+        p->sup_timer = 0.3f + 0.4f * (1.0f - q);
+        float r = 2.6f * fmaxf(0.8f, field_scale(m));
+        float best_x = bx, best_z = bz, best = support_score(m, pi, c, bx, bz, bx, bz);
+        /* l'espace choisi la derniere fois, s'il est toujours proche du poste, garde un bonus de 0,5 */
+        if (dist2d(p->sup_x, p->sup_z, bx, bz) < r * 1.6f) {
+            float keep = support_score(m, pi, c, p->sup_x, p->sup_z, bx, bz) + 0.5f;
+            if (keep > best) { best = keep; best_x = p->sup_x; best_z = p->sup_z; }
+        }
+        for (int k = 0; k < 8; k++) {
+            float a = (float)k * 0.7853982f;
+            float x = clampf(bx + cosf(a) * r, -m->hl + 1.5f, m->hl - 1.5f);
+            float z = clampf(bz + sinf(a) * r, -m->hw + 1.0f, m->hw - 1.0f);
+            float sc = support_score(m, pi, c, x, z, bx, bz);
+            if (sc > best) { best = sc; best_x = x; best_z = z; }
+        }
+        p->sup_x = best_x;
+        p->sup_z = best_z;
+    }
+    if (dist2d(p->sup_x, p->sup_z, bx, bz) < 6.0f) { *tx = p->sup_x; *tz = p->sup_z; }
+}
+
 static void ai_field_target_raw(Match *m, int pi, float *tx, float *tz, float *speed)
 {
     Player *p = &m->players[pi];
@@ -1347,6 +1404,7 @@ static void ai_field_target_raw(Match *m, int pi, float *tx, float *tz, float *s
         push += mt->urgency * 2.0f * k;                                                       /* tout le monde monte */
         *tx = b->x + s * push + p->home_x * 0.2f;
         *tz = p->home_z * (mt->phase == TP_COUNTER ? 1.5f : 1.3f) + b->z * 0.2f;
+        if (team_has_ball) support_spot(m, pi, tx, tz);
     } else {
         float depth = -1.5f * k;
         if (st == STYLE_COUNTER) depth = forward ? 2.0f * k : -3.0f * k;
