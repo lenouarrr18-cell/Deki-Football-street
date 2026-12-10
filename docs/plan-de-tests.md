@@ -286,3 +286,16 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 | 10.5 | Carrière joueur, mi-temps | mot du coach selon votre note |
 | 10.6 | Mi-temps puis fin de match | courbe des temps forts (première période, puis tout le match), buts marqués |
 | 10.7 | Résultat, Carré (détail) | précision des passes jamais au-dessus de 100 %, courbe des temps forts |
+
+### Version 11.0
+
+| # | Test | Attendu |
+|---|---|---|
+| 11.1 | Garder le ballon face à une défense de bon niveau | les défenseurs se placent entre vous et vos coéquipiers, passes plus risquées |
+| 11.2 | Remise de la tête vers un coéquipier, puis détail du résultat | comptée comme passe ; précision jamais au-dessus de 100 % |
+| 11.3 | Laisser le gardien relancer long | ballon vers un coéquipier libre dans le camp adverse |
+| 11.4 | Carrière joueur, Ambitions et coach | nom et note du concurrent, barre du duel |
+| 11.5 | Carrière joueur : deux ou trois bons matchs de suite | message « vous prenez l'ascendant », confiance du coach en hausse |
+| 11.6 | Carrière manager : jouer jusqu'à la 4e journée de championnat | réunion avec le président (place, objectif, trois choix) |
+| 11.7 | Réunion : « Renégocier l'objectif » en tête du classement | objectif relevé, prime de 800 F, message |
+| 11.8 | Réunion : « Demander un budget » loin de l'objectif | refus du président |

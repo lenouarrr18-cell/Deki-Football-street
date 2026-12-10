@@ -43,6 +43,18 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   plan large, gros plan), X passe ; désactivable dans les Options. À la reprise, un bandeau rappelle
   la minute, le buteur et son total (doublé, coup du chapeau).
 
+## Ce qui change en 11.0 (la défense répond, la carrière se resserre)
+
+Détails et captures : [`version-11.0.md`](version-11.0.md).
+
+- **Défense** : les défenseurs coupent la ligne de passe entre le porteur et l'attaquant qu'ils
+  marquent, d'autant mieux que leur attribut Défense est élevé.
+- **Gardien** : la relance longue cherche le coéquipier libre dans le camp adverse.
+- **Concurrent au poste** (carrière joueur) : le meilleur coéquipier à votre poste vous dispute la
+  place ; chaque semaine, les notes comptent. Écran Ambitions et coach : barre du duel.
+- **Réunion avec le président** (carrière manager) à la 4e journée : demander un budget,
+  renégocier l'objectif ou maintenir le cap.
+
 ## Ce qui change en 10.0 (l'IA qui se démarque, la mi-temps qui compte)
 
 Détails et captures : [`version-10.0.md`](version-10.0.md).

@@ -85,6 +85,9 @@
 | 81 | 9.0 | Avantage définitif même si l'équipe perdait le ballon aussitôt | aucune attente de l'arbitre | retour à la faute dans les 3 s | corrigé (9.1, `sim_test`) |
 | 82 | 9.1 (dév.) | Aperçu des animations : joueurs en léger déséquilibre | état de chute à 0 au lieu de -1 dans l'outil | initialisé à « aucun » | corrigé (vu sur l'aperçu `preview` vue 5) |
 | 83 | 9.1 | Précision des passes supérieure à 100 % dans le détail du résultat | passe aérienne amortie comptée deux fois ; remises de la tête et relances longues non comptées comme tentées | comptage corrigé | corrigé (10.0, `test_stats_consistency`, vu sur les captures) |
+| 84 | 11.0 (dév.) | Passes réussies sous 70 % après l'arrivée de la défense qui coupe les lignes | dégagements de la tête comptés comme passes ; relances longues du gardien vers un coéquipier marqué | seules les remises vers un coéquipier comptent ; relance vers le coéquipier libre | corrigé (`sim_test`, `gameplay-stats.sh`) |
+| 85 | 11.0 (dév.) | Gardien crédité d'un but contre son camp | il touchait un tir déjà rentré | but attribué au tireur | corrigé (`sim_test`, graine 8) |
+| 86 | 11.0 (dév.) | Écran Ambitions et coach : dernière ligne du Ballon d'Or sous l'aide | ligne du concurrent ajoutée | record et trophées remontés à côté du titre | corrigé (vu sur les captures) |
 
 Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) [`refonte-5.0.md`](refonte-5.0.md) (5.0) [`competitif-6.0.md`](competitif-6.0.md) (6.0), [`version-7.0.md`](version-7.0.md) (7.0) et [`version-8.0.md`](version-8.0.md) (8.0).
 
