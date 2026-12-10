@@ -1224,6 +1224,13 @@ static float support_score(Match *m, int pi, int carrier, float x, float z, floa
     return score;
 }
 
+#ifndef LANE_W0
+#define LANE_W0 0.15f
+#endif
+#ifndef LANE_W1
+#define LANE_W1 0.35f
+#endif
+
 static void support_spot(Match *m, int pi, float *tx, float *tz)
 {
     Player *p = &m->players[pi];
@@ -1398,8 +1405,22 @@ static void ai_field_target_raw(Match *m, int pi, float *tx, float *tz, float *s
                 oz = o->z * 0.4f + o->run_z * 0.6f;
             }
             float gx = own_x - ox, gz = -oz, gl = sqrtf(gx * gx + gz * gz) + 0.01f;
-            *tx = clampf(ox + gx / gl * 1.2f + (b->x - ox) * 0.08f, -m->hl + 1.5f, m->hl - 1.5f);
-            *tz = clampf(oz + gz / gl * 1.2f + (b->z - oz) * 0.08f, -m->hw + 1.0f, m->hw - 1.0f);
+            float px = ox + gx / gl * 1.2f + (b->x - ox) * 0.08f, pz = oz + gz / gl * 1.2f + (b->z - oz) * 0.08f;
+            /* 11.0 : coupe la ligne de passe. Un porteur adverse a portee de passe de l'attaquant marque : le
+             * defenseur se decale vers la trajectoire porteur -> attaquant, d'autant plus qu'il lit bien le jeu
+             * (Defense), sans lacher le cote but. */
+            if (b->controller >= 0 && m->players[b->controller].team != p->team) {
+                const Player *c = &m->players[b->controller];
+                float cd = dist2d(c->x, c->z, ox, oz);
+                if (cd > 2.5f && cd < 14.0f) {
+                    float lx = ox + (c->x - ox) * (1.6f / cd), lz = oz + (c->z - oz) * (1.6f / cd);
+                    float w = LANE_W0 + LANE_W1 * A(p, ATTR_DEFENSE);
+                    px = px * (1.0f - w) + lx * w;
+                    pz = pz * (1.0f - w) + lz * w;
+                }
+            }
+            *tx = clampf(px, -m->hl + 1.5f, m->hl - 1.5f);
+            *tz = clampf(pz, -m->hw + 1.0f, m->hw - 1.0f);
             /* depasse par l'action (le ballon est plus pres de notre but que lui) : repli au sprint */
             *speed = (p->x - b->x) * s > 1.5f ? ai_sprint(m, p, AI_SPEED * 0.95f) : run_speed(m, p, AI_SPEED * 0.95f);
             return;
