@@ -347,6 +347,17 @@ static void career_captures(const char *dir, InputState *in)
     career.event_id = 0;
     go(SCREEN_CAREER_HUB); cursor = 0;
     shot(dir, "carriere_hub", in, 5);
+    {   /* reunion du president de mi-saison (11.0), sur une copie de la carriere */
+        static Career keep;
+        keep = career;
+        MatchReport r; SimEvent ev[SIM_EVENTS]; int nev; WeekSummary ws;
+        career_simulate_match(&career, &r, ev, &nev);
+        career_play_week(&career, &r, &ws);
+        go(SCREEN_CAREER_EVENT); cursor = 1;
+        shot(dir, "carriere_reunion_president", in, 5);
+        career = keep;
+        go(SCREEN_CAREER_HUB); cursor = 0; step(in);
+    }
     in->confirm = 1; step(in);
     {
         Fixture fx;

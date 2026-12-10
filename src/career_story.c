@@ -83,14 +83,15 @@ typedef struct {
     const char *choices[EVENT_CHOICES];
     uint8_t mode;           /* 0 equipe, 1 joueur, 2 les deux */
     uint8_t trigger;        /* 0 aleatoire, 1 derby a venir, 2 serie de victoires, 3 serie de defaites,
-                               4 joueur malheureux, 5 grosse performance, 6 confiance haute */
+                               4 joueur malheureux, 5 grosse performance, 6 confiance haute,
+                               7 mi-saison (reunion avec le president, force) */
 } EventDef;
 
 enum {
     EV_NONE, EV_UNHAPPY, EV_SPONSOR, EV_FANS_SIGNING, EV_TRIAL, EV_PRES_SELL, EV_FESTIVAL, EV_STORM, EV_CAMP,
     EV_LEGEND_STAFF, EV_DERBY_TALK, EV_WIN_STREAK, EV_CRISIS, EV_PRESS_COACH, EV_LOCAL_TV,
     EV_INTERVIEW, EV_BOOTS, EV_PARTY, EV_JEALOUS, EV_POSITION, EV_FOREIGN, EV_SCHOOL, EV_SOCIAL, EV_FAMILY,
-    EV_KIDS, EV_ADVERT, EV_ARMBAND, EV_DERBY_PLAYER, EV_COUNT
+    EV_KIDS, EV_ADVERT, EV_ARMBAND, EV_DERBY_PLAYER, EV_BOARD, EV_COUNT
 };
 
 static const EventDef events[EV_COUNT] = {
@@ -148,6 +149,8 @@ static const EventDef events[EV_COUNT] = {
                      { "Accepter avec fierté", "Pas encore prêt", NULL }, 1, 6 },
     [EV_DERBY_PLAYER] = { "Le derby", "Tout le quartier ne parle que du derby. La pression monte.",
                           { "S'entraîner en plus", "Se reposer", NULL }, 1, 1 },
+    [EV_BOARD] = { "Réunion avec le président", "", /* texte construit selon le classement */
+                   { "Demander un budget de transfert", "Renégocier l'objectif", "Maintenir le cap" }, 0, 7 },
 };
 
 static int unhappy_player(const Career *c)
@@ -169,7 +172,14 @@ static int best_player_slot(const Career *c)
 static void trigger_event(Career *c, const MatchReport *r, const Fixture *last)
 {
     (void)last;
-    if (c->event_id || c->phase != PHASE_SEASON) return;
+    if (c->phase != PHASE_SEASON) return;
+    /* mi-saison : le president convoque le coach, cette reunion passe avant tout autre evenement */
+    if (c->mode == CAREER_TEAM && c->week == 4) {   /* 4e journee de championnat, jamais sautee */
+        c->event_id = EV_BOARD;
+        c->event_arg = (uint8_t)c_clamp(career_league_position(c, c->club), 1, DIV_CLUBS);
+        return;
+    }
+    if (c->event_id) return;
     Fixture next;
     int has_next = career_next_fixture(c, &next);
     int cand[EV_COUNT], n = 0, forced = -1;
@@ -208,7 +218,15 @@ int career_event_view(const Career *c, EventView *v)
     const EventDef *d = &events[c->event_id];
     v->title = d->title;
     const char *name = c->clubs[c->club].squad[c->event_arg % SQUAD_SIZE].name;
-    snprintf(text, sizeof text, d->text, name);
+    if (c->event_id == EV_BOARD) {
+        int pos = c_clamp(c->event_arg, 1, DIV_CLUBS), obj = c->objective;
+        char ps[8], os[8];
+        if (pos == 1) snprintf(ps, sizeof ps, "1er"); else snprintf(ps, sizeof ps, "%de", pos);
+        if (obj == 1) snprintf(os, sizeof os, "1re"); else snprintf(os, sizeof os, "%de", obj);
+        snprintf(text, sizeof text, "Mi-saison : %s pour un objectif de %s place. %s", ps, os,
+                 pos < obj ? "Le président est ravi." : pos == obj ? "Le président attend la suite."
+                 : pos <= obj + 2 ? "Le président s'inquiète." : "Le président est furieux.");
+    } else snprintf(text, sizeof text, d->text, name);
     v->text = text;
     v->n_choices = 0;
     for (int i = 0; i < EVENT_CHOICES; i++) {
@@ -357,6 +375,43 @@ void career_event_choose(Career *c, int choice)
                            career_message(c, MSG_INFO, "Vous êtes le nouveau capitaine du %s !", c->clubs[c->club].name); }
         else adj(&c->coach, -2);
         break;
+    case EV_BOARD: {
+        int pos = c_clamp(c->event_arg, 1, DIV_CLUBS), obj = c_clamp(c->objective, 1, DIV_CLUBS);
+        int ahead = pos <= obj;
+        if (choice == 0) {
+            /* budget : accorde si le president a confiance et que le club tient son rang */
+            if (c->president >= 50 && pos <= obj + 1) {
+                long bonus = 1200 + 300L * (obj - pos + 1);
+                c->money += bonus;
+                adj(&c->president, -3);
+                career_message(c, MSG_INFO, "Le président débloque %ld F pour le mercato. Il attend des résultats.", bonus);
+            } else {
+                adj(&c->president, -4);
+                career_message(c, MSG_INFO, "Le président refuse : « Pas un franc de plus avant d'avoir des résultats. »");
+            }
+        } else if (choice == 1) {
+            if (ahead && obj > 1) {
+                c->objective = (uint8_t)(obj - 1);
+                adj(&c->president, 6); adj(&c->fans, 4);
+                c->money += 800;
+                if (obj - 1 == 1) career_message(c, MSG_INFO, "Objectif relevé : le titre ! Le président offre une prime de 800 F.");
+                else career_message(c, MSG_INFO, "Objectif relevé : %de place. Le président offre une prime de 800 F.", obj - 1);
+            } else if (!ahead && obj < DIV_CLUBS) {
+                c->objective = (uint8_t)(obj + 1);
+                adj(&c->president, -7); adj(&c->fans, -2);
+                career_message(c, MSG_INFO, "Objectif revu à la baisse : %de place. Le président n'oubliera pas.", obj + 1);
+            } else {
+                adj(&c->president, -1);
+                career_message(c, MSG_INFO, "Le président ne veut rien changer à l'objectif.");
+            }
+        } else {
+            if (ahead) { adj(&c->president, 4); adj(&c->cohesion, 3); }
+            else { adj(&c->president, -2); adj(&c->cohesion, 4); squad_morale(c, 2); }
+            career_message(c, MSG_INFO, ahead ? "Vous maintenez le cap. Le président salue votre sérénité."
+                                              : "Vous maintenez le cap. Le groupe apprécie, le président reste méfiant.");
+        }
+        break;
+    }
     case EV_DERBY_PLAYER:
         if (choice == 0) { adj(&apc->fitness, -12); adj(&c->coach, 3); } else adj(&apc->fitness, 10);
         break;

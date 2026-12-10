@@ -529,6 +529,46 @@ static void test_rival(const ClubData *db)
     printf("Concurrent au poste : OK\n");
 }
 
+static void test_board(const ClubData *db)
+{
+    /* reunion du president : convoquee a mi-saison, effets selon le classement */
+    career_new_team(&c, &db[4], 1, 4242u);
+    int convened = 0;
+    for (int w = 0; w < 6 && c.phase == PHASE_SEASON; w++) {
+        if (c.event_id) {
+            EventView v;
+            career_event_view(&c, &v);
+            if (strcmp(v.title, "Réunion avec le président") == 0) { convened = c.week; break; }
+            career_event_choose(&c, 0);
+        }
+        MatchReport r; SimEvent ev[SIM_EVENTS]; int nev; WeekSummary ws;
+        career_simulate_match(&c, &r, ev, &nev);
+        career_play_week(&c, &r, &ws);
+    }
+    CHECK(convened > 0, "president : reunion convoquee a mi-saison");
+    EventView v;
+    CHECK(career_event_view(&c, &v) && v.n_choices == 3 && strstr(v.text, "Mi-saison"), "president : texte de la reunion");
+    printf("Reunion du president : %s\n", v.text);
+    Career save = c;
+    /* devant l'objectif : relever l'objectif rapporte une prime */
+    c.event_arg = 1; c.objective = 4;
+    long m0 = c.money;
+    career_event_choose(&c, 1);
+    CHECK(c.objective == 3 && c.money == m0 + 800, "president : objectif releve");
+    /* derriere l'objectif : budget refuse, objectif revu a la baisse */
+    c = save; c.event_arg = 7; c.objective = 3; c.president = 60;
+    m0 = c.money;
+    career_event_choose(&c, 0);
+    CHECK(c.money == m0 && c.president == 56, "president : budget refuse quand on est loin");
+    c = save; c.event_arg = 7; c.objective = 3; c.president = 60;
+    career_event_choose(&c, 1);
+    CHECK(c.objective == 4 && c.president == 53, "president : objectif revu a la baisse");
+    c = save; c.event_arg = 2; c.objective = 3; c.president = 60;
+    m0 = c.money;
+    career_event_choose(&c, 0);
+    CHECK(c.money > m0 && c.event_id == 0, "president : budget accorde");
+}
+
 int main(void)
 {
     static ClubData db[DB_CLUBS];
@@ -543,6 +583,7 @@ int main(void)
     test_manager(db);
     test_press(db);
     test_rival(db);
+    test_board(db);
     test_player_depth(db);
     test_balance(db);
     if (failures) { printf("%d echec(s)\n", failures); return 1; }
