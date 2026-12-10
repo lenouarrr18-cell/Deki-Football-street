@@ -1636,6 +1636,14 @@ static void score_goal(Match *m, int scorer_team)
     m->ev_x = b->x;
     m->scorer = -1;
     int k = b->last_kicker;
+    /* gardien qui touche le tir sans pouvoir le sortir : le but revient au tireur, pas un contre son camp
+     * (11.0 ; avant, le gardien etait note buteur contre son camp) */
+    if (k >= 0 && m->players[k].role == ROLE_GOALKEEPER && m->players[k].team != scorer_team &&
+        b->prev_kicker >= 0 && m->players[b->prev_kicker].team == scorer_team) {
+        k = b->prev_kicker;
+        b->last_kicker = k;
+        b->prev_kicker = -1;
+    }
     if (k >= 0 && m->players[k].team == scorer_team) {
         m->scorer = k;
         stats_of(m, k)->goals++;
@@ -1969,9 +1977,11 @@ static void aerial_duel(Match *m)
         if (r >= 0 && (own_pass || rnd(m) < 0.5f)) {
             Player *q = &m->players[r];
             kick(m, best, q->x - p->x, q->z - p->z, fminf(11.0f, 4.0f + dist2d(q->x, q->z, p->x, p->z) * 0.7f), 3.0f);
-            b->last_was_pass = 1;
-            b->receiver = r;
-            stats_of(m, best)->passes++;   /* remise de la tete : une passe tentee (10.0) */
+            /* remise de la tete apres une passe de son equipe : une passe tentee ; sur un ballon adverse,
+             * c'est un degagement de la tete vers un partenaire, pas une passe (11.0) */
+            b->last_was_pass = own_pass;
+            b->receiver = own_pass ? r : -1;
+            if (own_pass) stats_of(m, best)->passes++;
         } else {
             kick(m, best, s, (rnd(m) - 0.5f) * 1.2f, 9.0f + 3.0f * A(p, ATTR_POWER), 4.0f);
         }
@@ -2409,28 +2419,55 @@ void keeper_distribute(Match *m, int i, int hand)
         (void)q;
         return;
     }
-    /* degagement : vers l'attaquant le plus haut, sinon le cote le moins garni */
+    /* degagement long (11.0) : vers le partenaire du camp adverse le plus libre (avant : toujours le plus haut,
+     * meme marque, 12 % de reussite), dans l'espace qui l'eloigne de son marqueur ; sans partenaire dans le
+     * camp adverse, degagement vers le cote le moins garni (ce n'est pas une passe) */
     int fw = -1;
-    float fx = -1e9f;
+    float fbest = -1e9f, fx = 0.0f;
     for (int j = 0; j < m->num_players; j++) {
         Player *q = &m->players[j];
-        if (q->team != p->team || q->role != ROLE_FIELD || !active(q)) continue;
-        if (q->x * s > fx) { fx = q->x * s; fw = j; }
+        if (q->team != p->team || q->role != ROLE_FIELD || !active(q) || q->x * s <= 0.0f) continue;
+        float od = 6.0f;
+        for (int k = 0; k < m->num_players; k++) {
+            const Player *o = &m->players[k];
+            if (o->team == p->team || !active(o)) continue;
+            float d = dist2d(o->x, o->z, q->x, q->z);
+            if (d < od) od = d;
+        }
+        float sc = od + 0.12f * q->x * s;
+        if (sc > fbest) { fbest = sc; fw = j; fx = q->x * s; }
     }
     float side = 0.0f;
     for (int k = 0; k < m->num_players; k++)
         if (m->players[k].team != p->team && active(&m->players[k])) side += m->players[k].z;
     float tz = (side > 0.0f ? -1.0f : 1.0f) * m->hw * 0.55f;
     float tx = s * m->hl * 0.25f;
-    if (fw >= 0 && fx > 0.0f) { tx = m->players[fw].x; tz = clampf(m->players[fw].z, -m->hw + 2.0f, m->hw - 2.0f); }
+    if (fw >= 0) {
+        const Player *q = &m->players[fw];
+        float od;
+        int o = nearest_opponent(m, fw, &od);
+        tx = q->x; tz = q->z;
+        if (o >= 0 && od < 4.0f) {   /* dans l'espace, a l'oppose du marqueur */
+            const Player *mk = &m->players[o];
+            tx += (q->x - mk->x) / (od + 0.01f) * 1.2f;
+            tz += (q->z - mk->z) / (od + 0.01f) * 1.2f;
+        }
+        tx = clampf(tx, -m->hl + 2.0f, m->hl - 2.0f);
+        tz = clampf(tz, -m->hw + 2.0f, m->hw - 2.0f);
+    }
     float dx = tx - p->x, dz = tz - p->z, dl = sqrtf(dx * dx + dz * dz) + 0.01f;
     float pw = clampf(dl * 0.62f + 6.0f, 13.0f, 21.0f) * (0.92f + 0.12f * A(p, ATTR_POWER));
     float t = dl / (pw * 0.8f);
     kick(m, i, dx, dz, pw, clampf(0.5f * GRAVITY * t * 0.8f, 4.0f, 9.0f));
     rotate(&b->vx, &b->vz, (rnd(m) - 0.5f) * 0.18f);
-    if (fw >= 0 && fx > 0.0f) { b->receiver = fw; b->receiver_timer = 2.5f; b->target_x = tx; b->target_z = tz; }
-    b->last_was_pass = 1;
-    stats_of(m, i)->passes++;   /* relance longue : passe tentee (10.0) */
+    (void)fx;
+    if (fw >= 0) {
+        b->receiver = fw; b->receiver_timer = 2.5f; b->target_x = tx; b->target_z = tz;
+        b->last_was_pass = 1;
+        stats_of(m, i)->passes++;   /* relance longue vers un partenaire : passe tentee (10.0) */
+    } else {
+        b->last_was_pass = 0;
+    }
 }
 
 /* Commandes du joueur humain (prereglage A : Carre tir/tacle, Croix passe/jockey, Rond profondeur/pressing,

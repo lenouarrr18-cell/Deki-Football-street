@@ -16,8 +16,8 @@ l'espace le plus libre où le porteur peut le servir :
 
 Mesuré sur 60 matchs simulés : écart moyen entre un coéquipier du porteur et le défenseur le plus
 proche de **5,36 m à 5,88 m** ; passes réussies de 80 % à 81-83 % selon le format (mesure faite avant la
-correction du comptage ci-dessous ; avec le comptage corrigé, qui inclut remises de la tête et relances
-longues, les taux sont plus bas et plus justes : 55 % en 3 contre 3, 72-74 % en 5 et 6 contre 5 et 6).
+correction du comptage ci-dessous ; avec le comptage corrigé, les taux sont plus bas et plus justes,
+voir [`version-11.0.md`](version-11.0.md)).
 
 ## 2. Causerie de mi-temps (carrière équipe) et mot du coach (carrière joueur)
 
