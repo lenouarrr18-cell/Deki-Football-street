@@ -551,11 +551,71 @@ int career_request(Career *c, int kind, char *out, int n)
 
 /* ---------- semaine et saison ---------- */
 
+/* ---------- concurrent au poste (11.0) ----------
+ * ext.pad[2] : duel avec le concurrent, 1..19 (10 = egalite, 0 = pas encore commence -> 10). */
+
+int career_rival(const Career *c)
+{
+    if (c->mode != CAREER_PLAYER) return -1;
+    const ClubData *cl = &c->clubs[c->club];
+    int pos = cl->squad[c->avatar].position, best = -1, bov = -1;
+    for (int i = 0; i < SQUAD_SIZE; i++) {
+        if (i == c->avatar || cl->squad[i].position != pos) continue;
+        int ov = player_overall(&cl->squad[i]);
+        if (ov > bov) { bov = ov; best = i; }
+    }
+    return best;
+}
+
+int career_rival_duel(const Career *c)
+{
+    int d = c->ext.pad[2] ? c->ext.pad[2] : 10;
+    return c_clamp(d, 1, 19) - 10;
+}
+
+void career_rival_reset(Career *c) { c->ext.pad[2] = 10; }
+
+static void rival_week(Career *c, const MatchReport *r)
+{
+    int rv = career_rival(c);
+    if (rv < 0 || !r) return;
+    const ClubData *cl = &c->clubs[c->club];
+    int before = career_rival_duel(c), duel = before;
+    int ap = r->played[c->avatar], rp = r->played[rv];
+    float ar = r->rating[c->avatar], rr = r->rating[rv];
+    if (ap && rp) duel += ar >= rr + 0.5f ? 1 : rr >= ar + 0.5f ? -1 : 0;
+    else if (ap && ar >= 6.5f) duel += 1;
+    else if (rp && rr >= 6.5f) duel -= 1;
+    /* un concurrent nettement plus fort pese sur la hierarchie */
+    int gap = player_overall(&cl->squad[rv]) - player_overall(&cl->squad[c->avatar]);
+    if (gap >= 5 && duel > -9 && (c->week & 3) == 0) duel--;
+    duel = c_clamp(duel, -9, 9);
+    c->ext.pad[2] = (uint8_t)(duel + 10);
+    const char *nm = cl->squad[rv].name;
+    if (duel >= 3 && before < 3) {
+        c->coach = (uint8_t)c_clamp(c->coach + 4, 0, 100);
+        c->status = (uint8_t)career_status_of(c->coach);
+        career_message(c, MSG_INFO, "Concurrence : vous prenez l'ascendant sur %s. Le coach compte sur vous.", nm);
+    } else if (duel <= -3 && before > -3) {
+        c->coach = (uint8_t)c_clamp(c->coach - 4, 0, 100);
+        c->status = (uint8_t)career_status_of(c->coach);
+        career_message(c, MSG_INFO, "Concurrence : %s vous passe devant dans la hiérarchie. Réagissez !", nm);
+    } else if (duel >= 6 && before < 6) {
+        c->coach = (uint8_t)c_clamp(c->coach + 3, 0, 100);
+        c->status = (uint8_t)career_status_of(c->coach);
+        career_message(c, MSG_PRESS, "La presse tranche : vous avez gagné la bataille du poste face à %s.", nm);
+    } else if (duel <= -6 && before > -6) {
+        PlayerCareer *pc = &c->pc[c->club][c->avatar];
+        pc->morale = (uint8_t)c_clamp(pc->morale - 6, 0, 100);
+        career_message(c, MSG_PRESS, "La presse tranche : %s a gagné la bataille du poste. Votre moral en prend un coup.", nm);
+    }
+}
+
 void career_player_week(Career *c, const MatchReport *r)
 {
-    (void)r;
     if (c->mode != CAREER_PLAYER) return;
     if (c->ext.request_cd) c->ext.request_cd--;
+    rival_week(c, r);
     /* le classement du Ballon d'Or se commente a mi-saison */
     if (c->week == SEASON_WEEKS / 2) {
         int lead, tot, rank = career_bdo_rank(c, &lead, &tot);

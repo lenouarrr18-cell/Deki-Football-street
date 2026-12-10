@@ -496,6 +496,39 @@ static void test_press(const ClubData *db)
     CHECK(career_halftime_coach(8.0f, 1) != career_halftime_coach(4.0f, 1), "mi-temps : mot du coach selon la note");
 }
 
+static void test_rival(const ClubData *db)
+{
+    (void)db;
+    PlayerData av;
+    memset(&av, 0, sizeof av);
+    snprintf(av.name, NAME_LEN, "K. Rival");
+    av.position = POS_MID; av.number = 8;
+    career_new_player(&c, &av, 1, 1111u);
+    int rv = career_rival(&c);
+    CHECK(rv >= 0 && rv != c.avatar && c.clubs[c.club].squad[rv].position == POS_MID, "concurrent : meme poste");
+    CHECK(career_rival_duel(&c) == 0, "concurrent : duel a egalite au depart");
+    MatchReport r;
+    memset(&r, 0, sizeof r);
+    r.motm = -1;
+    r.played[c.avatar] = r.played[rv] = 1;
+    r.rating[c.avatar] = 8.0f; r.rating[rv] = 5.5f;
+    int coach0 = c.coach, inbox0 = c.inbox_count;
+    for (int k = 0; k < 3; k++) career_player_week(&c, &r);
+    CHECK(career_rival_duel(&c) == 3 && c.coach > coach0 && c.inbox_count > inbox0, "concurrent : ascendant pris (duel %d)",
+          career_rival_duel(&c));
+    r.rating[c.avatar] = 5.0f; r.rating[rv] = 7.5f;
+    for (int k = 0; k < 8; k++) career_player_week(&c, &r);
+    CHECK(career_rival_duel(&c) <= -3, "concurrent : depasse (duel %d)", career_rival_duel(&c));
+    /* sauvegarde corrompue ramenee a l'egalite ; aucun concurrent en carriere manager */
+    c.ext.pad[2] = 200;
+    CHECK(career_rival_duel(&c) == 9, "concurrent : borne");
+    career_rival_reset(&c);
+    CHECK(career_rival_duel(&c) == 0, "concurrent : remise a zero");
+    career_new_team(&c, &db[2], 1, 5u);
+    CHECK(career_rival(&c) < 0, "concurrent : pas en carriere manager");
+    printf("Concurrent au poste : OK\n");
+}
+
 int main(void)
 {
     static ClubData db[DB_CLUBS];
@@ -509,6 +542,7 @@ int main(void)
     test_legacy(db);
     test_manager(db);
     test_press(db);
+    test_rival(db);
     test_player_depth(db);
     test_balance(db);
     if (failures) { printf("%d echec(s)\n", failures); return 1; }

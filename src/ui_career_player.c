@@ -157,8 +157,23 @@ void ambition_draw(void)
     const PlayerCareer *pc = &career.pc[career.club][career.avatar];
     render_text(x, ry + 26, 1, DIM, "Moral");
     draw_bar(x + 120, ry + 27, 90, 7, pc->morale / 100.0f, pc->morale >= 60 ? GOOD : pc->morale >= 35 ? ACCENT : BAD);
+    /* concurrent au poste (11.0) : barre centree, a droite = avantage avatar */
+    int rv = career_rival(&career);
+    if (rv >= 0) {
+        const PlayerData *rp = &career.clubs[career.club].squad[rv];
+        int duel = career_rival_duel(&career);
+        snprintf(buf, sizeof buf, "Concurrent : %s (%d)", rp->name, player_overall(rp));
+        render_text(x, ry + 42, 1, WHITE, buf);
+        int bx = x + 120, bw = 90, mid = bx + bw / 2, len = duel * (bw / 2) / 9;
+        render_rect(bx, ry + 56, bw, 7, ui_alpha(WHITE, 40));
+        if (len > 0) render_rect(mid, ry + 56, len, 7, GOOD);
+        else if (len < 0) render_rect(mid + len, ry + 56, -len, 7, BAD);
+        render_rect(mid, ry + 54, 1, 11, WHITE);
+        render_text(x, ry + 55, 1, duel >= 3 ? GOOD : duel <= -3 ? BAD : DIM,
+                    duel >= 3 ? "Vous menez" : duel <= -3 ? "Il mène" : "Duel serré");
+    }
     int lead, tot, rank = career_bdo_rank(&career, &lead, &tot);
-    int by = y + 12;
+    int by = y + 12 + (rv >= 0 ? 14 : 0);
     render_rect(20, by - 6, 440, 1, ui_alpha(WHITE, 50));
     render_text(20, by, 1, ACCENT, "Ballon d'Or africain");
     if (rank) snprintf(buf, sizeof buf, "Classement provisoire : %de sur %d joueurs", rank, tot);
@@ -169,11 +184,9 @@ void ambition_draw(void)
         snprintf(buf, sizeof buf, "En tête : %s (%s)", lp->name, career.clubs[lead / SQUAD_SIZE].name);
         render_text(20, by + 27, 1, GREY, buf);
     }
-    snprintf(buf, sizeof buf, "Meilleur classement : %s   Ballons d'Or : %d",
-             career.ext.bdo_best ? "" : "aucun", career.ext.bdo_wins);
-    if (career.ext.bdo_best) snprintf(buf, sizeof buf, "Meilleur classement : %de   Ballons d'Or : %d", career.ext.bdo_best,
-                                      career.ext.bdo_wins);
-    render_text(20, by + 40, 1, DIM, buf);
+    if (career.ext.bdo_best) snprintf(buf, sizeof buf, "Record : %de   Trophées : %d", career.ext.bdo_best, career.ext.bdo_wins);
+    else snprintf(buf, sizeof buf, "Record : aucun   Trophées : %d", career.ext.bdo_wins);
+    render_text(250, by, 1, DIM, buf);
     draw_help("X : choisir / demander   Rond : retour");
 }
 

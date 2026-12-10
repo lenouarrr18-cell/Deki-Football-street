@@ -394,6 +394,9 @@ int career_request(Career *c, int kind, char *out, int n);
 /* Ballon d'Or africain : rang de l'avatar parmi tous les joueurs du monde (1 = premier), meneur (code). */
 int career_bdo_rank(const Career *c, int *leader_code, int *total);
 void career_player_week(Career *c, const MatchReport *r);
+int career_rival(const Career *c);                         /* carriere joueur : concurrent au poste (place) ou -1 */
+int career_rival_duel(const Career *c);                    /* -9..9 : avantage de l'avatar dans le duel */
+void career_rival_reset(Career *c);
 void career_player_season(Career *c);
 
 /* ---------- conference de presse d'apres-match (career_manager.c, 9.1) ---------- */

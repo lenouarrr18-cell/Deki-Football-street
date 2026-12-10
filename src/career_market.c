@@ -165,6 +165,7 @@ static void avatar_join(Career *c, int world, int status_promised, int32_t wage,
     c->status = (uint8_t)career_status_of(c->coach);
     c->seasons_at_club = 0;
     c->loan_from = loan ? (uint8_t)(from + 1) : 0;
+    career_rival_reset(c);
     c->captain = 0;
 }
 

@@ -1212,6 +1212,7 @@ static void season_start(Career *c)
     }
     c_season_reset_stats(c);
     c->ext.ambition = AMB_NONE; c->ext.amb_result = 0; c->ext.transfer_wish = 0; c->ext.request_cd = 0;
+    career_rival_reset(c);
     int t[DIV_CLUBS];
     c_div_clubs(c, c_user_division(c), t);
     for (int i = DIV_CLUBS - 1; i > 0; i--) { int j = c_irand(&c->seed, 0, i); int x = t[i]; t[i] = t[j]; t[j] = x; }
