@@ -88,6 +88,10 @@
 | 84 | 11.0 (dév.) | Passes réussies sous 70 % après l'arrivée de la défense qui coupe les lignes | dégagements de la tête comptés comme passes ; relances longues du gardien vers un coéquipier marqué | seules les remises vers un coéquipier comptent ; relance vers le coéquipier libre | corrigé (`sim_test`, `gameplay-stats.sh`) |
 | 85 | 11.0 (dév.) | Gardien crédité d'un but contre son camp | il touchait un tir déjà rentré | but attribué au tireur | corrigé (`sim_test`, graine 8) |
 | 86 | 11.0 (dév.) | Écran Ambitions et coach : dernière ligne du Ballon d'Or sous l'aide | ligne du concurrent ajoutée | record et trophées remontés à côté du titre | corrigé (vu sur les captures) |
+| 87 | 12.0 (dév.) | Bras, jambes et cou presque noirs | îlots UV MakeHuman dispersés dans l'atlas du corps entier : la plupart des texels restaient vides | UV refaites par pièce (cylindrique pour la tête, compactes ailleurs), texels vides comblés | corrigé (galerie `scene-preview joueurs`) |
+| 88 | 12.0 (dév.) | Plaques grises sur la peau | l'occlusion ambiante voyait la pièce basse définition comme obstacle | pièce basse définition invisible aux rayons, objets voisins exclus | corrigé (textures décodées) |
+| 89 | 12.0 (dév.) | Lèvres sur le nez, sourcils sur le menton | v des UV Blender part du bas, la PSP du haut ; repère de la bouche MakeHuman sous le nez | v inversé pour les textures cuites ; lèvres recalées de 3 cm | corrigé (galerie) |
+| 90 | 12.0 (dév.) | Avertissement d'analyse : apparence nulle dans `skin_draw` | seul le dessin de l'ombre s'en passe | garde explicite | corrigé (`lint.sh`) |
 
 Listes complètes des incohérences relevées et corrigées : [`audit-incoherences.md`](audit-incoherences.md) (2.1), [`audit-gameplay-4.1.md`](audit-gameplay-4.1.md) (4.1) [`refonte-5.0.md`](refonte-5.0.md) (5.0) [`competitif-6.0.md`](competitif-6.0.md) (6.0), [`version-7.0.md`](version-7.0.md) (7.0) et [`version-8.0.md`](version-8.0.md) (8.0).
 

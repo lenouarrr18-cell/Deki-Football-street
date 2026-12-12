@@ -1096,11 +1096,12 @@ static void draw_controls(void)
 static void draw_credits(void)
 {
     static const char *lines[] = {
-        "DEKI FOOTBALL STREET - version 11.0",
+        "DEKI FOOTBALL STREET - version 12.0",
         "",
         "Conception : cahier des charges DEKI",
         "Programmation, sons et musique : générés pour le projet",
         "Outils : PSPSDK / pspdev (licences libres)",
+        "Corps des joueurs : MakeHuman (CC0), Blender",
         "",
         "Musique et effets entièrement synthétisés par le jeu.",
         "Clubs, joueurs, villes et compétitions : fictifs.",

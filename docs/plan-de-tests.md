@@ -299,3 +299,15 @@ Cocher et reporter les anomalies dans `docs/journal-bugs.md` (version PPSSPP, ap
 | 11.6 | Carrière manager : jouer jusqu'à la 4e journée de championnat | réunion avec le président (place, objectif, trois choix) |
 | 11.7 | Réunion : « Renégocier l'objectif » en tête du classement | objectif relevé, prime de 800 F, message |
 | 11.8 | Réunion : « Demander un budget » loin de l'objectif | refus du président |
+
+### Version 12.0
+
+- [ ] Menu principal : le joueur de l'aperçu est un corps humain, maillot texturé avec numéro.
+- [ ] Éditeur de joueurs : chaque coiffure et chaque teinte s'affichent correctement (pas de trou entre
+      les cheveux et le front, barbe et moustache en place).
+- [ ] Match 6v6 de nuit avec pluie : fluidité (fps affiché) et ombres des joueurs.
+- [ ] Ralenti en gros plan : visage (yeux, lèvres), mains, chaussures ; pas de pièce qui flotte.
+- [ ] Gardien : gants colorés, plongeon sans déformation visible.
+- [ ] Bandeau et brassard de capitaine posés sur la nouvelle tête.
+- [ ] Passage du plan large au gros plan : le changement de niveau de détail ne saute pas aux yeux.
+

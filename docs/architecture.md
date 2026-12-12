@@ -351,3 +351,13 @@ Points clés :
   - `crowd_chant_choice` (ui.c) choisit le chant d'après l'écart, le chrono et le but en or ;
   - `synth.c` joue 3 nouvelles séquences de 32 pas (doubles croches à 120 bpm), toujours sans
     fichier audio.
+
+## Joueurs réalistes (12.0)
+
+`tools/assets/build_players.py` (Blender en module Python) transforme le maillage MakeHuman (CC0,
+`assets_src/makehuman/`) en `src/player_assets.c` : pièces skinnées (tête par visage, yeux, bras, mains,
+jambes, maillot, short, chaussettes, chaussures, 16 coiffures) en version complète et allégée,
+textures 5650 et matrices inverses de liaison des 13 os. `src/skin.c` les dessine avec le skinning
+matériel du GE (`sceGuBoneMatrix`, 8 os par pièce) ; `render.c` remplit l'apparence (`SkinLook`)
+à partir des couleurs du joueur et du maillot, et choisit la version allégée au-delà de 9 m de la caméra.
+

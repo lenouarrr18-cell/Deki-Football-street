@@ -4,7 +4,7 @@
 # directement dans PSP/GAME : on evite ainsi les dossiers imbriques que PPSSPP ne lance pas.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION=11.0
+VERSION=12.0
 [ -f build/EBOOT.PBP ] || ./scripts/build.sh
 rm -rf dist
 G=dist/pkg/DekiFootballStreet

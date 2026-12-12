@@ -43,6 +43,15 @@ Commandes détaillées : voir `docs/commandes.md`. Règles complètes : `docs/re
   plan large, gros plan), X passe ; désactivable dans les Options. À la reprise, un bandeau rappelle
   la minute, le buteur et son total (doublé, coup du chapeau).
 
+## Ce qui change en 12.0 (de vrais joueurs)
+
+- Les joueurs sont de vrais corps humains (maillage MakeHuman retravaillé dans Blender) : visage
+  avec yeux, lèvres et sourcils, mains, maillot du club enroulé sur le torse avec le numéro.
+- 4 visages (choisis d'après le nom du joueur), 5 teintes de peau et les 16 coiffures de l'éditeur,
+  refaites sur la nouvelle tête ; le gardien porte des gants.
+- De loin, le jeu dessine une version allégée des joueurs pour rester fluide ; les ralentis, la
+  présentation d'avant-match et les menus montent tout le détail.
+
 ## Ce qui change en 11.0 (la défense répond, la carrière se resserre)
 
 Détails et captures : [`version-11.0.md`](version-11.0.md).
