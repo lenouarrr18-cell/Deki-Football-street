@@ -389,6 +389,45 @@ static void v7_scenes(void)
     options.stadium = 0;
 }
 
+/* Galerie des joueurs realistes (12.0) : portraits (visages, coiffures, teintes) et plans en pied. */
+static void player_gallery(void)
+{
+    static const char *const names[8] = { "A. Diallo", "K. Mensah", "S. Traore", "Y. Okafor", "B. Kone", "M. Sow",
+                                          "J. Abena", "T. Ndiaye" };
+    static const uint32_t shirts[4] = { 0x1E8C3A, 0xF2C40C, 0xC8102E, 0x1D4FA0 };
+    char buf[64];
+    for (int i = 0; i < HAIR_STYLES; i++) {
+        PlayerData d;
+        memset(&d, 0, sizeof d);
+        snprintf(d.name, NAME_LEN, "%s", names[i % 8]);
+        d.number = 2 + i;
+        d.skin = (uint8_t)(i % SKIN_TONES);
+        d.hair = (uint8_t)i;
+        d.position = POS_MID;
+        render_begin();
+        render_clear(RGBA(70, 78, 92, 255));
+        render_player_closeup(&d, shirts[i % 4], 0xF2F2F2, 0.35f, 0.95f, 1.6f, PREVIEW_IDLE);
+        render_end();
+        snprintf(buf, sizeof buf, "joueur_visage_%02d", i);
+        snap(buf);
+    }
+    for (int i = 0; i < 4; i++) {
+        PlayerData d;
+        memset(&d, 0, sizeof d);
+        snprintf(d.name, NAME_LEN, "%s", names[i]);
+        d.number = 7 + i;
+        d.skin = (uint8_t)(i + 1);
+        d.hair = (uint8_t)(i * 3);
+        render_begin();
+        render_clear(RGBA(70, 78, 92, 255));
+        render_set_preview_kit(i, 0xF2F2F2);
+        render_player_closeup(&d, shirts[i], 0x101010, i * 1.6f, 3.6f, 0.95f, i == 3 ? PREVIEW_KEEPER : PREVIEW_IDLE);
+        render_end();
+        snprintf(buf, sizeof buf, "joueur_pied_%d", i);
+        snap(buf);
+    }
+}
+
 int main(int argc, char **argv)
 {
     dir = argc > 1 ? argv[1] : ".";
@@ -398,6 +437,7 @@ int main(int argc, char **argv)
     ui_init(7);
     options.home_club = 3;
     for (int k = 0; k < 90; k++) step(&in);
+    if (argc > 2 && strcmp(argv[2], "joueurs") == 0) { player_gallery(); return 0; }   /* joueurs realistes */
     if (argc > 2 && strcmp(argv[2], "balles") == 0) { set_pieces(); return 0; }   /* balles arretees seules */
     if (argc > 2 && strcmp(argv[2], "tele") == 0) { tv_scenes(); return 0; }       /* presentation tele seule */
     if (argc > 2 && strcmp(argv[2], "quatre") == 0) { v4_scenes(); return 0; }     /* nouveautes 4.0 */

@@ -5,3 +5,5 @@ dist/
 *.elf
 *.prx
 PARAM.SFO
+__pycache__/
+*.pyc

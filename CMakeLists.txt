@@ -20,6 +20,8 @@ add_executable(${PROJECT_NAME}
     src/career.c src/career_market.c src/career_story.c src/career_manager.c
     src/anim.c
     src/mesh.c
+    src/skin.c
+    src/player_assets.c
     src/lang_fr.c
     src/ui_career.c
     src/ui_career_team.c

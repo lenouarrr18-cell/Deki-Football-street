@@ -11,6 +11,8 @@
 #include "render.h"
 #include "anim.h"
 #include "mesh.h"
+#include "skin.h"
+#include "player_assets.h"
 #include "font.h"
 #include "kit.h"
 #include "scenery.h"
@@ -796,6 +798,21 @@ static void player_build(const PlayerData *d, int keeper, float *hs, float *ws)
     if (*ws > 1.09f) *ws = 1.09f;
 }
 
+/* Pieces de l'ancien modele encore dessinees avec le corps realiste : bandeau et brassard. */
+static int part_kept(MeshId m)
+{
+    return m == M_HEADBAND || m == M_ARMBAND;
+}
+
+/* Visage d'un joueur (0..SKIN_FACES-1), stable : empreinte du nom et du numero. */
+static int player_face(const PlayerData *d)
+{
+    unsigned h = 2166136261u;
+    for (int i = 0; i < NAME_LEN && d->name[i]; i++) h = (h ^ (unsigned char)d->name[i]) * 16777619u;
+    h ^= (unsigned)d->skin * 40503u;
+    return (int)((h >> 7) % SKIN_FACES);
+}
+
 /* Dessine un joueur complet a la position (x, z), oriente selon face.
  * Avec proj (matrice d'ombre), dessine seulement sa silhouette ecrasee au sol, sans couleur ni texture. */
 static void draw_body_ex(float x, float z, float face, const AnimInput *a, const PlayerData *d, int keeper,
@@ -823,49 +840,45 @@ static void draw_body_ex(float x, float z, float face, const AnimInput *a, const
     }
     if (proj) mat_mul(&root, proj, &base);
     else root = base;
+    /* 12.0 : corps realiste (maillage humain, skinning materiel) */
+    {
+        SkinLook lk;
+        memset(&lk, 0, sizeof lk);
+        lk.face = player_face(d);
+        lk.skin = kit.c[C_SKIN];
+        lk.kit = (ki && !proj) ? kit_get(ki->slot, ki->shirt, ki->second, ki->pattern, ki->number) : (const unsigned int *)0;
+        lk.shirt = kit.c[C_SHIRT];
+        lk.shorts = kit.c[C_SHORTS];
+        lk.socks = kit.c[C_SOCK];
+        lk.boots = kit.c[C_BOOT];
+        lk.gloves = kit.c[C_GLOVE];
+        lk.keeper = keeper;
+        lk.hair = kit.c[C_HAIR];
+        lk.hair2 = kit.c[C_HAIR2];
+        lk.hair_style = d->hair;
+        skin_draw(&root, &sk, &lk, proj != (const Mat4 *)0);
+    }
+    /* coiffures et accessoires : pieces de l'ancienne tete, recalees sur la nouvelle */
+    Mat4 fit;
+    skin_head_fit(&fit);
     int bone = -1;
     for (int i = 0; i < n; i++) {
+        if (!part_kept(parts[i].mesh)) continue;
         if ((int)parts[i].bone != bone) {
             bone = parts[i].bone;
             mat_mul(&w, &root, &sk.bone[bone]);
+            if (bone == B_HEAD) {
+                Mat4 tmp = w;
+                mat_mul(&w, &tmp, &fit);
+            }
             load_model(&w);
         }
-        if (proj) {
-            const Mesh *me = mesh_get(parts[i].mesh);
-            if (parts[i].mesh == M_TORSO) {
-                int count;
-                const TNVtx *tv = mesh_torso_tex(&count);
-                sceGumDrawArray(GU_TRIANGLE_STRIP, GU_TEXTURE_32BITF | GU_NORMAL_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
-                                count, 0, tv);
-            } else {
-                sceGumDrawArray(GU_TRIANGLE_STRIP, GU_NORMAL_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_3D, me->count, 0, me->v);
-            }
-            continue;
-        }
-        if (parts[i].mesh == M_TORSO && ki) {
-            /* buste texture : motif du club et numeros */
-            int count;
-            const TNVtx *tv = mesh_torso_tex(&count);
-            const unsigned int *tex = kit_get(ki->slot, ki->shirt, ki->second, ki->pattern, ki->number);
-            sceGuEnable(GU_TEXTURE_2D);
-            sceGuTexMode(GU_PSM_8888, 0, 0, 0);
-            sceGuTexImage(0, KIT_TEX, KIT_TEX, KIT_TEX, tex);
-            sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGB);
-            sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-            sceGuTexWrap(GU_REPEAT, GU_CLAMP);
-            sceGuTexScale(1.0f, 1.0f);
-            sceGuTexOffset(0.0f, 0.0f);
-            sceGuColor(0xFFFFFFFF);
-            sceGumDrawArray(GU_TRIANGLE_STRIP, GU_TEXTURE_32BITF | GU_NORMAL_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
-                            count, 0, tv);
-            sceGuDisable(GU_TEXTURE_2D);
-            continue;
-        }
         const Mesh *me = mesh_get(parts[i].mesh);
-        sceGuColor(kit.c[parts[i].color]);
+        if (!proj) sceGuColor(kit.c[parts[i].color]);
         sceGumDrawArray(GU_TRIANGLE_STRIP, GU_NORMAL_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
                         me->count, 0, me->v);
     }
+    if (!proj) sceGuDisable(GU_TEXTURE_2D);
 }
 
 static void draw_body(float x, float z, float face, const AnimInput *a, const PlayerData *d, int keeper,
@@ -2223,6 +2236,32 @@ void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t sh
     lighting(0);
     preview_pattern = 0;
     preview_second = 0xF2F2F2;
+}
+
+void render_player_closeup(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle, float dist, float at_y,
+                           int pose)
+{
+    sceGuEnable(GU_DEPTH_TEST);
+    sceGuDisable(GU_TEXTURE_2D);
+    sceGuClearDepth(0);
+    sceGuClear(GU_DEPTH_BUFFER_BIT);
+    sceGumMatrixMode(GU_PROJECTION);
+    sceGumLoadIdentity();
+    sceGumPerspective(40.0f, (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 50.0f);
+    sceGumMatrixMode(GU_VIEW);
+    sceGumLoadIdentity();
+    ScePspFVector3 eye = { 0.0f, at_y + 0.05f * dist, dist }, at = { 0.0f, at_y, 0.0f }, up = { 0.0f, 1.0f, 0.0f };
+    sceGumLookAt(&eye, &at, &up);
+    AnimInput a;
+    memset(&a, 0, sizeof a);
+    a.kick = a.tackle = a.skill = a.dive = a.acro = a.stumble = -1.0f;
+    a.celebrate = -1;
+    a.time = 0.4f;
+    a.keeper = pose == PREVIEW_KEEPER;
+    KitInfo ki = { shirt, preview_second, preview_pattern, d->number, MAX_PLAYERS };
+    lighting(1);
+    draw_body(0.0f, 0.0f, angle, &a, d, pose == PREVIEW_KEEPER, render_rgb(shirt), render_rgb(shorts), &ki);
+    lighting(0);
 }
 
 void render_player_preview(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle)

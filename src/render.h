@@ -64,6 +64,9 @@ typedef enum { PREVIEW_IDLE, PREVIEW_RUN, PREVIEW_KICK, PREVIEW_CELEBRATE, PREVI
                PREVIEW_KEEPER } PreviewPose;
 void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle, int pose,
                                 float shift);
+/* Gros plan d'un joueur (outils d'apercu) : camera a dist metres, visant la hauteur at_y. */
+void render_player_closeup(const PlayerData *d, uint32_t shirt, uint32_t shorts, float angle, float dist, float at_y,
+                           int pose);
 /* Logo de club en 2D. */
 void render_logo(int x, int y, int size, int shape, uint32_t c1, uint32_t c2);
 /* Fond uni (ecrans sans match en arriere-plan). */

@@ -115,6 +115,8 @@ void sceGumLookAt(ScePspFVector3 *eye, ScePspFVector3 *c, ScePspFVector3 *up)
 void sceKernelDcacheWritebackAll(void) {}
 void sceKernelDcacheWritebackRange(const void *p, unsigned int s) { (void)p; (void)s; }
 int sceDisplayWaitVblankStart(void) { return 0; }
+static float bones[8][16];
+void sceGuBoneMatrix(unsigned int index, const ScePspFMatrix4 *m) { if (index < 8) memcpy(bones[index], m, 64); }
 void sceGuInit(void) {}
 void sceGuTerm(void) {}
 void sceGuStart(int cid, void *list) { (void)cid; (void)list; arena_used = 0; }
@@ -218,6 +220,10 @@ static void texel(int x, int y, float out[4])
         int i = y * tex_tbw + x;
         int idx = (p[i >> 1] >> ((i & 1) * 4)) & 15;
         c = clut ? clut[idx & clut_mask] : 0xFFFFFFFF;
+    } else if (tex_psm == GU_PSM_5650) {
+        unsigned int t = ((const unsigned short *)tex_ptr)[y * tex_tbw + x];
+        unsigned int r = (t & 31) * 255 / 31, g = ((t >> 5) & 63) * 255 / 63, b = ((t >> 11) & 31) * 255 / 31;
+        c = 0xFF000000u | (b << 16) | (g << 8) | r;
     } else {
         c = ((const unsigned int *)tex_ptr)[y * tex_tbw + x];
     }
@@ -405,11 +411,13 @@ static void light_vertex(const float n[3], float col[4])
 
 static int align_up(int v, int a) { return (v + a - 1) / a * a; }
 
-static void draw(int prim, int vtype, int count, const void *vertices, int use_matrices)
+static void draw(int prim, int vtype, int count, const void *indices, const void *vertices, int use_matrices)
 {
     int tfmt = vtype & 3, cfmt = (vtype >> 2) & 7, nfmt = (vtype >> 5) & 3, pfmt = (vtype >> 7) & 3;
+    int wfmt = (vtype >> 9) & 3, ifmt = (vtype >> 11) & 3, nw = ((vtype >> 14) & 7) + 1;
     int two_d = (vtype & GU_TRANSFORM_2D) != 0;
-    int off_t = -1, off_c = -1, off_n = -1, off_p, size = 0, maxa = 1;
+    int off_w = -1, off_t = -1, off_c = -1, off_n = -1, off_p, size = 0, maxa = 1;
+    if (wfmt) { int s = wfmt == 3 ? 4 : wfmt == 2 ? 2 : 1; off_w = 0; size = nw * s; if (s > maxa) maxa = s; }
     if (tfmt) { int s = tfmt == 3 ? 4 : tfmt == 2 ? 2 : 1; size = align_up(size, s); off_t = size; size += 2 * s; if (s > maxa) maxa = s; }
     if (cfmt) { size = align_up(size, 4); off_c = size; size += 4; if (4 > maxa) maxa = 4; }
     if (nfmt) { int s = nfmt == 3 ? 4 : nfmt == 2 ? 2 : 1; size = align_up(size, s); off_n = size; size += 3 * s; if (s > maxa) maxa = s; }
@@ -428,16 +436,42 @@ static void draw(int prim, int vtype, int count, const void *vertices, int use_m
     V *vs = (V *)malloc(sizeof(V) * (size_t)count);
     const unsigned char *base = (const unsigned char *)vertices;
     for (int i = 0; i < count; i++) {
-        const unsigned char *p = base + (size_t)i * size;
+        int vi = i;
+        if (ifmt == 1 && indices) vi = ((const unsigned char *)indices)[i];
+        else if (ifmt == 2 && indices) vi = ((const unsigned short *)indices)[i];
+        const unsigned char *p = base + (size_t)vi * size;
         float pos[3], nrm[3] = { 0, 1, 0 }, uv[2] = { 0, 0 };
         for (int k = 0; k < 3; k++) {
             if (pfmt == 3) memcpy(&pos[k], p + off_p + k * 4, 4);
-            else if (pfmt == 2) { short s; memcpy(&s, p + off_p + k * 2, 2); pos[k] = s; }
-            else pos[k] = (signed char)p[off_p + k];
+            else if (pfmt == 2) { short s; memcpy(&s, p + off_p + k * 2, 2); pos[k] = two_d ? s : s / 32768.0f; }
+            else pos[k] = two_d ? (signed char)p[off_p + k] : (signed char)p[off_p + k] / 128.0f;
         }
         if (nfmt == 3) memcpy(nrm, p + off_n, 12);
+        else if (nfmt == 1) for (int k = 0; k < 3; k++) nrm[k] = (signed char)p[off_n + k] / 127.0f;
+        else if (nfmt == 2) for (int k = 0; k < 3; k++) { short s; memcpy(&s, p + off_n + k * 2, 2); nrm[k] = s / 32767.0f; }
         if (tfmt == 3) memcpy(uv, p + off_t, 8);
-        else if (tfmt == 2) { unsigned short s[2]; memcpy(s, p + off_t, 4); uv[0] = s[0]; uv[1] = s[1]; }
+        else if (tfmt == 2) {
+            unsigned short s[2]; memcpy(s, p + off_t, 4);
+            uv[0] = two_d ? s[0] : s[0] / 32768.0f; uv[1] = two_d ? s[1] : s[1] / 32768.0f;
+        }
+        if (wfmt && !two_d) {
+            /* skinning : somme ponderee des matrices d'os, appliquee avant la matrice du modele */
+            float sp[3] = { 0, 0, 0 }, sn[3] = { 0, 0, 0 };
+            for (int b = 0; b < nw; b++) {
+                float w;
+                if (wfmt == 1) w = p[off_w + b] / 128.0f;
+                else if (wfmt == 2) { unsigned short s; memcpy(&s, p + off_w + b * 2, 2); w = s / 32768.0f; }
+                else memcpy(&w, p + off_w + b * 4, 4);
+                if (w == 0.0f) continue;
+                const float *m = bones[b];
+                for (int r = 0; r < 3; r++) {
+                    sp[r] += w * (m[r] * pos[0] + m[4 + r] * pos[1] + m[8 + r] * pos[2] + m[12 + r]);
+                    sn[r] += w * (m[r] * nrm[0] + m[4 + r] * nrm[1] + m[8 + r] * nrm[2]);
+                }
+            }
+            memcpy(pos, sp, sizeof sp);
+            memcpy(nrm, sn, sizeof sn);
+        }
         unsigned int col = cur_color;
         if (cfmt && (two_d || !enabled[GU_LIGHTING] || color_material)) memcpy(&col, p + off_c, 4);
         V v;
@@ -519,12 +553,10 @@ static void draw(int prim, int vtype, int count, const void *vertices, int use_m
 
 void sceGuDrawArray(int prim, int vtype, int count, const void *indices, const void *vertices)
 {
-    (void)indices;
-    draw(prim, vtype, count, vertices, 0);
+    draw(prim, vtype, count, indices, vertices, 0);
 }
 
 void sceGumDrawArray(int prim, int vtype, int count, const void *indices, const void *vertices)
 {
-    (void)indices;
-    draw(prim, vtype, count, vertices, 1);
+    draw(prim, vtype, count, indices, vertices, 1);
 }

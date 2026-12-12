@@ -41,6 +41,16 @@ typedef struct { ScePspFVector4 x, y, z, w; } ScePspFMatrix4;
 #define GU_COLOR_SHIFT(n) ((n) << 2)
 #define GU_COLOR_8888 GU_COLOR_SHIFT(7)
 #define GU_NORMAL_SHIFT(n) ((n) << 5)
+#define GU_NORMAL_8BIT GU_NORMAL_SHIFT(1)
+#define GU_NORMAL_16BIT GU_NORMAL_SHIFT(2)
+#define GU_WEIGHT_SHIFT(n) ((n) << 9)
+#define GU_WEIGHT_8BIT GU_WEIGHT_SHIFT(1)
+#define GU_WEIGHT_16BIT GU_WEIGHT_SHIFT(2)
+#define GU_WEIGHT_32BITF GU_WEIGHT_SHIFT(3)
+#define GU_INDEX_SHIFT(n) ((n) << 11)
+#define GU_INDEX_8BIT GU_INDEX_SHIFT(1)
+#define GU_INDEX_16BIT GU_INDEX_SHIFT(2)
+#define GU_WEIGHTS(n) ((((n) - 1) & 7) << 14)
 #define GU_NORMAL_32BITF GU_NORMAL_SHIFT(3)
 #define GU_VERTEX_SHIFT(n) ((n) << 7)
 #define GU_VERTEX_16BIT GU_VERTEX_SHIFT(2)
@@ -139,6 +149,7 @@ void sceGuTexOffset(float u, float v);
 void sceGuTexImage(int mipmap, int width, int height, int tbw, const void *tbp);
 void sceGuClutMode(unsigned int cpsm, unsigned int shift, unsigned int mask, unsigned int a3);
 void sceGuClutLoad(int num_blocks, const void *cbp);
+void sceGuBoneMatrix(unsigned int index, const ScePspFMatrix4 *matrix);
 void sceGuDrawArray(int prim, int vtype, int count, const void *indices, const void *vertices);
 
 /* propre a l'emulation : image courante (0xAABBGGRR, 480 x 272) */
