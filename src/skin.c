@@ -77,10 +77,14 @@ void skin_draw(const Mat4 *root, const Skeleton *sk, const SkinLook *look, int s
     int face = look ? look->face % SKIN_FACES : 0;
     if (face < 0) face = 0;
     const SkinHairStyle *hs = &skin_hair_styles[(unsigned)(look ? look->hair_style : 0) % SKIN_HAIR_STYLES];
+    int lod = shadow || (look && look->lod);
+    const SkinPiece *body = lod ? skin_pieces_lod : skin_pieces;
+    const SkinPiece *head = lod ? &skin_heads_lod[face] : &skin_heads[face];
+    const SkinPiece *hair = lod ? skin_hair_pieces_lod : skin_hair_pieces;
     if (shadow) {
-        draw_piece(&skin_heads[face], sk);
-        for (int i = SP_ARMS; i < SP_COUNT; i++) draw_piece(&skin_pieces[i], sk);
-        for (int k = 0; k < hs->n; k++) draw_piece(&skin_hair_pieces[hs->piece[k]], sk);
+        draw_piece(head, sk);
+        for (int i = SP_ARMS; i < SP_COUNT; i++) draw_piece(&body[i], sk);
+        for (int k = 0; k < hs->n; k++) draw_piece(&hair[hs->piece[k]], sk);
         return;
     }
     if (!look) return;   /* le rendu couleur exige une apparence ; seule l'ombre s'en passe */
@@ -89,26 +93,26 @@ void skin_draw(const Mat4 *root, const Skeleton *sk, const SkinLook *look, int s
     sceGuColor(tint);
     tex16(skin_head_tex[face], SKIN_HEAD_TEX);
     sceGuTexWrap(GU_REPEAT, GU_CLAMP);   /* projection cylindrique : la couture arriere deborde u = 1 */
-    draw_piece(&skin_heads[face], sk);
+    draw_piece(head, sk);
     /* yeux (non teintes) et coiffure (meches grises teintes) */
     sceGuColor(0xFFFFFFFFu);
     tex16(skin_eyes_tex, SKIN_EYE_TEX);
-    draw_piece(&skin_pieces[SP_EYES], sk);
+    if (!lod) draw_piece(&skin_pieces[SP_EYES], sk);
     tex16(skin_hair_tex, SKIN_HAIR_TEX);
     sceGuTexWrap(GU_REPEAT, GU_CLAMP);
     for (int k = 0; k < hs->n; k++) {
         sceGuColor(hs->color[k] ? look->hair2 : look->hair);
-        draw_piece(&skin_hair_pieces[hs->piece[k]], sk);
+        draw_piece(&hair[hs->piece[k]], sk);
     }
     sceGuColor(tint);
     tex16(skin_arms_tex, SKIN_ARMS_TEX);
-    draw_piece(&skin_pieces[SP_ARMS], sk);
+    draw_piece(&body[SP_ARMS], sk);
     tex16(skin_hands_tex, SKIN_HANDS_TEX);
     if (look->keeper) sceGuColor(look->gloves);     /* gants : mains teintes, relief des doigts conserve */
-    draw_piece(&skin_pieces[SP_HANDS], sk);
+    draw_piece(&body[SP_HANDS], sk);
     sceGuColor(tint);
     tex16(skin_legs_tex, SKIN_LEGS_TEX);
-    draw_piece(&skin_pieces[SP_LEGS], sk);
+    draw_piece(&body[SP_LEGS], sk);
     /* maillot : texture du club (motif, numeros) */
     if (look->kit) {
         sceGuTexMode(GU_PSM_8888, 0, 0, 0);
@@ -119,24 +123,24 @@ void skin_draw(const Mat4 *root, const Skeleton *sk, const SkinLook *look, int s
         sceGuDisable(GU_TEXTURE_2D);
         sceGuColor(look->shirt);
     }
-    draw_piece(&skin_pieces[SP_SHIRT], sk);
+    draw_piece(&body[SP_SHIRT], sk);
     sceGuDisable(GU_TEXTURE_2D);
     sceGuColor(look->shorts);
-    draw_piece(&skin_pieces[SP_SHORTS], sk);
+    draw_piece(&body[SP_SHORTS], sk);
     sceGuColor(look->socks);
-    draw_piece(&skin_pieces[SP_SOCKS], sk);
+    draw_piece(&body[SP_SOCKS], sk);
     sceGuColor(look->boots);
-    draw_piece(&skin_pieces[SP_BOOTS], sk);
+    draw_piece(&body[SP_BOOTS], sk);
 }
 
 /* Budget du joueur le plus lourd : corps + la coiffure la plus chargee. */
-static int heaviest_hair(int tri)
+static int heaviest_hair(const SkinPiece *pieces, int tri)
 {
     int best = 0;
     for (int s = 0; s < SKIN_HAIR_STYLES; s++) {
         int n = 0;
         for (int k = 0; k < skin_hair_styles[s].n; k++) {
-            const SkinPiece *p = &skin_hair_pieces[skin_hair_styles[s].piece[k]];
+            const SkinPiece *p = &pieces[skin_hair_styles[s].piece[k]];
             n += tri ? p->nidx / 3 : p->nvtx;
         }
         if (n > best) best = n;
@@ -148,12 +152,19 @@ int skin_vertex_total(void)
 {
     int n = skin_heads[0].nvtx;
     for (int i = SP_EYES; i < SP_COUNT; i++) n += skin_pieces[i].nvtx;
-    return n + heaviest_hair(0);
+    return n + heaviest_hair(skin_hair_pieces, 0);
 }
 
 int skin_triangle_total(void)
 {
     int n = skin_heads[0].nidx;
     for (int i = SP_EYES; i < SP_COUNT; i++) n += skin_pieces[i].nidx;
-    return n / 3 + heaviest_hair(1);
+    return n / 3 + heaviest_hair(skin_hair_pieces, 1);
+}
+
+int skin_triangle_total_lod(void)
+{
+    int n = skin_heads_lod[0].nidx;
+    for (int i = SP_ARMS; i < SP_COUNT; i++) n += skin_pieces_lod[i].nidx;
+    return n / 3 + heaviest_hair(skin_hair_pieces_lod, 1);
 }

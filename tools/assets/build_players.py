@@ -348,6 +348,21 @@ def decimate(ob, tris):
     bu.apply_modifier(ob, m)
 
 
+# version allegee (joueurs lointains, ombres projetees) : memes UV et textures
+LOD_TRIS = {'head': 200, 'arms': 64, 'hands': 36, 'legs': 56, 'shirt': 150, 'shorts': 76, 'socks': 48,
+            'boots': 56}
+LOD_HAIR = 0.3
+
+
+def lod_copy(ob, tris):
+    c = ob.copy()
+    c.data = ob.data.copy()
+    c.name = ob.name + '_lod'
+    bpy.context.scene.collection.objects.link(c)
+    decimate(c, tris)
+    return c
+
+
 def triangulate(ob):
     bm = bmesh.new()
     bm.from_mesh(ob.data)
@@ -649,7 +664,7 @@ def build_model(base, face_targets, log=print):
         f = body.faces[fi]
         if all(body.v[k][1] < top and BONES[body.dom[k]] in ('TORSO', 'PELVIS') for k in f):
             fs_cloth['shorts'].append(fi)
-    out = {'body': body, 'pieces': {}, 'tex': {}}
+    out = {'body': body, 'pieces': {}, 'tex': {}, 'lod': {}}
     for name in ('head', 'arms', 'hands', 'legs'):
         hi, used = make_piece(body, name + '_hi', fs_skin[name])
         set_vertex_colors(hi, paint_colors(body, used))
@@ -670,6 +685,7 @@ def build_model(base, face_targets, log=print):
         tex = np.clip(col * (0.45 + 0.55 * ao), 0, 1)
         out['tex'][name] = dilate(tex, mask)
         out['pieces'][name] = extract(lo, name, flip_v=True)
+        out['lod'][name] = extract(lod_copy(lo, LOD_TRIS[name]), name, flip_v=True)
         log('%-6s %4d sommets %4d triangles' % (name, len(out['pieces'][name].pos), len(out['pieces'][name].tris)))
     for name in ('shirt', 'shorts', 'socks', 'boots'):
         ob, used = make_piece(body, name, fs_cloth[name], with_uv=False)
@@ -677,7 +693,9 @@ def build_model(base, face_targets, log=print):
         if name == 'boots':
             boots_shape(ob)
         decimate(ob, TRIS[name])
-        out['pieces'][name] = extract(ob, name, shirt_uv_fn(body) if name == 'shirt' else None)
+        uvf = shirt_uv_fn(body) if name == 'shirt' else None
+        out['pieces'][name] = extract(ob, name, uvf)
+        out['lod'][name] = extract(lod_copy(ob, LOD_TRIS[name]), name, uvf)
         log('%-6s %4d sommets %4d triangles' % (name, len(out['pieces'][name].pos), len(out['pieces'][name].tris)))
     return out
 
@@ -734,7 +752,7 @@ def build_hair(body, log=print):
     scalp = hair.scalp_faces(body, head)
     used = sorted({k for fi in scalp for k in body.faces[fi]})
     scalp_v = body.v[used]
-    pieces = {}
+    pieces, lods = {}, {}
     kinds = []
     for st in hair.STYLES:
         for k, _ in st:
@@ -771,9 +789,11 @@ def build_hair(body, log=print):
             poly.use_smooth = True
         head_only_groups(ob)
         decimate(ob, HAIR_TRIS[kind])
-        pieces[kind] = extract(ob, 'hair', uv_from(lambda p: hair.spherical_uv(head, p), wrap=True))
+        uvf = uv_from(lambda p: hair.spherical_uv(head, p), wrap=True)
+        pieces[kind] = extract(ob, 'hair', uvf)
+        lods[kind] = extract(lod_copy(ob, max(16, int(HAIR_TRIS[kind] * LOD_HAIR))), 'hair', uvf)
         log('cheveux %-9s %4d sommets %4d triangles' % (kind, len(pieces[kind].pos), len(pieces[kind].tris)))
-    return kinds, pieces
+    return kinds, pieces, lods
 
 
 def main():
@@ -789,7 +809,7 @@ def main():
     import hair
     m0 = models[0]
     m0['pieces']['eyes'] = build_eyes(m0['body'])
-    m0['hair_kinds'], m0['hair'] = build_hair(m0['body'])
+    m0['hair_kinds'], m0['hair'], m0['hair_lod'] = build_hair(m0['body'])
     m0['hair_styles'] = hair.STYLES
     m0['tex_extra'] = {'hair': hair.hair_texture(), 'eyes': hair.eye_texture()}
     if args.preview:

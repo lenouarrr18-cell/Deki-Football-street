@@ -5,6 +5,7 @@
 #include "anim.h"
 #include "mesh.h"
 #include "data.h"
+#include "player_assets.h"
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("ECHEC : "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -20,8 +21,62 @@ static AnimInput base(void)
 
 static float foot_y(const Skeleton *s, Bone b) { return s->bone[b].m[13]; }
 
+/* Maillage realiste (12.0) : index valides, poids normalises (128), palette <= 8 os connus. */
+static int check_piece(const SkinPiece *p, const char *name)
+{
+    if (!p->nidx) return 0;
+    CHECK(p->nidx % 3 == 0, "%s : index %d", name, p->nidx);
+    CHECK(p->npal >= 1 && p->npal <= 8, "%s : palette %d", name, p->npal);
+    for (int k = 0; k < p->npal; k++) CHECK(p->palette[k] < SKIN_BONES, "%s : os %d", name, p->palette[k]);
+    for (int i = 0; i < p->nidx; i++)
+        if (p->idx[i] >= p->nvtx) { CHECK(0, "%s : index %d hors bornes", name, p->idx[i]); break; }
+    for (int v = 0; v < p->nvtx; v++) {
+        int sum = 0;
+        for (int k = 0; k < 8; k++) sum += p->vtx[v].w[k];
+        if (sum != 128) { CHECK(0, "%s : poids %d au sommet %d", name, sum, v); break; }
+        if (!isfinite(p->vtx[v].p[0] + p->vtx[v].p[1] + p->vtx[v].p[2])) { CHECK(0, "%s : position", name); break; }
+    }
+    return p->nidx / 3;
+}
+
+static void check_skin_assets(void)
+{
+    static const char *const names[SP_COUNT] = { "tete", "yeux", "cheveux", "bras", "mains", "jambes", "maillot",
+                                                 "short", "chaussettes", "chaussures" };
+    int full = 0, lod = 0, hair = 0, hair_lod = 0;
+    for (int i = 0; i < SP_COUNT; i++) {
+        full += check_piece(&skin_pieces[i], names[i]);
+        lod += check_piece(&skin_pieces_lod[i], names[i]);
+    }
+    int head = 0, head_lod = 0;
+    for (int f = 0; f < SKIN_FACES; f++) {
+        int a = check_piece(&skin_heads[f], "visage"), b = check_piece(&skin_heads_lod[f], "visage allege");
+        if (a > head) head = a;
+        if (b > head_lod) head_lod = b;
+    }
+    for (int s = 0; s < SKIN_HAIR_STYLES; s++) {
+        int a = 0, b = 0;
+        CHECK(skin_hair_styles[s].n <= 3, "coiffure %d : %d pieces", s, skin_hair_styles[s].n);
+        for (int k = 0; k < skin_hair_styles[s].n; k++) {
+            int id = skin_hair_styles[s].piece[k];
+            CHECK(id >= 0 && id < SKIN_HAIR_PIECES, "coiffure %d : piece %d", s, id);
+            a += check_piece(&skin_hair_pieces[id], "coiffure");
+            b += check_piece(&skin_hair_pieces_lod[id], "coiffure allegee");
+        }
+        if (a > hair) hair = a;
+        if (b > hair_lod) hair_lod = b;
+    }
+    full += head + hair;
+    lod += head_lod + hair_lod;
+    printf("Joueur realiste : %d triangles (proche), %d (lointain et ombre)\n", full, lod);
+    /* 10 joueurs de champ + 2 gardiens, ombres comprises, a 60 images/s */
+    CHECK(full < 3600, "budget proche %d", full);
+    CHECK(lod < 1000, "budget lointain %d", lod);
+}
+
 int main(void)
 {
+    check_skin_assets();
     mesh_build_all();
     int total = mesh_vertex_total();
     /* bibliotheque complete (reserve de 9000 sommets) ; un joueur n'en dessine qu'une partie (une coiffure) */

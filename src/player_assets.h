@@ -42,6 +42,10 @@ typedef enum { SP_HEAD, SP_EYES, SP_HAIR, SP_ARMS, SP_HANDS, SP_LEGS, SP_SHIRT, 
 typedef struct { uint8_t n, piece[3], color[3]; } SkinHairStyle;
 extern const SkinPiece skin_hair_pieces[SKIN_HAIR_PIECES];
 extern const SkinHairStyle skin_hair_styles[SKIN_HAIR_STYLES];
+/* Versions allegees (joueurs lointains, ombres) : memes UV, memes textures. Pas d'yeux. */
+extern const SkinPiece skin_pieces_lod[SP_COUNT];
+extern const SkinPiece skin_heads_lod[SKIN_FACES];
+extern const SkinPiece skin_hair_pieces_lod[SKIN_HAIR_PIECES];
 extern const uint16_t *const skin_hair_tex;
 extern const uint16_t *const skin_eyes_tex;
 

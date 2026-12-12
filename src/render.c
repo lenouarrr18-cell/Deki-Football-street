@@ -151,6 +151,7 @@ static void build_weather_palette(int surf, int weather)
 
 static void *draw_buffer = (void *)0;
 static ScePspFVector3 cam_eye = { 0.0f, 14.0f, 18.0f };
+static ScePspFVector3 view_eye = { 0.0f, 14.0f, 18.0f };   /* oeil de la vue en cours (choix du LOD) */
 static ScePspFVector3 cam_at = { 0.0f, 0.0f, 0.0f };
 static float cam_fov = 50.0f;       /* champ vertical (degres), varie avec le zoom de la camera tele */
 static float cam_near = 1.0f;       /* plan proche : recule en plan large pour la precision du z */
@@ -856,6 +857,8 @@ static void draw_body_ex(float x, float z, float face, const AnimInput *a, const
         lk.hair = kit.c[C_HAIR];
         lk.hair2 = kit.c[C_HAIR2];
         lk.hair_style = d->hair;
+        float dx = base.m[12] - view_eye.x, dy = base.m[13] - view_eye.y, dz = base.m[14] - view_eye.z;
+        lk.lod = dx * dx + dy * dy + dz * dz > SKIN_LOD_DIST * SKIN_LOD_DIST;
         skin_draw(&root, &sk, &lk, proj != (const Mat4 *)0);
     }
     /* coiffures et accessoires : pieces de l'ancienne tete, recalees sur la nouvelle */
@@ -2143,6 +2146,7 @@ void render_scene(const Match *m, float dt)
     sceGumLoadIdentity();
     ScePspFVector3 up = { 0.0f, 1.0f, 0.0f };
     sceGumLookAt(&cam_eye, &cam_at, &up);
+    view_eye = cam_eye;
     sceGumMatrixMode(GU_MODEL);
     sceGumLoadIdentity();
 
@@ -2209,6 +2213,7 @@ void render_player_preview_pose(const PlayerData *d, uint32_t shirt, uint32_t sh
     sceGumLoadIdentity();
     ScePspFVector3 eye = { 0.0f, 1.4f, 4.6f }, at = { -shift, 1.05f, 0.0f }, up = { 0.0f, 1.0f, 0.0f };
     sceGumLookAt(&eye, &at, &up);
+    view_eye = eye;
     draw_disc(0.0f, 0.0f, 0.6f, COL_SHADOW);
     AnimInput a;
     memset(&a, 0, sizeof a);
@@ -2252,6 +2257,7 @@ void render_player_closeup(const PlayerData *d, uint32_t shirt, uint32_t shorts,
     sceGumLoadIdentity();
     ScePspFVector3 eye = { 0.0f, at_y + 0.05f * dist, dist }, at = { 0.0f, at_y, 0.0f }, up = { 0.0f, 1.0f, 0.0f };
     sceGumLookAt(&eye, &at, &up);
+    view_eye = eye;
     AnimInput a;
     memset(&a, 0, sizeof a);
     a.kick = a.tackle = a.skill = a.dive = a.acro = a.stumble = -1.0f;

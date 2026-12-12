@@ -16,13 +16,18 @@ typedef struct {
     unsigned int hair, hair2;   /* couleurs des cheveux et des meches */
     int hair_style;             /* 0..HAIR_STYLES-1 */
     int keeper;                 /* gants */
+    int lod;                    /* 1 : version allegee (joueur lointain) */
 } SkinLook;
 
-/* root : matrice du joueur dans le monde (ou monde x ombre). shadow : silhouette sans couleur ni texture. */
+/* root : matrice du joueur dans le monde (ou monde x ombre). shadow : silhouette sans couleur ni texture,
+ * toujours dessinee avec la version allegee. */
 void skin_draw(const Mat4 *root, const Skeleton *sk, const SkinLook *look, int shadow);
 /* Sommets et triangles dessines pour un joueur (budget). */
 int skin_vertex_total(void);
 int skin_triangle_total(void);
+int skin_triangle_total_lod(void);
+/* Distance a la camera au-dela de laquelle la version allegee suffit (metres). */
+#define SKIN_LOD_DIST 9.0f
 /* Matrice qui recale une piece concue pour l'ancienne tete (ellipsoide) sur la tete realiste. */
 void skin_head_fit(Mat4 *out);
 

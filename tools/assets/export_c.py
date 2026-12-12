@@ -100,6 +100,14 @@ def write(models, path):
     hair_syms = []
     for kind in models[0].get('hair_kinds', []):
         hair_syms.append(emit_piece(out, 'sh_' + kind, models[0]['hair'][kind]))
+    # versions allegees
+    lod_shared = {}
+    for name in PIECES:
+        pc = models[0]['lod'].get(name)
+        if name != 'head' and pc is not None:
+            lod_shared[name] = emit_piece(out, 'spl_' + name, pc)
+    lod_faces = [emit_piece(out, 'spl_head%d' % fi, m['lod']['head']) for fi, m in enumerate(models)]
+    lod_hair = [emit_piece(out, 'shl_' + k, models[0]['hair_lod'][k]) for k in models[0].get('hair_kinds', [])]
     texs = {}
     for name in ('arms', 'hands', 'legs'):
         if name in models[0]['tex']:
@@ -133,6 +141,18 @@ def write(models, path):
     kinds = models[0].get('hair_kinds', [])
     out.append('const SkinPiece skin_hair_pieces[SKIN_HAIR_PIECES] = {')
     for h in hair_syms:
+        out.append('    ' + h + ',')
+    out.append('};')
+    out.append('const SkinPiece skin_pieces_lod[SP_COUNT] = {')
+    for name in PIECES:
+        out.append('    ' + (lod_shared[name] if name in lod_shared else '{ 0 }') + ',')
+    out.append('};')
+    out.append('const SkinPiece skin_heads_lod[SKIN_FACES] = {')
+    for f in lod_faces:
+        out.append('    ' + f + ',')
+    out.append('};')
+    out.append('const SkinPiece skin_hair_pieces_lod[SKIN_HAIR_PIECES] = {')
+    for h in lod_hair:
         out.append('    ' + h + ',')
     out.append('};')
     out.append('const SkinHairStyle skin_hair_styles[SKIN_HAIR_STYLES] = {')
